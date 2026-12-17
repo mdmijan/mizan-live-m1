@@ -1,8 +1,9 @@
 (function(){
 'use strict';
 
-const ID='mizan-live-v43';
-const STYLE='mizan-live-v43-style';
+const ID='mizan-otc-v50';
+const STYLE='mizan-otc-v50-style';
+const PREFIX='MIZAN_OTC_V50_';
 
 document.getElementById(ID)?.remove();
 document.getElementById(STYLE)?.remove();
@@ -10,57 +11,65 @@ document.getElementById(STYLE)?.remove();
 const css=document.createElement('style');
 css.id=STYLE;
 css.textContent=`
-#mizan-v43{position:fixed;top:90px;left:10px;width:270px;max-width:calc(100vw - 20px);z-index:2147483647;background:linear-gradient(145deg,#101a30,#172d43);color:#fff;border:1px solid #315b78;border-radius:11px;box-shadow:0 7px 25px #0009;font:11px Arial,sans-serif;overflow:hidden;user-select:none}
-#mizan-v43 *{box-sizing:border-box}
-#mizan-v43 .head{padding:7px 9px;background:linear-gradient(90deg,#087f8c,#2455a4);display:flex;justify-content:space-between;align-items:center;cursor:move;touch-action:none}
-#mizan-v43 .brand{font-size:11px;font-weight:bold;letter-spacing:.3px}
-#mizan-v43 button{border:0;border-radius:5px;background:#ffffff20;color:white;padding:3px 7px;font-weight:bold}
-#mizan-v43 .body{padding:7px 9px}
-#mizan-v43 .top{display:flex;justify-content:space-between;align-items:center;gap:6px}
-#mizan-v43 .asset{color:#9edaff;font-weight:bold;font-size:11px;overflow:hidden;text-overflow:ellipsis}
-#mizan-v43 .muted{color:#9fb4c8}
-#mizan-v43 .price{font-size:20px;font-weight:bold;margin:3px 0;color:#fff}
-#mizan-v43 .signal{font-size:15px;font-weight:bold;text-align:center;padding:6px;border-radius:6px;background:#ffffff12;margin:5px 0}
-#mizan-v43 .green{color:#00ef9b}
-#mizan-v43 .red{color:#ff657b}
-#mizan-v43 .line{display:flex;justify-content:space-between;align-items:center;gap:5px;margin:4px 0}
-#mizan-v43 .grid{display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;margin-top:5px}
-#mizan-v43 .stat{display:flex;justify-content:space-between;gap:5px;padding:3px 0;border-bottom:1px solid #ffffff12}
-#mizan-v43 .foot{display:flex;gap:5px;margin-top:6px}
-#mizan-v43 .foot button{flex:1;padding:6px 2px;background:#245b78;font-size:10px}
-#mizan-v43 .pulse{animation:mizanpulse43 1.5s infinite}
-#mizan-v43 .learning{color:#62e6bd;font-weight:bold}
-#mizan-v43.min .body{display:none}
-@keyframes mizanpulse43{0%,100%{opacity:1}50%{opacity:.55}}
+#mizan-v50{position:fixed;top:75px;left:8px;width:250px;max-width:calc(100vw - 16px);z-index:2147483647;background:linear-gradient(145deg,#101a30,#172d43);color:#fff;border:1px solid #315b78;border-radius:11px;box-shadow:0 7px 25px #0009;font:11px Arial,sans-serif;overflow:hidden;user-select:none}
+#mizan-v50 *{box-sizing:border-box}
+#mizan-v50 .head{padding:7px 9px;background:linear-gradient(90deg,#087f8c,#2455a4);display:flex;justify-content:space-between;align-items:center;cursor:move;touch-action:none}
+#mizan-v50 .brand{font-size:11px;font-weight:bold}
+#mizan-v50 button{border:0;border-radius:5px;background:#ffffff20;color:white;padding:4px 7px;font-weight:bold}
+#mizan-v50 .body{padding:7px 9px}
+#mizan-v50 .top{display:flex;justify-content:space-between;gap:5px}
+#mizan-v50 .asset{color:#9edaff;font-weight:bold;overflow:hidden;text-overflow:ellipsis}
+#mizan-v50 .muted{color:#9fb4c8}
+#mizan-v50 .price{font-size:19px;font-weight:bold;margin:3px 0}
+#mizan-v50 .signal{font-size:15px;font-weight:bold;text-align:center;padding:6px;border-radius:6px;background:#ffffff12;margin:5px 0}
+#mizan-v50 .green{color:#00ef9b}
+#mizan-v50 .red{color:#ff657b}
+#mizan-v50 .line{display:flex;justify-content:space-between;gap:5px;margin:4px 0}
+#mizan-v50 .grid{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;margin-top:5px}
+#mizan-v50 .stat{display:flex;justify-content:space-between;gap:4px;padding:3px 0;border-bottom:1px solid #ffffff12}
+#mizan-v50 .models{margin-top:6px;padding:5px;background:#ffffff0b;border-radius:6px}
+#mizan-v50 .model{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid #ffffff12}
+#mizan-v50 .foot{display:flex;gap:5px;margin-top:6px}
+#mizan-v50 .foot button{flex:1;padding:6px 2px;background:#245b78;font-size:10px}
+#mizan-v50 .learning{color:#62e6bd;font-weight:bold}
+#mizan-v50 .pulse{animation:mizanpulse50 1.5s infinite}
+#mizan-v50.min .body{display:none}
+@keyframes mizanpulse50{0%,100%{opacity:1}50%{opacity:.55}}
 `;
 document.head.appendChild(css);
 
 const panel=document.createElement('div');
-panel.id='mizan-v43';
+panel.id='mizan-v50';
 panel.innerHTML=`
-<div class="head" id="mizan-v43-drag">
-<span class="brand">✦ MIZAN LIVE M1 V4.3</span>
-<span><button id="mizan-min">−</button> <button id="mizan-close">×</button></span>
+<div class="head" id="mizan-v50-drag">
+<span class="brand">✦ MIZAN OTC INTELLIGENCE V5</span>
+<span><button id="mizan50-min">−</button> <button id="mizan50-close">×</button></span>
 </div>
 <div class="body">
-<div class="top"><span class="asset" id="mizan-asset">DETECTING</span><span class="muted" id="mizan-conn">CONNECTING</span></div>
-<div class="price" id="mizan-price">---</div>
-<div class="line"><span class="muted">M1 COUNTDOWN</span><b id="mizan-time">--</b></div>
-<div class="signal pulse" id="mizan-signal">LEARNING...</div>
+<div class="top"><span class="asset" id="m50-asset">DETECTING</span><span class="muted" id="m50-conn">CONNECTING</span></div>
+<div class="price" id="m50-price">---</div>
+<div class="line"><span class="muted">M1 COUNTDOWN</span><b id="m50-time">--</b></div>
+<div class="signal pulse" id="m50-signal">INITIALIZING...</div>
 <div class="grid">
-<div class="stat"><span class="muted">NEXT M1</span><b id="mizan-next">WAITING</b></div>
-<div class="stat"><span class="muted">CONFIDENCE</span><b id="mizan-confidence">---</b></div>
-<div class="stat"><span class="muted">CANDLES</span><b id="mizan-bars">0</b></div>
-<div class="stat"><span class="muted">MEMORY</span><b id="mizan-memory" class="learning">0</b></div>
-<div class="stat"><span class="muted">WIN</span><b id="mizan-win" class="green">0</b></div>
-<div class="stat"><span class="muted">LOSS</span><b id="mizan-loss" class="red">0</b></div>
-<div class="stat"><span class="muted">DRAW</span><b id="mizan-draw">0</b></div>
-<div class="stat"><span class="muted">ACCURACY</span><b id="mizan-accuracy">---</b></div>
-<div class="stat"><span class="muted">PENDING</span><b id="mizan-pending">0</b></div>
-<div class="stat"><span class="muted">LAST RESULT</span><b id="mizan-result">---</b></div>
+<div class="stat"><span class="muted">NEXT M1</span><b id="m50-next">WAIT</b></div>
+<div class="stat"><span class="muted">CONFIDENCE</span><b id="m50-conf">---</b></div>
+<div class="stat"><span class="muted">WIN</span><b class="green" id="m50-win">0</b></div>
+<div class="stat"><span class="muted">LOSS</span><b class="red" id="m50-loss">0</b></div>
+<div class="stat"><span class="muted">DRAW</span><b id="m50-draw">0</b></div>
+<div class="stat"><span class="muted">ACCURACY</span><b id="m50-accuracy">---</b></div>
+<div class="stat"><span class="muted">MEMORY</span><b id="m50-memory">0</b></div>
+<div class="stat"><span class="muted">PENDING</span><b id="m50-pending">0</b></div>
 </div>
-<div class="line"><span class="muted">LEARNING ENGINE</span><b id="mizan-engine" class="learning">STARTING</b></div>
-<div class="foot"><button id="mizan-copy">COPY REPORT</button><button id="mizan-reset">RESET</button></div>
+<div class="models">
+<div class="line"><b class="learning">MODEL PERFORMANCE</b><span class="muted" id="m50-model-total">0 tests</span></div>
+<div class="model"><span>CANDLE</span><b id="m50-candle">--</b></div>
+<div class="model"><span>MOMENTUM</span><b id="m50-momentum">--</b></div>
+<div class="model"><span>PATTERN</span><b id="m50-pattern">--</b></div>
+<div class="model"><span>MICRO TICK</span><b id="m50-micro">--</b></div>
+</div>
+<div class="line"><span class="muted">LAST RESULT</span><b id="m50-result">---</b></div>
+<div class="line"><span class="muted">LEARNING ENGINE</span><b id="m50-engine" class="learning">STARTING</b></div>
+<div class="foot"><button id="m50-copy">COPY REPORT</button><button id="m50-reset">RESET MEMORY</button></div>
 </div>`;
 document.body.appendChild(panel);
 
@@ -69,16 +78,79 @@ const $=id=>document.getElementById(id);
 let running=true;
 let store=null;
 let lastAsset='';
-let lastQuoteTime=0;
 let sessionCandles=new Map();
-let learnedKeys=new Set();
 let examples=[];
+let learnedKeys=new Set();
+let processedKeys=new Set();
 let pending=[];
 let stats={win:0,loss:0,draw:0};
+let modelStats={};
 let lastResult='---';
 let lastForecastKey=null;
 let latest={};
 let seeded=false;
+let timer=null;
+
+const MODEL_NAMES=['candle','momentum','pattern','micro'];
+const BASE_WEIGHTS={candle:.30,momentum:.25,pattern:.30,micro:.15};
+
+function blankModels(){
+const o={};
+for(const m of MODEL_NAMES)o[m]={correct:0,wrong:0};
+return o;
+}
+
+function storageKey(symbol){
+return PREFIX+String(symbol).replace(/[^a-zA-Z0-9_-]/g,'_');
+}
+
+function saveMemory(){
+if(!lastAsset)return;
+try{
+localStorage.setItem(storageKey(lastAsset),JSON.stringify({
+version:5,
+symbol:lastAsset,
+examples:examples.slice(-400),
+learnedKeys:[...learnedKeys].slice(-3000),
+stats,
+modelStats,
+pending,
+lastResult
+}));
+}catch(e){
+try{
+examples=examples.slice(-150);
+localStorage.setItem(storageKey(lastAsset),JSON.stringify({
+version:5,symbol:lastAsset,examples,learnedKeys:[...learnedKeys].slice(-1000),stats,modelStats,pending,lastResult
+}));
+}catch(e2){}
+}
+}
+
+function loadMemory(symbol){
+examples=[];
+learnedKeys=new Set();
+processedKeys=new Set();
+pending=[];
+stats={win:0,loss:0,draw:0};
+modelStats=blankModels();
+lastResult='---';
+lastForecastKey=null;
+seeded=false;
+
+try{
+const raw=localStorage.getItem(storageKey(symbol));
+if(!raw)return;
+const data=JSON.parse(raw);
+if(data.version!==5)return;
+examples=Array.isArray(data.examples)?data.examples:[];
+learnedKeys=new Set(data.learnedKeys||[]);
+stats=data.stats||stats;
+modelStats=data.modelStats||blankModels();
+pending=Array.isArray(data.pending)?data.pending:[];
+lastResult=data.lastResult||'---';
+}catch(e){}
+}
 
 function findContext(){
 const root=document.querySelector('#graph');
@@ -94,14 +166,12 @@ if(!k.startsWith('__reactFiber$')&&!k.startsWith('__reactInternalInstance$'))con
 
 for(let f=el[k];f;f=f.return){
 const p=f.memoizedProps;
-
 if(p&&typeof p.symbol==='string'&&p.symbol&&Array.isArray(p.historyPoints)){
 if(p.historyPoints.length>bestLength){
 best={symbol:p.symbol,points:p.historyPoints};
 bestLength=p.historyPoints.length;
 }
 }
-
 for(let h=f.memoizedState;h;h=h.next){
 const v=h.memoizedState;
 const s=v?.[1]?.[0];
@@ -119,23 +189,8 @@ try{
 const state=store.getState();
 const quote=state.quotes?.quoteBySymbol?.[best.symbol];
 if(!quote)return null;
-
 return{symbol:best.symbol,points:best.points,quote};
-}catch(e){
-return null;
-}
-}
-
-function resetPairMemory(){
-sessionCandles=new Map();
-learnedKeys=new Set();
-examples=[];
-pending=[];
-stats={win:0,loss:0,draw:0};
-lastResult='---';
-lastForecastKey=null;
-lastQuoteTime=0;
-seeded=false;
+}catch(e){return null;}
 }
 
 function addTick(t,v){
@@ -148,43 +203,39 @@ const sec=Math.floor(t);
 let c=sessionCandles.get(key);
 
 if(!c){
-c={time:key,seconds:new Map(),open:v,high:v,low:v,close:v,firstTime:t,lastTime:t};
+c={time:key,seconds:new Map(),seen:new Set(),open:v,high:v,low:v,close:v,firstTime:t,lastTime:t};
 sessionCandles.set(key,c);
 }
 
-let s=c.seconds.get(sec);
+const tickKey=t.toFixed(4)+'_'+v;
+if(c.seen.has(tickKey))return;
+c.seen.add(tickKey);
 
+let s=c.seconds.get(sec);
 if(!s){
 s={time:sec,first:v,last:v,high:v,low:v,count:0};
 c.seconds.set(sec,s);
 }
-
 s.last=v;
 s.high=Math.max(s.high,v);
 s.low=Math.min(s.low,v);
 s.count++;
 
-if(t<c.firstTime){
+if(t<c.firstTime||(t===c.firstTime&&c.seen.size===1)){
 c.firstTime=t;
 c.open=v;
-}else if(t===c.firstTime){
-c.open=v;
 }
-
 if(t>=c.lastTime){
 c.lastTime=t;
 c.close=v;
 }
-
 c.high=Math.max(c.high,v);
 c.low=Math.min(c.low,v);
 }
 
 function ingest(points,quote){
 const sorted=points.slice().filter(p=>Number.isFinite(Number(p?.time))&&Number.isFinite(Number(p?.value))).sort((a,b)=>Number(a.time)-Number(b.time));
-
 for(const p of sorted)addTick(p.time,p.value);
-
 if(quote)addTick(quote.time,quote.price);
 }
 
@@ -199,39 +250,53 @@ return diff>0?1:-1;
 }
 
 function makeMicro(c){
-const secs=[...c.seconds.values()].sort((a,b)=>a.time-b.time);
-const range=Math.max(c.high-c.low,Math.abs(c.close-c.open),1e-12);
 const bins=Array(12).fill(0);
 const counts=Array(12).fill(0);
+const secs=[...c.seconds.values()].sort((a,b)=>a.time-b.time);
+const range=Math.max(c.high-c.low,Math.abs(c.close-c.open),1e-12);
 
 for(const s of secs){
 const index=Math.max(0,Math.min(11,Math.floor((s.time-c.time)/5)));
 bins[index]+=(s.last-c.open)/range;
 counts[index]++;
 }
-
 return bins.map((v,i)=>counts[i]?Math.max(-1,Math.min(1,v/counts[i])):0);
 }
 
 function extractFeature(candles){
 if(candles.length<4)return null;
-
 const last=candles.slice(-4);
 const directions=last.map(c=>{
 const range=Math.max(c.high-c.low,1e-12);
 return Math.max(-1,Math.min(1,(c.close-c.open)/range));
 });
-
-const micro=makeMicro(last[3]);
-
-return{directions,micro};
+return{directions,micro:makeMicro(last[3])};
 }
 
 function similarity(a,b){
 let d=0;
 for(let i=0;i<4;i++)d+=Math.abs(a.directions[i]-b.directions[i])*.12;
 for(let i=0;i<12;i++)d+=Math.abs(a.micro[i]-b.micro[i])*.04;
-return Math.max(0,1-d/1.0);
+return Math.max(0,1-d);
+}
+
+function clamp(v,min=-1,max=1){
+return Math.max(min,Math.min(max,v));
+}
+
+function getModelWeights(){
+const weights={};
+let sum=0;
+for(const m of MODEL_NAMES){
+const s=modelStats[m]||{correct:0,wrong:0};
+const total=s.correct+s.wrong;
+const accuracy=total?(s.correct+2)/(total+4):.5;
+const adjustment=total?clamp((accuracy-.5)*1.4,-.25,.25):0;
+weights[m]=BASE_WEIGHTS[m]*(1+adjustment);
+sum+=weights[m];
+}
+for(const m of MODEL_NAMES)weights[m]/=sum||1;
+return weights;
 }
 
 function calculateForecast(candles){
@@ -247,19 +312,15 @@ const avgRange=ranges.reduce((a,b)=>a+b,0)/ranges.length;
 
 const weights=[.1,.15,.25,.5];
 let candleScore=0;
-
-for(let i=0;i<4;i++){
-candleScore+=feature.directions[i]*weights[i];
-}
+for(let i=0;i<4;i++)candleScore+=feature.directions[i]*weights[i];
 
 const m5=(last.close-candles[n-6].close)/avgRange;
 const m15=(last.close-candles[n-16].close)/avgRange;
-const momentum=Math.tanh(m5*.25+m15*.12);
-
-let trendScore=candleScore*.65+momentum*.35;
+const momentumScore=Math.tanh(m5*.25+m15*.12);
 
 let memoryScore=0;
 let memoryWeight=0;
+let matches=0;
 
 for(const ex of examples){
 const sim=similarity(feature,ex.feature);
@@ -267,25 +328,43 @@ if(sim<.35)continue;
 const w=sim*sim;
 memoryScore+=ex.label*w;
 memoryWeight+=w;
+matches++;
 }
 
-const learnedScore=memoryWeight?memoryScore/memoryWeight:0;
-const memoryStrength=memoryWeight?Math.min(.45,examples.length/30)*Math.min(1,memoryWeight/3):0;
+const patternScore=memoryWeight?clamp(memoryScore/memoryWeight):0;
 
-const score=trendScore*(1-memoryStrength)+learnedScore*memoryStrength;
+const micro=feature.micro;
+const early=micro.slice(0,4).reduce((a,b)=>a+b,0)/4;
+const late=micro.slice(8,12).reduce((a,b)=>a+b,0)/4;
+const microScore=clamp((late-early)*1.5);
+
+const scores={
+candle:clamp(candleScore),
+momentum:clamp(momentumScore),
+pattern:patternScore,
+micro:microScore
+};
+
+const modelWeights=getModelWeights();
+let score=0;
+for(const m of MODEL_NAMES)score+=scores[m]*modelWeights[m];
+
+let agreement=0;
+for(const m of MODEL_NAMES){
+if(Math.sign(scores[m])===Math.sign(score)&&Math.abs(scores[m])>.08)agreement++;
+}
 
 let signal='WAIT';
 if(score>.12)signal='GREEN';
 else if(score<-.12)signal='RED';
 
-const confidence=Math.min(99,Math.round(Math.abs(score)*100));
+const confidence=Math.min(95,Math.round(50+Math.abs(score)*42+agreement*1.5));
 
-return{signal,score,confidence,feature,memoryMatches:examples.length};
+return{signal,score,confidence,feature,scores,modelWeights,matches,agreement};
 }
 
 function learnCandle(candles,index){
 if(index<4)return;
-
 const target=candles[index];
 if(learnedKeys.has(target.time))return;
 
@@ -298,13 +377,10 @@ if(label===0)return;
 examples.push({
 feature,
 label,
-time:target.time,
-range:target.high-target.low
+time:target.time
 });
-
 learnedKeys.add(target.time);
-
-if(examples.length>500)examples.shift();
+if(examples.length>400)examples.shift();
 }
 
 function validatePending(closedCandle){
@@ -317,20 +393,26 @@ continue;
 }
 
 const diff=closedCandle.close-p.entryPrice;
+let outcome='DRAW';
 
-if(Math.abs(diff)<1e-12){
-stats.draw++;
-lastResult='DRAW';
-}else if((p.signal==='GREEN'&&diff>0)||(p.signal==='RED'&&diff<0)){
-stats.win++;
-lastResult='WIN';
-}else{
-stats.loss++;
-lastResult='LOSS';
+if(Math.abs(diff)>1e-12){
+outcome=((p.signal==='GREEN'&&diff>0)||(p.signal==='RED'&&diff<0))?'WIN':'LOSS';
+}
+
+if(outcome==='WIN')stats.win++;
+else if(outcome==='LOSS')stats.loss++;
+else stats.draw++;
+
+lastResult=outcome;
+
+for(const m of MODEL_NAMES){
+const vote=Number(p.modelScores?.[m]||0);
+if(Math.abs(vote)<.05)continue;
+if(Math.sign(vote)===Math.sign(diff)&&outcome!=='DRAW')modelStats[m].correct++;
+else if(outcome!=='DRAW')modelStats[m].wrong++;
 }
 
 }
-
 pending=remaining;
 }
 
@@ -339,12 +421,11 @@ const closed=candles.filter(c=>c.time<currentKey);
 
 for(let i=0;i<closed.length;i++){
 const c=closed[i];
-
-if(!learnedKeys.has(c.time)){
-learnCandle(closed,i);
-}
-
+if(!processedKeys.has(c.time)){
 validatePending(c);
+processedKeys.add(c.time);
+}
+if(!learnedKeys.has(c.time))learnCandle(closed,i);
 }
 }
 
@@ -355,19 +436,15 @@ lastForecastKey=current.time;
 const result=calculateForecast(closedCandles);
 
 if(!result||!['GREEN','RED'].includes(result.signal)){
-$('mizan-signal').textContent='COLLECTING DATA';
-$('mizan-signal').className='signal pulse';
-$('mizan-next').textContent='WAIT';
-$('mizan-confidence').textContent='---';
+$('m50-signal').textContent='COLLECTING DATA';
+$('m50-signal').className='signal pulse';
+$('m50-next').textContent='WAIT';
+$('m50-conf').textContent='---';
 return;
 }
 
-const entryPrice=current.open;
-
-if(!Number.isFinite(entryPrice)||entryPrice<=0){
-$('mizan-signal').textContent='WAIT PRICE';
-return;
-}
+const entryPrice=Number(current.open);
+if(!Number.isFinite(entryPrice)||entryPrice<=0)return;
 
 pending.push({
 symbol:lastAsset,
@@ -376,50 +453,66 @@ targetKey:current.time,
 entryPrice,
 score:result.score,
 confidence:result.confidence,
+modelScores:result.scores,
 createdAt:Date.now()
 });
 
-$('mizan-signal').textContent=result.signal;
-$('mizan-signal').className='signal pulse '+(result.signal==='GREEN'?'green':'red');
-$('mizan-next').textContent=result.signal+' LOCKED';
-$('mizan-confidence').textContent=result.confidence+'%';
+$('m50-signal').textContent=result.signal;
+$('m50-signal').className='signal pulse '+(result.signal==='GREEN'?'green':'red');
+$('m50-next').textContent=result.signal+' LOCKED';
+$('m50-conf').textContent=result.confidence+'%';
+saveMemory();
+}
+
+function modelAccuracy(m){
+const s=modelStats[m]||{correct:0,wrong:0};
+const total=s.correct+s.wrong;
+return total?(s.correct/total*100).toFixed(0)+'%':'NEW';
 }
 
 function updateStats(){
 const total=stats.win+stats.loss;
-$('mizan-win').textContent=stats.win;
-$('mizan-loss').textContent=stats.loss;
-$('mizan-draw').textContent=stats.draw;
-$('mizan-accuracy').textContent=total?((stats.win/total)*100).toFixed(1)+'%':'---';
-$('mizan-pending').textContent=pending.length;
-$('mizan-result').textContent=lastResult;
-$('mizan-memory').textContent=examples.length;
+$('m50-win').textContent=stats.win;
+$('m50-loss').textContent=stats.loss;
+$('m50-draw').textContent=stats.draw;
+$('m50-accuracy').textContent=total?(stats.win/total*100).toFixed(1)+'%':'---';
+$('m50-pending').textContent=pending.length;
+$('m50-memory').textContent=examples.length;
+$('m50-result').textContent=lastResult;
+
+$('m50-candle').textContent=modelAccuracy('candle');
+$('m50-momentum').textContent=modelAccuracy('momentum');
+$('m50-pattern').textContent=modelAccuracy('pattern');
+$('m50-micro').textContent=modelAccuracy('micro');
+
+let tests=0;
+for(const m of MODEL_NAMES)tests+=modelStats[m].correct+modelStats[m].wrong;
+$('m50-model-total').textContent=tests+' tests';
 }
 
 function update(){
 if(!running)return;
 
 const d=findContext();
-
 if(!d){
-$('mizan-conn').textContent='NO DATA';
-$('mizan-signal').textContent='WAITING FOR CHART';
+$('m50-conn').textContent='NO DATA';
+$('m50-signal').textContent='WAITING FOR CHART';
 return;
 }
 
 const {symbol,points,quote}=d;
 const price=Number(quote.price);
 const time=Number(quote.time);
-
 if(!Number.isFinite(price)||!Number.isFinite(time))return;
 
 if(symbol!==lastAsset){
 lastAsset=symbol;
-resetPairMemory();
-$('mizan-asset').textContent=symbol;
-$('mizan-signal').textContent='NEW PAIR LEARNING';
-$('mizan-next').textContent='WAITING';
-$('mizan-confidence').textContent='---';
+sessionCandles=new Map();
+loadMemory(symbol);
+$('m50-asset').textContent=symbol;
+$('m50-signal').textContent='PAIR MEMORY LOADED';
+$('m50-next').textContent='WAITING';
+$('m50-conf').textContent='---';
 }
 
 ingest(points,quote);
@@ -433,35 +526,36 @@ if(!current)return;
 
 const remaining=Math.max(0,60-(time%60));
 
-$('mizan-conn').textContent='LIVE';
-$('mizan-conn').style.color='#00ef9b';
-$('mizan-asset').textContent=symbol;
-$('mizan-price').textContent=price.toFixed(5);
-$('mizan-time').textContent='00:'+String(Math.ceil(remaining)).padStart(2,'0');
-$('mizan-bars').textContent=candles.length;
+$('m50-conn').textContent='LIVE';
+$('m50-conn').style.color='#00ef9b';
+$('m50-asset').textContent=symbol;
+$('m50-price').textContent=price.toFixed(5);
+$('m50-time').textContent='00:'+String(Math.ceil(remaining)).padStart(2,'0');
 
 if(!seeded){
-seeded=true;
 const closed=candles.filter(c=>c.time<currentKey);
-for(let i=0;i<closed.length;i++)learnCandle(closed,i);
-$('mizan-signal').textContent='MEMORY INITIALIZED';
-$('mizan-next').textContent='WAITING FOR CLOSE';
+for(let i=0;i<closed.length;i++){
+if(!learnedKeys.has(closed[i].time))learnCandle(closed,i);
+}
+seeded=true;
+saveMemory();
+$('m50-signal').textContent='MEMORY INITIALIZED';
+$('m50-next').textContent='WAITING FOR CLOSE';
 }else{
 processClosedCandles(candles,currentKey);
-
 if(lastForecastKey!==currentKey){
 const closed=candles.filter(c=>c.time<currentKey);
 forecastNext(current,closed);
 }
 }
 
-$('mizan-engine').textContent='ACTIVE LEARNING';
-$('mizan-engine').style.color='#62e6bd';
+$('m50-engine').textContent='SELF LEARNING ACTIVE';
+$('m50-engine').style.color='#62e6bd';
 
 updateStats();
 
 latest={
-app:'MIZAN LIVE M1 V4.3',
+app:'MIZAN OTC INTELLIGENCE V5.0',
 time:new Date().toISOString(),
 symbol,
 price,
@@ -469,53 +563,57 @@ currentCandle:currentKey,
 countdown:Math.ceil(remaining),
 candles:candles.length,
 historyPoints:points.length,
-secondsObserved:current.seconds.size,
-signal:$('mizan-signal').textContent,
-nextCandle:$('mizan-next').textContent,
-confidence:$('mizan-confidence').textContent,
-memoryCandles:examples.length,
 memorySamples:examples.length,
 stats:{...stats},
-pending:pending.length,
-pendingSignals:pending,
-learningMode:'SESSION RAM',
-pairResetOnChange:true
+modelStats,
+pending,
+signal:$('m50-signal').textContent,
+nextCandle:$('m50-next').textContent,
+confidence:$('m50-conf').textContent,
+learningStorage:'LOCAL STORAGE',
+note:'Probability model, not guaranteed prediction'
 };
 }
 
-const timer=setInterval(update,500);
+timer=setInterval(update,500);
 update();
 
-$('mizan-min').onclick=()=>panel.classList.toggle('min');
+$('mizan50-min').onclick=()=>panel.classList.toggle('min');
 
-$('mizan-close').onclick=()=>{
+$('mizan50-close').onclick=()=>{
 running=false;
 clearInterval(timer);
+saveMemory();
 panel.remove();
 document.getElementById(STYLE)?.remove();
 };
 
-$('mizan-reset').onclick=()=>{
-resetPairMemory();
-$('mizan-signal').textContent='MEMORY RESET';
-$('mizan-next').textContent='WAITING';
-$('mizan-confidence').textContent='---';
+$('m50-reset').onclick=()=>{
+if(!confirm('এই Pair-এর সব V5 Learning Memory মুছে ফেলবে?'))return;
+try{localStorage.removeItem(storageKey(lastAsset));}catch(e){}
+loadMemory(lastAsset);
+sessionCandles=new Map();
+$('m50-signal').textContent='MEMORY RESET';
+$('m50-next').textContent='WAITING';
+$('m50-conf').textContent='---';
 updateStats();
 };
 
-$('mizan-copy').onclick=()=>{
-const txt=JSON.stringify({
+$('m50-copy').onclick=()=>{
+const report=JSON.stringify({
 ...latest,
 stats,
+modelStats,
 memoryExamples:examples,
-pendingSignals:pending
+pendingSignals:pending,
+weights:getModelWeights()
 },null,2);
 
 if(navigator.clipboard?.writeText){
-navigator.clipboard.writeText(txt)
-.then(()=>$('mizan-copy').textContent='COPIED')
-.catch(()=>fallbackCopy(txt));
-}else fallbackCopy(txt);
+navigator.clipboard.writeText(report)
+.then(()=>$('m50-copy').textContent='COPIED')
+.catch(()=>fallbackCopy(report));
+}else fallbackCopy(report);
 
 function fallbackCopy(t){
 const a=document.createElement('textarea');
@@ -524,14 +622,12 @@ document.body.appendChild(a);
 a.select();
 document.execCommand('copy');
 a.remove();
-$('mizan-copy').textContent='COPIED';
+$('m50-copy').textContent='COPIED';
 }
 };
 
-const drag=$('mizan-v43-drag');
-let dragging=false;
-let dx=0;
-let dy=0;
+const drag=$('mizan-v50-drag');
+let dragging=false,dx=0,dy=0;
 
 drag.addEventListener('pointerdown',e=>{
 if(e.target.tagName==='BUTTON')return;
@@ -551,4 +647,5 @@ panel.style.top=Math.max(0,Math.min(innerHeight-40,e.clientY-dy))+'px';
 drag.addEventListener('pointerup',()=>dragging=false);
 drag.addEventListener('pointercancel',()=>dragging=false);
 
+window.addEventListener('pagehide',saveMemory);
 })();
