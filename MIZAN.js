@@ -1,9 +1,10 @@
 (function(){
 'use strict';
 
-const ID='mizan-otc-v50';
-const STYLE='mizan-otc-v50-style';
-const PREFIX='MIZAN_OTC_V50_';
+const ID='mizan-otc-v51';
+const STYLE='mizan-otc-v51-style';
+const PREFIX='MIZAN_OTC_V51_';
+const OLD_PREFIX='MIZAN_OTC_V50_';
 
 document.getElementById(ID)?.remove();
 document.getElementById(STYLE)?.remove();
@@ -11,65 +12,86 @@ document.getElementById(STYLE)?.remove();
 const css=document.createElement('style');
 css.id=STYLE;
 css.textContent=`
-#mizan-v50{position:fixed;top:75px;left:8px;width:250px;max-width:calc(100vw - 16px);z-index:2147483647;background:linear-gradient(145deg,#101a30,#172d43);color:#fff;border:1px solid #315b78;border-radius:11px;box-shadow:0 7px 25px #0009;font:11px Arial,sans-serif;overflow:hidden;user-select:none}
-#mizan-v50 *{box-sizing:border-box}
-#mizan-v50 .head{padding:7px 9px;background:linear-gradient(90deg,#087f8c,#2455a4);display:flex;justify-content:space-between;align-items:center;cursor:move;touch-action:none}
-#mizan-v50 .brand{font-size:11px;font-weight:bold}
-#mizan-v50 button{border:0;border-radius:5px;background:#ffffff20;color:white;padding:4px 7px;font-weight:bold}
-#mizan-v50 .body{padding:7px 9px}
-#mizan-v50 .top{display:flex;justify-content:space-between;gap:5px}
-#mizan-v50 .asset{color:#9edaff;font-weight:bold;overflow:hidden;text-overflow:ellipsis}
-#mizan-v50 .muted{color:#9fb4c8}
-#mizan-v50 .price{font-size:19px;font-weight:bold;margin:3px 0}
-#mizan-v50 .signal{font-size:15px;font-weight:bold;text-align:center;padding:6px;border-radius:6px;background:#ffffff12;margin:5px 0}
-#mizan-v50 .green{color:#00ef9b}
-#mizan-v50 .red{color:#ff657b}
-#mizan-v50 .line{display:flex;justify-content:space-between;gap:5px;margin:4px 0}
-#mizan-v50 .grid{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;margin-top:5px}
-#mizan-v50 .stat{display:flex;justify-content:space-between;gap:4px;padding:3px 0;border-bottom:1px solid #ffffff12}
-#mizan-v50 .models{margin-top:6px;padding:5px;background:#ffffff0b;border-radius:6px}
-#mizan-v50 .model{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid #ffffff12}
-#mizan-v50 .foot{display:flex;gap:5px;margin-top:6px}
-#mizan-v50 .foot button{flex:1;padding:6px 2px;background:#245b78;font-size:10px}
-#mizan-v50 .learning{color:#62e6bd;font-weight:bold}
-#mizan-v50 .pulse{animation:mizanpulse50 1.5s infinite}
-#mizan-v50.min .body{display:none}
-@keyframes mizanpulse50{0%,100%{opacity:1}50%{opacity:.55}}
+#mizan-v51{position:fixed;top:75px;left:5px;width:224px;max-width:calc(100vw - 10px);z-index:2147483647;background:linear-gradient(145deg,#101a30,#172d43);color:#fff;border:1px solid #315b78;border-radius:8px;box-shadow:0 5px 18px #0009;font:9px Arial,sans-serif;overflow:hidden;user-select:none}
+#mizan-v51 *{box-sizing:border-box}
+#mizan-v51 .head{padding:5px 6px;background:linear-gradient(90deg,#087f8c,#2455a4);display:flex;justify-content:space-between;align-items:center;cursor:move;touch-action:none}
+#mizan-v51 .brand{font-size:9px;font-weight:bold;letter-spacing:.2px}
+#mizan-v51 button{border:0;border-radius:4px;background:#ffffff25;color:white;padding:3px 5px;font-size:9px;font-weight:bold}
+#mizan-v51 .body{padding:5px 6px}
+#mizan-v51 .top{display:flex;justify-content:space-between;gap:4px}
+#mizan-v51 .asset{color:#9edaff;font-weight:bold;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mizan-v51 .muted{color:#9fb4c8}
+#mizan-v51 .price{font-size:15px;font-weight:bold;margin:2px 0}
+#mizan-v51 .signal{font-size:12px;font-weight:bold;text-align:center;padding:4px;border-radius:4px;background:#ffffff12;margin:3px 0}
+#mizan-v51 .green{color:#00ef9b}
+#mizan-v51 .red{color:#ff657b}
+#mizan-v51 .line{display:flex;justify-content:space-between;gap:4px;margin:3px 0}
+#mizan-v51 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px 5px;margin-top:3px}
+#mizan-v51 .stat{display:flex;justify-content:space-between;gap:2px;padding:3px 2px;background:#ffffff0a;border-radius:3px;white-space:nowrap}
+#mizan-v51 .stat b{font-size:9px}
+#mizan-v51 .models{margin-top:4px;padding:4px;background:#ffffff0b;border-radius:4px}
+#mizan-v51 .modelgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:2px 5px}
+#mizan-v51 .model{display:flex;justify-content:space-between;gap:3px;padding:2px 1px;border-bottom:1px solid #ffffff12}
+#mizan-v51 .learning{color:#62e6bd;font-weight:bold}
+#mizan-v51 .foot{display:flex;gap:3px;margin-top:4px}
+#mizan-v51 .foot button{flex:1;padding:5px 1px;background:#245b78;font-size:8px}
+#mizan-v51 .pulse{animation:mizanpulse51 1.5s infinite}
+#mizan-v51.min .body{display:none}
+@keyframes mizanpulse51{0%,100%{opacity:1}50%{opacity:.55}}
 `;
 document.head.appendChild(css);
 
 const panel=document.createElement('div');
-panel.id='mizan-v50';
+panel.id='mizan-v51';
 panel.innerHTML=`
-<div class="head" id="mizan-v50-drag">
-<span class="brand">✦ MIZAN OTC INTELLIGENCE V5</span>
-<span><button id="mizan50-min">−</button> <button id="mizan50-close">×</button></span>
+<div class="head" id="mizan-v51-drag">
+<span class="brand">✦ MIZAN OTC V5.1</span>
+<span><button id="mizan51-min">−</button> <button id="mizan51-close">×</button></span>
 </div>
 <div class="body">
-<div class="top"><span class="asset" id="m50-asset">DETECTING</span><span class="muted" id="m50-conn">CONNECTING</span></div>
-<div class="price" id="m50-price">---</div>
-<div class="line"><span class="muted">M1 COUNTDOWN</span><b id="m50-time">--</b></div>
-<div class="signal pulse" id="m50-signal">INITIALIZING...</div>
+<div class="top"><span class="asset" id="m51-asset">DETECTING</span><span class="muted" id="m51-conn">CONNECTING</span></div>
+<div class="price" id="m51-price">---</div>
+<div class="line"><span class="muted">M1 COUNTDOWN</span><b id="m51-time">--</b></div>
+<div class="signal pulse" id="m51-signal">INITIALIZING...</div>
 <div class="grid">
-<div class="stat"><span class="muted">NEXT M1</span><b id="m50-next">WAIT</b></div>
-<div class="stat"><span class="muted">CONFIDENCE</span><b id="m50-conf">---</b></div>
-<div class="stat"><span class="muted">WIN</span><b class="green" id="m50-win">0</b></div>
-<div class="stat"><span class="muted">LOSS</span><b class="red" id="m50-loss">0</b></div>
-<div class="stat"><span class="muted">DRAW</span><b id="m50-draw">0</b></div>
-<div class="stat"><span class="muted">ACCURACY</span><b id="m50-accuracy">---</b></div>
-<div class="stat"><span class="muted">MEMORY</span><b id="m50-memory">0</b></div>
-<div class="stat"><span class="muted">PENDING</span><b id="m50-pending">0</b></div>
+<div class="stat"><span class="muted">NEXT</span><b id="m51-next">WAIT</b></div>
+<div class="stat"><span class="muted">CONF</span><b id="m51-conf">---</b></div>
+<div class="stat"><span class="muted">WIN</span><b class="green" id="m51-win">0</b></div>
+<div class="stat"><span class="muted">LOSS</span><b class="red" id="m51-loss">0</b></div>
+<div class="stat"><span class="muted">DRAW</span><b id="m51-draw">0</b></div>
+<div class="stat"><span class="muted">ACCURACY</span><b id="m51-accuracy">---</b></div>
+<div class="stat"><span class="muted">MEM</span><b id="m51-memory">0</b></div>
+<div class="stat"><span class="muted">PEND</span><b id="m51-pending">0</b></div>
+<div class="stat"><span class="muted">MATCH</span><b id="m51-match">0</b></div>
 </div>
 <div class="models">
-<div class="line"><b class="learning">MODEL PERFORMANCE</b><span class="muted" id="m50-model-total">0 tests</span></div>
-<div class="model"><span>CANDLE</span><b id="m50-candle">--</b></div>
-<div class="model"><span>MOMENTUM</span><b id="m50-momentum">--</b></div>
-<div class="model"><span>PATTERN</span><b id="m50-pattern">--</b></div>
-<div class="model"><span>MICRO TICK</span><b id="m50-micro">--</b></div>
+<div class="line"><b class="learning">SESSION TRACKER</b><span class="muted" id="m51-session-total">0</span></div>
+<div class="grid">
+<div class="stat"><span> S.WIN</span><b class="green" id="m51-swin">0</b></div>
+<div class="stat"><span>S.LOSS</span><b class="red" id="m51-sloss">0</b></div>
+<div class="stat"><span>STREAK</span><b class="red" id="m51-streak">0</b></div>
+<div class="stat"><span>MAX L</span><b id="m51-maxstreak">0</b></div>
+<div class="stat"><span>S.DRAW</span><b id="m51-sdraw">0</b></div>
+<div class="stat"><span>S.ACC</span><b id="m51-saccuracy">---</b></div>
 </div>
-<div class="line"><span class="muted">LAST RESULT</span><b id="m50-result">---</b></div>
-<div class="line"><span class="muted">LEARNING ENGINE</span><b id="m50-engine" class="learning">STARTING</b></div>
-<div class="foot"><button id="m50-copy">COPY REPORT</button><button id="m50-reset">RESET MEMORY</button></div>
+</div>
+<div class="models">
+<div class="line"><b class="learning">MODEL PERFORMANCE</b><span class="muted" id="m51-model-total">0</span></div>
+<div class="modelgrid">
+<div class="model"><span>CANDLE</span><b id="m51-candle">--</b></div>
+<div class="model"><span>MOMENTUM</span><b id="m51-momentum">--</b></div>
+<div class="model"><span>PATTERN</span><b id="m51-pattern">--</b></div>
+<div class="model"><span>MICRO</span><b id="m51-micro">--</b></div>
+<div class="model"><span>ALTERNATE</span><b id="m51-alternate">--</b></div>
+</div>
+</div>
+<div class="line"><span class="muted">LAST RESULT</span><b id="m51-result">---</b></div>
+<div class="line"><span class="muted">ENGINE</span><b id="m51-engine" class="learning">STARTING</b></div>
+<div class="foot">
+<button id="m51-copy">COPY</button>
+<button id="m51-reset-session">RESET SES</button>
+<button id="m51-reset-memory">RESET MEM</button>
+</div>
 </div>`;
 document.body.appendChild(panel);
 
@@ -80,10 +102,12 @@ let store=null;
 let lastAsset='';
 let sessionCandles=new Map();
 let examples=[];
+let alternateExamples=[];
 let learnedKeys=new Set();
 let processedKeys=new Set();
 let pending=[];
 let stats={win:0,loss:0,draw:0};
+let sessionStats={win:0,loss:0,draw:0,streak:0,maxStreak:0};
 let modelStats={};
 let lastResult='---';
 let lastForecastKey=null;
@@ -91,8 +115,8 @@ let latest={};
 let seeded=false;
 let timer=null;
 
-const MODEL_NAMES=['candle','momentum','pattern','micro'];
-const BASE_WEIGHTS={candle:.30,momentum:.25,pattern:.30,micro:.15};
+const MODEL_NAMES=['candle','momentum','pattern','micro','alternate'];
+const BASE_WEIGHTS={candle:.25,momentum:.18,pattern:.22,micro:.12,alternate:.23};
 
 function blankModels(){
 const o={};
@@ -104,15 +128,21 @@ function storageKey(symbol){
 return PREFIX+String(symbol).replace(/[^a-zA-Z0-9_-]/g,'_');
 }
 
+function oldStorageKey(symbol){
+return OLD_PREFIX+String(symbol).replace(/[^a-zA-Z0-9_-]/g,'_');
+}
+
 function saveMemory(){
 if(!lastAsset)return;
 try{
 localStorage.setItem(storageKey(lastAsset),JSON.stringify({
-version:5,
+version:51,
 symbol:lastAsset,
 examples:examples.slice(-400),
+alternateExamples:alternateExamples.slice(-500),
 learnedKeys:[...learnedKeys].slice(-3000),
 stats,
+sessionStats,
 modelStats,
 pending,
 lastResult
@@ -120,8 +150,11 @@ lastResult
 }catch(e){
 try{
 examples=examples.slice(-150);
+alternateExamples=alternateExamples.slice(-200);
 localStorage.setItem(storageKey(lastAsset),JSON.stringify({
-version:5,symbol:lastAsset,examples,learnedKeys:[...learnedKeys].slice(-1000),stats,modelStats,pending,lastResult
+version:51,symbol:lastAsset,examples,alternateExamples,
+learnedKeys:[...learnedKeys].slice(-1000),
+stats,sessionStats,modelStats,pending,lastResult
 }));
 }catch(e2){}
 }
@@ -129,26 +162,43 @@ version:5,symbol:lastAsset,examples,learnedKeys:[...learnedKeys].slice(-1000),st
 
 function loadMemory(symbol){
 examples=[];
+alternateExamples=[];
 learnedKeys=new Set();
 processedKeys=new Set();
 pending=[];
 stats={win:0,loss:0,draw:0};
+sessionStats={win:0,loss:0,draw:0,streak:0,maxStreak:0};
 modelStats=blankModels();
 lastResult='---';
 lastForecastKey=null;
 seeded=false;
 
 try{
-const raw=localStorage.getItem(storageKey(symbol));
+let raw=localStorage.getItem(storageKey(symbol));
+let migrated=false;
+if(!raw){
+raw=localStorage.getItem(oldStorageKey(symbol));
+migrated=!!raw;
+}
 if(!raw)return;
+
 const data=JSON.parse(raw);
-if(data.version!==5)return;
+if(data.version!==51&&data.version!==5)return;
+
 examples=Array.isArray(data.examples)?data.examples:[];
+alternateExamples=Array.isArray(data.alternateExamples)?data.alternateExamples:[];
 learnedKeys=new Set(data.learnedKeys||[]);
 stats=data.stats||stats;
-modelStats=data.modelStats||blankModels();
+sessionStats=data.sessionStats||sessionStats;
+
+const oldModels=data.modelStats||{};
+for(const m of MODEL_NAMES){
+if(oldModels[m])modelStats[m]=oldModels[m];
+}
 pending=Array.isArray(data.pending)?data.pending:[];
 lastResult=data.lastResult||'---';
+
+if(migrated)saveMemory();
 }catch(e){}
 }
 
@@ -221,7 +271,7 @@ s.high=Math.max(s.high,v);
 s.low=Math.min(s.low,v);
 s.count++;
 
-if(t<c.firstTime||(t===c.firstTime&&c.seen.size===1)){
+if(t<c.firstTime){
 c.firstTime=t;
 c.open=v;
 }
@@ -299,6 +349,46 @@ for(const m of MODEL_NAMES)weights[m]/=sum||1;
 return weights;
 }
 
+function getAlternateSequence(candles){
+if(candles.length<4)return null;
+const last=candles.slice(-4);
+const dirs=last.map(c=>candleDirection(c));
+if(dirs.some(d=>d===0))return null;
+let flips=0;
+for(let i=1;i<dirs.length;i++){
+if(dirs[i]!==dirs[i-1])flips++;
+}
+return{dirs,flips,alternating:flips>=2};
+}
+
+function alternatePrediction(candles){
+const seq=getAlternateSequence(candles);
+if(!seq)return{score:0,matches:0,alternating:false};
+
+let weighted=0;
+let totalWeight=0;
+let matches=0;
+
+for(const ex of alternateExamples){
+if(!Array.isArray(ex.dirs)||ex.dirs.length!==4)continue;
+let exact=0;
+for(let i=0;i<4;i++)if(ex.dirs[i]===seq.dirs[i])exact++;
+if(exact<3)continue;
+const w=exact===4?1:0.35;
+weighted+=ex.label*w;
+totalWeight+=w;
+matches++;
+}
+
+let score=totalWeight?clamp(weighted/totalWeight):0;
+
+if(seq.alternating&&!matches){
+score=-seq.dirs[3]*.35;
+}
+
+return{score,matches,alternating:seq.alternating,sequence:seq.dirs};
+}
+
 function calculateForecast(candles){
 if(candles.length<16)return null;
 
@@ -338,11 +428,14 @@ const early=micro.slice(0,4).reduce((a,b)=>a+b,0)/4;
 const late=micro.slice(8,12).reduce((a,b)=>a+b,0)/4;
 const microScore=clamp((late-early)*1.5);
 
+const alternate=alternatePrediction(candles);
+
 const scores={
 candle:clamp(candleScore),
 momentum:clamp(momentumScore),
 pattern:patternScore,
-micro:microScore
+micro:microScore,
+alternate:alternate.score
 };
 
 const modelWeights=getModelWeights();
@@ -360,7 +453,7 @@ else if(score<-.12)signal='RED';
 
 const confidence=Math.min(95,Math.round(50+Math.abs(score)*42+agreement*1.5));
 
-return{signal,score,confidence,feature,scores,modelWeights,matches,agreement};
+return{signal,score,confidence,feature,scores,modelWeights,matches,agreement,alternate};
 }
 
 function learnCandle(candles,index){
@@ -368,19 +461,23 @@ if(index<4)return;
 const target=candles[index];
 if(learnedKeys.has(target.time))return;
 
-const feature=extractFeature(candles.slice(0,index));
+const previous=candles.slice(0,index);
+const feature=extractFeature(previous);
 if(!feature)return;
 
 const label=candleDirection(target);
 if(label===0)return;
 
-examples.push({
-feature,
-label,
-time:target.time
-});
-learnedKeys.add(target.time);
+examples.push({feature,label,time:target.time});
 if(examples.length>400)examples.shift();
+
+const seq=getAlternateSequence(previous);
+if(seq){
+alternateExamples.push({dirs:seq.dirs,label,time:target.time});
+if(alternateExamples.length>500)alternateExamples.shift();
+}
+
+learnedKeys.add(target.time);
 }
 
 function validatePending(closedCandle){
@@ -399,21 +496,31 @@ if(Math.abs(diff)>1e-12){
 outcome=((p.signal==='GREEN'&&diff>0)||(p.signal==='RED'&&diff<0))?'WIN':'LOSS';
 }
 
-if(outcome==='WIN')stats.win++;
-else if(outcome==='LOSS')stats.loss++;
-else stats.draw++;
+if(outcome==='WIN'){
+stats.win++;
+sessionStats.win++;
+sessionStats.streak=0;
+}else if(outcome==='LOSS'){
+stats.loss++;
+sessionStats.loss++;
+sessionStats.streak++;
+sessionStats.maxStreak=Math.max(sessionStats.maxStreak,sessionStats.streak);
+}else{
+stats.draw++;
+sessionStats.draw++;
+}
 
 lastResult=outcome;
 
 for(const m of MODEL_NAMES){
 const vote=Number(p.modelScores?.[m]||0);
-if(Math.abs(vote)<.05)continue;
-if(Math.sign(vote)===Math.sign(diff)&&outcome!=='DRAW')modelStats[m].correct++;
-else if(outcome!=='DRAW')modelStats[m].wrong++;
+if(Math.abs(vote)<.05||outcome==='DRAW')continue;
+if(Math.sign(vote)===Math.sign(diff))modelStats[m].correct++;
+else modelStats[m].wrong++;
 }
-
 }
 pending=remaining;
+saveMemory();
 }
 
 function processClosedCandles(candles,currentKey){
@@ -436,10 +543,10 @@ lastForecastKey=current.time;
 const result=calculateForecast(closedCandles);
 
 if(!result||!['GREEN','RED'].includes(result.signal)){
-$('m50-signal').textContent='COLLECTING DATA';
-$('m50-signal').className='signal pulse';
-$('m50-next').textContent='WAIT';
-$('m50-conf').textContent='---';
+$('m51-signal').textContent='COLLECTING DATA';
+$('m51-signal').className='signal pulse';
+$('m51-next').textContent='WAIT';
+$('m51-conf').textContent='---';
 return;
 }
 
@@ -454,13 +561,15 @@ entryPrice,
 score:result.score,
 confidence:result.confidence,
 modelScores:result.scores,
+alternateMode:result.alternate.alternating,
 createdAt:Date.now()
 });
 
-$('m50-signal').textContent=result.signal;
-$('m50-signal').className='signal pulse '+(result.signal==='GREEN'?'green':'red');
-$('m50-next').textContent=result.signal+' LOCKED';
-$('m50-conf').textContent=result.confidence+'%';
+$('m51-signal').textContent=result.signal+(result.alternate.alternating?' · ALT':'');
+$('m51-signal').className='signal pulse '+(result.signal==='GREEN'?'green':'red');
+$('m51-next').textContent=result.signal;
+$('m51-conf').textContent=result.confidence+'%';
+$('m51-match').textContent=result.alternate.matches;
 saveMemory();
 }
 
@@ -472,22 +581,33 @@ return total?(s.correct/total*100).toFixed(0)+'%':'NEW';
 
 function updateStats(){
 const total=stats.win+stats.loss;
-$('m50-win').textContent=stats.win;
-$('m50-loss').textContent=stats.loss;
-$('m50-draw').textContent=stats.draw;
-$('m50-accuracy').textContent=total?(stats.win/total*100).toFixed(1)+'%':'---';
-$('m50-pending').textContent=pending.length;
-$('m50-memory').textContent=examples.length;
-$('m50-result').textContent=lastResult;
+$('m51-win').textContent=stats.win;
+$('m51-loss').textContent=stats.loss;
+$('m51-draw').textContent=stats.draw;
+$('m51-accuracy').textContent=total?(stats.win/total*100).toFixed(1)+'%':'---';
+$('m51-pending').textContent=pending.length;
+$('m51-memory').textContent=examples.length;
+$('m51-result').textContent=lastResult;
 
-$('m50-candle').textContent=modelAccuracy('candle');
-$('m50-momentum').textContent=modelAccuracy('momentum');
-$('m50-pattern').textContent=modelAccuracy('pattern');
-$('m50-micro').textContent=modelAccuracy('micro');
+$('m51-candle').textContent=modelAccuracy('candle');
+$('m51-momentum').textContent=modelAccuracy('momentum');
+$('m51-pattern').textContent=modelAccuracy('pattern');
+$('m51-micro').textContent=modelAccuracy('micro');
+$('m51-alternate').textContent=modelAccuracy('alternate');
 
 let tests=0;
 for(const m of MODEL_NAMES)tests+=modelStats[m].correct+modelStats[m].wrong;
-$('m50-model-total').textContent=tests+' tests';
+$('m51-model-total').textContent=tests+' tests';
+
+const st=sessionStats;
+const sessionTotal=st.win+st.loss+st.draw;
+$('m51-swin').textContent=st.win;
+$('m51-sloss').textContent=st.loss;
+$('m51-streak').textContent=st.streak;
+$('m51-maxstreak').textContent=st.maxStreak;
+$('m51-sdraw').textContent=st.draw;
+$('m51-saccuracy').textContent=(st.win+st.loss)?(st.win/(st.win+st.loss)*100).toFixed(1)+'%':'---';
+$('m51-session-total').textContent=sessionTotal+' trades';
 }
 
 function update(){
@@ -495,8 +615,8 @@ if(!running)return;
 
 const d=findContext();
 if(!d){
-$('m50-conn').textContent='NO DATA';
-$('m50-signal').textContent='WAITING FOR CHART';
+$('m51-conn').textContent='NO DATA';
+$('m51-signal').textContent='WAITING FOR CHART';
 return;
 }
 
@@ -509,10 +629,10 @@ if(symbol!==lastAsset){
 lastAsset=symbol;
 sessionCandles=new Map();
 loadMemory(symbol);
-$('m50-asset').textContent=symbol;
-$('m50-signal').textContent='PAIR MEMORY LOADED';
-$('m50-next').textContent='WAITING';
-$('m50-conf').textContent='---';
+$('m51-asset').textContent=symbol;
+$('m51-signal').textContent='PAIR MEMORY LOADED';
+$('m51-next').textContent='WAIT';
+$('m51-conf').textContent='---';
 }
 
 ingest(points,quote);
@@ -526,11 +646,11 @@ if(!current)return;
 
 const remaining=Math.max(0,60-(time%60));
 
-$('m50-conn').textContent='LIVE';
-$('m50-conn').style.color='#00ef9b';
-$('m50-asset').textContent=symbol;
-$('m50-price').textContent=price.toFixed(5);
-$('m50-time').textContent='00:'+String(Math.ceil(remaining)).padStart(2,'0');
+$('m51-conn').textContent='LIVE';
+$('m51-conn').style.color='#00ef9b';
+$('m51-asset').textContent=symbol;
+$('m51-price').textContent=price.toFixed(5);
+$('m51-time').textContent='00:'+String(Math.ceil(remaining)).padStart(2,'0');
 
 if(!seeded){
 const closed=candles.filter(c=>c.time<currentKey);
@@ -539,8 +659,8 @@ if(!learnedKeys.has(closed[i].time))learnCandle(closed,i);
 }
 seeded=true;
 saveMemory();
-$('m50-signal').textContent='MEMORY INITIALIZED';
-$('m50-next').textContent='WAITING FOR CLOSE';
+$('m51-signal').textContent='MEMORY READY';
+$('m51-next').textContent='WAITING';
 }else{
 processClosedCandles(candles,currentKey);
 if(lastForecastKey!==currentKey){
@@ -549,13 +669,13 @@ forecastNext(current,closed);
 }
 }
 
-$('m50-engine').textContent='SELF LEARNING ACTIVE';
-$('m50-engine').style.color='#62e6bd';
+$('m51-engine').textContent='LEARNING ACTIVE';
+$('m51-engine').style.color='#62e6bd';
 
 updateStats();
 
 latest={
-app:'MIZAN OTC INTELLIGENCE V5.0',
+app:'MIZAN OTC INTELLIGENCE V5.1',
 time:new Date().toISOString(),
 symbol,
 price,
@@ -564,23 +684,26 @@ countdown:Math.ceil(remaining),
 candles:candles.length,
 historyPoints:points.length,
 memorySamples:examples.length,
+alternateMemory:alternateExamples.length,
 stats:{...stats},
+sessionStats:{...sessionStats},
 modelStats,
 pending,
-signal:$('m50-signal').textContent,
-nextCandle:$('m50-next').textContent,
-confidence:$('m50-conf').textContent,
+signal:$('m51-signal').textContent,
+nextCandle:$('m51-next').textContent,
+confidence:$('m51-conf').textContent,
+weights:getModelWeights(),
 learningStorage:'LOCAL STORAGE',
-note:'Probability model, not guaranteed prediction'
+note:'Heuristic ensemble model; not guaranteed prediction'
 };
 }
 
 timer=setInterval(update,500);
 update();
 
-$('mizan50-min').onclick=()=>panel.classList.toggle('min');
+$('mizan51-min').onclick=()=>panel.classList.toggle('min');
 
-$('mizan50-close').onclick=()=>{
+$('mizan51-close').onclick=()=>{
 running=false;
 clearInterval(timer);
 saveMemory();
@@ -588,30 +711,52 @@ panel.remove();
 document.getElementById(STYLE)?.remove();
 };
 
-$('m50-reset').onclick=()=>{
-if(!confirm('এই Pair-এর সব V5 Learning Memory মুছে ফেলবে?'))return;
-try{localStorage.removeItem(storageKey(lastAsset));}catch(e){}
-loadMemory(lastAsset);
-sessionCandles=new Map();
-$('m50-signal').textContent='MEMORY RESET';
-$('m50-next').textContent='WAITING';
-$('m50-conf').textContent='---';
+$('m51-reset-session').onclick=()=>{
+if(!confirm('এই Pair-এর Session WIN/LOSS এবং ধারাবাহিক LOSS কাউন্টার রিসেট করবে?'))return;
+sessionStats={win:0,loss:0,draw:0,streak:0,maxStreak:0};
+saveMemory();
 updateStats();
+$('m51-result').textContent='SESSION RESET';
 };
 
-$('m50-copy').onclick=()=>{
+$('m51-reset-memory').onclick=()=>{
+if(!confirm('এই Pair-এর Learning Memory, Model Stats ও Pending Signal মুছে ফেলবে?'))return;
+try{
+localStorage.removeItem(storageKey(lastAsset));
+localStorage.removeItem(oldStorageKey(lastAsset));
+}catch(e){}
+examples=[];
+alternateExamples=[];
+learnedKeys=new Set();
+processedKeys=new Set();
+pending=[];
+stats={win:0,loss:0,draw:0};
+modelStats=blankModels();
+lastResult='---';
+lastForecastKey=null;
+seeded=false;
+saveMemory();
+updateStats();
+$('m51-signal').textContent='MEMORY RESET';
+$('m51-next').textContent='WAIT';
+$('m51-conf').textContent='---';
+};
+
+$('m51-copy').onclick=()=>{
 const report=JSON.stringify({
 ...latest,
 stats,
+sessionStats,
 modelStats,
 memoryExamples:examples,
+alternateExamples,
 pendingSignals:pending,
 weights:getModelWeights()
 },null,2);
 
 if(navigator.clipboard?.writeText){
 navigator.clipboard.writeText(report)
-.then(()=>$('m50-copy').textContent='COPIED')
+.then(()=>$('m51-copy').textContent='COPIED')
 .catch(()=>fallbackCopy(report));
 }else fallbackCopy(report);
 
@@ -622,11 +767,11 @@ document.body.appendChild(a);
 a.select();
 document.execCommand('copy');
 a.remove();
-$('m50-copy').textContent='COPIED';
+$('m51-copy').textContent='COPIED';
 }
 };
 
-const drag=$('mizan-v50-drag');
+const drag=$('mizan-v51-drag');
 let dragging=false,dx=0,dy=0;
 
 drag.addEventListener('pointerdown',e=>{
