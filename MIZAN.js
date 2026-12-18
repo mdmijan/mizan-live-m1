@@ -1,96 +1,100 @@
 (function(){
 'use strict';
 
-const ID='mizan-otc-v51';
-const STYLE='mizan-otc-v51-style';
-const PREFIX='MIZAN_OTC_V51_';
-const OLD_PREFIX='MIZAN_OTC_V50_';
+const ID='mizan-otc-v52';
+const STYLE='mizan-otc-v52-style';
+const PREFIX='MIZAN_OTC_V52_';
+const OLD_PREFIX='MIZAN_OTC_V51_';
+const LEGACY_PREFIX='MIZAN_OTC_V50_';
+const SESSION_KEY=PREFIX+'GLOBAL_SESSION';
 
 document.getElementById(ID)?.remove();
 document.getElementById(STYLE)?.remove();
+document.getElementById('mizan-otc-v51')?.remove();
+document.getElementById('mizan-otc-v51-style')?.remove();
 
 const css=document.createElement('style');
 css.id=STYLE;
 css.textContent=`
-#mizan-v51{position:fixed;top:75px;left:5px;width:224px;max-width:calc(100vw - 10px);z-index:2147483647;background:linear-gradient(145deg,#101a30,#172d43);color:#fff;border:1px solid #315b78;border-radius:8px;box-shadow:0 5px 18px #0009;font:9px Arial,sans-serif;overflow:hidden;user-select:none}
-#mizan-v51 *{box-sizing:border-box}
-#mizan-v51 .head{padding:5px 6px;background:linear-gradient(90deg,#087f8c,#2455a4);display:flex;justify-content:space-between;align-items:center;cursor:move;touch-action:none}
-#mizan-v51 .brand{font-size:9px;font-weight:bold;letter-spacing:.2px}
-#mizan-v51 button{border:0;border-radius:4px;background:#ffffff25;color:white;padding:3px 5px;font-size:9px;font-weight:bold}
-#mizan-v51 .body{padding:5px 6px}
-#mizan-v51 .top{display:flex;justify-content:space-between;gap:4px}
-#mizan-v51 .asset{color:#9edaff;font-weight:bold;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#mizan-v51 .muted{color:#9fb4c8}
-#mizan-v51 .price{font-size:15px;font-weight:bold;margin:2px 0}
-#mizan-v51 .signal{font-size:12px;font-weight:bold;text-align:center;padding:4px;border-radius:4px;background:#ffffff12;margin:3px 0}
-#mizan-v51 .green{color:#00ef9b}
-#mizan-v51 .red{color:#ff657b}
-#mizan-v51 .line{display:flex;justify-content:space-between;gap:4px;margin:3px 0}
-#mizan-v51 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px 5px;margin-top:3px}
-#mizan-v51 .stat{display:flex;justify-content:space-between;gap:2px;padding:3px 2px;background:#ffffff0a;border-radius:3px;white-space:nowrap}
-#mizan-v51 .stat b{font-size:9px}
-#mizan-v51 .models{margin-top:4px;padding:4px;background:#ffffff0b;border-radius:4px}
-#mizan-v51 .modelgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:2px 5px}
-#mizan-v51 .model{display:flex;justify-content:space-between;gap:3px;padding:2px 1px;border-bottom:1px solid #ffffff12}
-#mizan-v51 .learning{color:#62e6bd;font-weight:bold}
-#mizan-v51 .foot{display:flex;gap:3px;margin-top:4px}
-#mizan-v51 .foot button{flex:1;padding:5px 1px;background:#245b78;font-size:8px}
-#mizan-v51 .pulse{animation:mizanpulse51 1.5s infinite}
-#mizan-v51.min .body{display:none}
-@keyframes mizanpulse51{0%,100%{opacity:1}50%{opacity:.55}}
+#mizan-v52{position:fixed;top:75px;left:5px;width:224px;max-width:calc(100vw - 10px);z-index:2147483647;background:linear-gradient(145deg,#101a30,#172d43);color:#fff;border:1px solid #315b78;border-radius:8px;box-shadow:0 5px 18px #0009;font:9px Arial,sans-serif;overflow:hidden;user-select:none}
+#mizan-v52 *{box-sizing:border-box}
+#mizan-v52 .head{padding:5px 6px;background:linear-gradient(90deg,#087f8c,#2455a4);display:flex;justify-content:space-between;align-items:center;cursor:move;touch-action:none}
+#mizan-v52 .brand{font-size:9px;font-weight:bold;letter-spacing:.2px}
+#mizan-v52 button{border:0;border-radius:4px;background:#ffffff25;color:white;padding:3px 5px;font-size:9px;font-weight:bold}
+#mizan-v52 .body{padding:5px 6px}
+#mizan-v52 .top{display:flex;justify-content:space-between;gap:4px}
+#mizan-v52 .asset{color:#9edaff;font-weight:bold;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mizan-v52 .muted{color:#9fb4c8}
+#mizan-v52 .price{font-size:15px;font-weight:bold;margin:2px 0}
+#mizan-v52 .signal{font-size:12px;font-weight:bold;text-align:center;padding:4px;border-radius:4px;background:#ffffff12;margin:3px 0}
+#mizan-v52 .green{color:#00ef9b}
+#mizan-v52 .red{color:#ff657b}
+#mizan-v52 .line{display:flex;justify-content:space-between;gap:4px;margin:3px 0}
+#mizan-v52 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px 5px;margin-top:3px}
+#mizan-v52 .stat{display:flex;justify-content:space-between;gap:2px;padding:3px 2px;background:#ffffff0a;border-radius:3px;white-space:nowrap}
+#mizan-v52 .stat b{font-size:9px}
+#mizan-v52 .models{margin-top:4px;padding:4px;background:#ffffff0b;border-radius:4px}
+#mizan-v52 .modelgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:2px 5px}
+#mizan-v52 .model{display:flex;justify-content:space-between;gap:3px;padding:2px 1px;border-bottom:1px solid #ffffff12}
+#mizan-v52 .learning{color:#62e6bd;font-weight:bold}
+#mizan-v52 .foot{display:flex;gap:3px;margin-top:4px}
+#mizan-v52 .foot button{flex:1;padding:5px 1px;background:#245b78;font-size:8px}
+#mizan-v52 .pulse{animation:mizanpulse52 1.5s infinite}
+#mizan-v52.min .body{display:none}
+@keyframes mizanpulse52{0%,100%{opacity:1}50%{opacity:.55}}
 `;
 document.head.appendChild(css);
 
 const panel=document.createElement('div');
-panel.id='mizan-v51';
+panel.id='mizan-v52';
 panel.innerHTML=`
-<div class="head" id="mizan-v51-drag">
-<span class="brand">✦ MIZAN OTC V5.1</span>
-<span><button id="mizan51-min">−</button> <button id="mizan51-close">×</button></span>
+<div class="head" id="mizan-v52-drag">
+<span class="brand">✦ MIZAN OTC V5.2</span>
+<span><button id="m52-min">−</button> <button id="m52-close">×</button></span>
 </div>
 <div class="body">
-<div class="top"><span class="asset" id="m51-asset">DETECTING</span><span class="muted" id="m51-conn">CONNECTING</span></div>
-<div class="price" id="m51-price">---</div>
-<div class="line"><span class="muted">M1 COUNTDOWN</span><b id="m51-time">--</b></div>
-<div class="signal pulse" id="m51-signal">INITIALIZING...</div>
+<div class="top"><span class="asset" id="m52-asset">DETECTING</span><span class="muted" id="m52-conn">CONNECTING</span></div>
+<div class="price" id="m52-price">---</div>
+<div class="line"><span class="muted">M1 COUNTDOWN</span><b id="m52-time">--</b></div>
+<div class="signal pulse" id="m52-signal">INITIALIZING...</div>
 <div class="grid">
-<div class="stat"><span class="muted">NEXT</span><b id="m51-next">WAIT</b></div>
-<div class="stat"><span class="muted">CONF</span><b id="m51-conf">---</b></div>
-<div class="stat"><span class="muted">WIN</span><b class="green" id="m51-win">0</b></div>
-<div class="stat"><span class="muted">LOSS</span><b class="red" id="m51-loss">0</b></div>
-<div class="stat"><span class="muted">DRAW</span><b id="m51-draw">0</b></div>
-<div class="stat"><span class="muted">ACCURACY</span><b id="m51-accuracy">---</b></div>
-<div class="stat"><span class="muted">MEM</span><b id="m51-memory">0</b></div>
-<div class="stat"><span class="muted">PEND</span><b id="m51-pending">0</b></div>
-<div class="stat"><span class="muted">MATCH</span><b id="m51-match">0</b></div>
+<div class="stat"><span class="muted">NEXT</span><b id="m52-next">WAIT</b></div>
+<div class="stat"><span class="muted">CONF</span><b id="m52-conf">---</b></div>
+<div class="stat"><span class="muted">WIN</span><b class="green" id="m52-win">0</b></div>
+<div class="stat"><span class="muted">LOSS</span><b class="red" id="m52-loss">0</b></div>
+<div class="stat"><span class="muted">DRAW</span><b id="m52-draw">0</b></div>
+<div class="stat"><span class="muted">ACCURACY</span><b id="m52-accuracy">---</b></div>
+<div class="stat"><span class="muted">MEM</span><b id="m52-memory">0</b></div>
+<div class="stat"><span class="muted">PEND</span><b id="m52-pending">0</b></div>
+<div class="stat"><span class="muted">MATCH</span><b id="m52-match">0</b></div>
 </div>
 <div class="models">
-<div class="line"><b class="learning">SESSION TRACKER</b><span class="muted" id="m51-session-total">0</span></div>
+<div class="line"><b class="learning">GLOBAL SESSION TRACKER</b><span class="muted" id="m52-session-total">0</span></div>
 <div class="grid">
-<div class="stat"><span> S.WIN</span><b class="green" id="m51-swin">0</b></div>
-<div class="stat"><span>S.LOSS</span><b class="red" id="m51-sloss">0</b></div>
-<div class="stat"><span>STREAK</span><b class="red" id="m51-streak">0</b></div>
-<div class="stat"><span>MAX L</span><b id="m51-maxstreak">0</b></div>
-<div class="stat"><span>S.DRAW</span><b id="m51-sdraw">0</b></div>
-<div class="stat"><span>S.ACC</span><b id="m51-saccuracy">---</b></div>
+<div class="stat"><span>S.WIN</span><b class="green" id="m52-swin">0</b></div>
+<div class="stat"><span>S.LOSS</span><b class="red" id="m52-sloss">0</b></div>
+<div class="stat"><span>STREAK</span><b class="red" id="m52-streak">0</b></div>
+<div class="stat"><span>MAX L</span><b id="m52-maxstreak">0</b></div>
+<div class="stat"><span>S.DRAW</span><b id="m52-sdraw">0</b></div>
+<div class="stat"><span>S.ACC</span><b id="m52-saccuracy">---</b></div>
 </div>
 </div>
 <div class="models">
-<div class="line"><b class="learning">MODEL PERFORMANCE</b><span class="muted" id="m51-model-total">0</span></div>
+<div class="line"><b class="learning">MODEL PERFORMANCE</b><span class="muted" id="m52-model-total">0</span></div>
 <div class="modelgrid">
-<div class="model"><span>CANDLE</span><b id="m51-candle">--</b></div>
-<div class="model"><span>MOMENTUM</span><b id="m51-momentum">--</b></div>
-<div class="model"><span>PATTERN</span><b id="m51-pattern">--</b></div>
-<div class="model"><span>MICRO</span><b id="m51-micro">--</b></div>
-<div class="model"><span>ALTERNATE</span><b id="m51-alternate">--</b></div>
+<div class="model"><span>CANDLE</span><b id="m52-candle">--</b></div>
+<div class="model"><span>MOMENTUM</span><b id="m52-momentum">--</b></div>
+<div class="model"><span>PATTERN</span><b id="m52-pattern">--</b></div>
+<div class="model"><span>MICRO</span><b id="m52-micro">--</b></div>
+<div class="model"><span>ALTERNATE</span><b id="m52-alternate">--</b></div>
 </div>
 </div>
-<div class="line"><span class="muted">LAST RESULT</span><b id="m51-result">---</b></div>
-<div class="line"><span class="muted">ENGINE</span><b id="m51-engine" class="learning">STARTING</b></div>
+<div class="line"><span class="muted">LAST RESULT</span><b id="m52-result">---</b></div>
+<div class="line"><span class="muted">ENGINE</span><b id="m52-engine" class="learning">STARTING</b></div>
 <div class="foot">
-<button id="m51-copy">COPY</button>
-<button id="m51-reset-session">RESET SES</button>
-<button id="m51-reset-memory">RESET MEM</button>
+<button id="m52-copy">COPY</button>
+<button id="m52-reset-session">RESET SES</button>
+<button id="m52-reset-memory">RESET MEM</button>
 </div>
 </div>`;
 document.body.appendChild(panel);
@@ -114,6 +118,7 @@ let lastForecastKey=null;
 let latest={};
 let seeded=false;
 let timer=null;
+let globalSessionLoaded=false;
 
 const MODEL_NAMES=['candle','momentum','pattern','micro','alternate'];
 const BASE_WEIGHTS={candle:.25,momentum:.18,pattern:.22,micro:.12,alternate:.23};
@@ -124,6 +129,34 @@ for(const m of MODEL_NAMES)o[m]={correct:0,wrong:0};
 return o;
 }
 
+function cleanSession(s){
+return{
+win:Number(s?.win)||0,
+loss:Number(s?.loss)||0,
+draw:Number(s?.draw)||0,
+streak:Number(s?.streak)||0,
+maxStreak:Number(s?.maxStreak)||0
+};
+}
+
+function loadGlobalSession(){
+if(globalSessionLoaded)return;
+globalSessionLoaded=true;
+try{
+const raw=localStorage.getItem(SESSION_KEY);
+if(raw){
+sessionStats=cleanSession(JSON.parse(raw));
+return;
+}
+}catch(e){}
+}
+
+function saveGlobalSession(){
+try{
+localStorage.setItem(SESSION_KEY,JSON.stringify(sessionStats));
+}catch(e){}
+}
+
 function storageKey(symbol){
 return PREFIX+String(symbol).replace(/[^a-zA-Z0-9_-]/g,'_');
 }
@@ -132,30 +165,41 @@ function oldStorageKey(symbol){
 return OLD_PREFIX+String(symbol).replace(/[^a-zA-Z0-9_-]/g,'_');
 }
 
+function legacyStorageKey(symbol){
+return LEGACY_PREFIX+String(symbol).replace(/[^a-zA-Z0-9_-]/g,'_');
+}
+
 function saveMemory(){
 if(!lastAsset)return;
 try{
 localStorage.setItem(storageKey(lastAsset),JSON.stringify({
-version:51,
+version:52,
 symbol:lastAsset,
 examples:examples.slice(-400),
 alternateExamples:alternateExamples.slice(-500),
 learnedKeys:[...learnedKeys].slice(-3000),
 stats,
-sessionStats,
 modelStats,
 pending,
 lastResult
 }));
+saveGlobalSession();
 }catch(e){
 try{
 examples=examples.slice(-150);
 alternateExamples=alternateExamples.slice(-200);
 localStorage.setItem(storageKey(lastAsset),JSON.stringify({
-version:51,symbol:lastAsset,examples,alternateExamples,
+version:52,
+symbol:lastAsset,
+examples,
+alternateExamples,
 learnedKeys:[...learnedKeys].slice(-1000),
-stats,sessionStats,modelStats,pending,lastResult
+stats,
+modelStats,
+pending,
+lastResult
 }));
+saveGlobalSession();
 }catch(e2){}
 }
 }
@@ -167,7 +211,6 @@ learnedKeys=new Set();
 processedKeys=new Set();
 pending=[];
 stats={win:0,loss:0,draw:0};
-sessionStats={win:0,loss:0,draw:0,streak:0,maxStreak:0};
 modelStats=blankModels();
 lastResult='---';
 lastForecastKey=null;
@@ -176,31 +219,45 @@ seeded=false;
 try{
 let raw=localStorage.getItem(storageKey(symbol));
 let migrated=false;
+
 if(!raw){
 raw=localStorage.getItem(oldStorageKey(symbol));
+migrated=!!raw;
+}
+if(!raw){
+raw=localStorage.getItem(legacyStorageKey(symbol));
 migrated=!!raw;
 }
 if(!raw)return;
 
 const data=JSON.parse(raw);
-if(data.version!==51&&data.version!==5)return;
+if(![52,51,50,5].includes(Number(data.version)))return;
 
 examples=Array.isArray(data.examples)?data.examples:[];
 alternateExamples=Array.isArray(data.alternateExamples)?data.alternateExamples:[];
 learnedKeys=new Set(data.learnedKeys||[]);
 stats=data.stats||stats;
-sessionStats=data.sessionStats||sessionStats;
 
 const oldModels=data.modelStats||{};
 for(const m of MODEL_NAMES){
-if(oldModels[m])modelStats[m]=oldModels[m];
+if(oldModels[m])modelStats[m]={
+correct:Number(oldModels[m].correct)||0,
+wrong:Number(oldModels[m].wrong)||0
+};
 }
+
 pending=Array.isArray(data.pending)?data.pending:[];
 lastResult=data.lastResult||'---';
 
+if(!globalSessionLoaded&&data.sessionStats){
+sessionStats=cleanSession(data.sessionStats);
+saveGlobalSession();
+}
 if(migrated)saveMemory();
 }catch(e){}
 }
+
+loadGlobalSession();
 
 function findContext(){
 const root=document.querySelector('#graph');
@@ -349,21 +406,26 @@ for(const m of MODEL_NAMES)weights[m]/=sum||1;
 return weights;
 }
 
+/* V5.2: strict alternation means every one of the four candles
+   must be the opposite colour of the candle before it. */
 function getAlternateSequence(candles){
 if(candles.length<4)return null;
 const last=candles.slice(-4);
 const dirs=last.map(c=>candleDirection(c));
 if(dirs.some(d=>d===0))return null;
-let flips=0;
-for(let i=1;i<dirs.length;i++){
-if(dirs[i]!==dirs[i-1])flips++;
-}
-return{dirs,flips,alternating:flips>=2};
+
+const strictAlternating=dirs.every((d,i)=>i===0||d!==dirs[i-1]);
+
+return{
+dirs,
+alternating:strictAlternating,
+nextDirection:-dirs[3]
+};
 }
 
 function alternatePrediction(candles){
 const seq=getAlternateSequence(candles);
-if(!seq)return{score:0,matches:0,alternating:false};
+if(!seq)return{score:0,matches:0,alternating:false,sequence:[]};
 
 let weighted=0;
 let totalWeight=0;
@@ -372,9 +434,11 @@ let matches=0;
 for(const ex of alternateExamples){
 if(!Array.isArray(ex.dirs)||ex.dirs.length!==4)continue;
 let exact=0;
-for(let i=0;i<4;i++)if(ex.dirs[i]===seq.dirs[i])exact++;
+for(let i=0;i<4;i++){
+if(ex.dirs[i]===seq.dirs[i])exact++;
+}
 if(exact<3)continue;
-const w=exact===4?1:0.35;
+const w=exact===4?1:.35;
 weighted+=ex.label*w;
 totalWeight+=w;
 matches++;
@@ -382,11 +446,18 @@ matches++;
 
 let score=totalWeight?clamp(weighted/totalWeight):0;
 
-if(seq.alternating&&!matches){
-score=-seq.dirs[3]*.35;
+/* Hard rule: historical memory cannot reverse strict ALT direction. */
+if(seq.alternating){
+score=seq.nextDirection;
 }
 
-return{score,matches,alternating:seq.alternating,sequence:seq.dirs};
+return{
+score,
+matches,
+alternating:seq.alternating,
+sequence:seq.dirs,
+nextDirection:seq.nextDirection
+};
 }
 
 function calculateForecast(candles){
@@ -439,21 +510,45 @@ alternate:alternate.score
 };
 
 const modelWeights=getModelWeights();
-let score=0;
-for(const m of MODEL_NAMES)score+=scores[m]*modelWeights[m];
+let ensembleScore=0;
+for(const m of MODEL_NAMES){
+ensembleScore+=scores[m]*modelWeights[m];
+}
 
 let agreement=0;
 for(const m of MODEL_NAMES){
-if(Math.sign(scores[m])===Math.sign(score)&&Math.abs(scores[m])>.08)agreement++;
+if(Math.sign(scores[m])===Math.sign(ensembleScore)&&Math.abs(scores[m])>.08)agreement++;
 }
 
 let signal='WAIT';
+let score=ensembleScore;
+let alternateOverride=false;
+
+/* V5.2 FINAL SIGNAL OVERRIDE */
+if(alternate.alternating){
+signal=alternate.nextDirection===1?'GREEN':'RED';
+score=alternate.nextDirection;
+alternateOverride=true;
+}else{
 if(score>.12)signal='GREEN';
 else if(score<-.12)signal='RED';
+}
 
-const confidence=Math.min(95,Math.round(50+Math.abs(score)*42+agreement*1.5));
+const confidence=Math.min(95,Math.round(50+Math.abs(ensembleScore)*42+agreement*1.5));
 
-return{signal,score,confidence,feature,scores,modelWeights,matches,agreement,alternate};
+return{
+signal,
+score,
+confidence,
+feature,
+scores,
+modelWeights,
+matches,
+agreement,
+alternate,
+alternateOverride,
+ensembleScore
+};
 }
 
 function learnCandle(candles,index){
@@ -519,6 +614,7 @@ if(Math.sign(vote)===Math.sign(diff))modelStats[m].correct++;
 else modelStats[m].wrong++;
 }
 }
+
 pending=remaining;
 saveMemory();
 }
@@ -543,10 +639,10 @@ lastForecastKey=current.time;
 const result=calculateForecast(closedCandles);
 
 if(!result||!['GREEN','RED'].includes(result.signal)){
-$('m51-signal').textContent='COLLECTING DATA';
-$('m51-signal').className='signal pulse';
-$('m51-next').textContent='WAIT';
-$('m51-conf').textContent='---';
+$('m52-signal').textContent='COLLECTING DATA';
+$('m52-signal').className='signal pulse';
+$('m52-next').textContent='WAIT';
+$('m52-conf').textContent='---';
 return;
 }
 
@@ -561,15 +657,15 @@ entryPrice,
 score:result.score,
 confidence:result.confidence,
 modelScores:result.scores,
-alternateMode:result.alternate.alternating,
+alternateMode:result.alternateOverride,
 createdAt:Date.now()
 });
 
-$('m51-signal').textContent=result.signal+(result.alternate.alternating?' · ALT':'');
-$('m51-signal').className='signal pulse '+(result.signal==='GREEN'?'green':'red');
-$('m51-next').textContent=result.signal;
-$('m51-conf').textContent=result.confidence+'%';
-$('m51-match').textContent=result.alternate.matches;
+$('m52-signal').textContent=result.signal+(result.alternateOverride?' · ALT OVERRIDE':'');
+$('m52-signal').className='signal pulse '+(result.signal==='GREEN'?'green':'red');
+$('m52-next').textContent=result.signal;
+$('m52-conf').textContent=result.confidence+'%';
+$('m52-match').textContent=result.alternate.matches;
 saveMemory();
 }
 
@@ -581,33 +677,35 @@ return total?(s.correct/total*100).toFixed(0)+'%':'NEW';
 
 function updateStats(){
 const total=stats.win+stats.loss;
-$('m51-win').textContent=stats.win;
-$('m51-loss').textContent=stats.loss;
-$('m51-draw').textContent=stats.draw;
-$('m51-accuracy').textContent=total?(stats.win/total*100).toFixed(1)+'%':'---';
-$('m51-pending').textContent=pending.length;
-$('m51-memory').textContent=examples.length;
-$('m51-result').textContent=lastResult;
+$('m52-win').textContent=stats.win;
+$('m52-loss').textContent=stats.loss;
+$('m52-draw').textContent=stats.draw;
+$('m52-accuracy').textContent=total?(stats.win/total*100).toFixed(1)+'%':'---';
+$('m52-pending').textContent=pending.length;
+$('m52-memory').textContent=examples.length;
+$('m52-result').textContent=lastResult;
 
-$('m51-candle').textContent=modelAccuracy('candle');
-$('m51-momentum').textContent=modelAccuracy('momentum');
-$('m51-pattern').textContent=modelAccuracy('pattern');
-$('m51-micro').textContent=modelAccuracy('micro');
-$('m51-alternate').textContent=modelAccuracy('alternate');
+$('m52-candle').textContent=modelAccuracy('candle');
+$('m52-momentum').textContent=modelAccuracy('momentum');
+$('m52-pattern').textContent=modelAccuracy('pattern');
+$('m52-micro').textContent=modelAccuracy('micro');
+$('m52-alternate').textContent=modelAccuracy('alternate');
 
 let tests=0;
-for(const m of MODEL_NAMES)tests+=modelStats[m].correct+modelStats[m].wrong;
-$('m51-model-total').textContent=tests+' tests';
+for(const m of MODEL_NAMES){
+tests+=modelStats[m].correct+modelStats[m].wrong;
+}
+$('m52-model-total').textContent=tests+' tests';
 
 const st=sessionStats;
 const sessionTotal=st.win+st.loss+st.draw;
-$('m51-swin').textContent=st.win;
-$('m51-sloss').textContent=st.loss;
-$('m51-streak').textContent=st.streak;
-$('m51-maxstreak').textContent=st.maxStreak;
-$('m51-sdraw').textContent=st.draw;
-$('m51-saccuracy').textContent=(st.win+st.loss)?(st.win/(st.win+st.loss)*100).toFixed(1)+'%':'---';
-$('m51-session-total').textContent=sessionTotal+' trades';
+$('m52-swin').textContent=st.win;
+$('m52-sloss').textContent=st.loss;
+$('m52-streak').textContent=st.streak;
+$('m52-maxstreak').textContent=st.maxStreak;
+$('m52-sdraw').textContent=st.draw;
+$('m52-saccuracy').textContent=(st.win+st.loss)?(st.win/(st.win+st.loss)*100).toFixed(1)+'%':'---';
+$('m52-session-total').textContent=sessionTotal+' trades';
 }
 
 function update(){
@@ -615,8 +713,8 @@ if(!running)return;
 
 const d=findContext();
 if(!d){
-$('m51-conn').textContent='NO DATA';
-$('m51-signal').textContent='WAITING FOR CHART';
+$('m52-conn').textContent='NO DATA';
+$('m52-signal').textContent='WAITING FOR CHART';
 return;
 }
 
@@ -629,10 +727,10 @@ if(symbol!==lastAsset){
 lastAsset=symbol;
 sessionCandles=new Map();
 loadMemory(symbol);
-$('m51-asset').textContent=symbol;
-$('m51-signal').textContent='PAIR MEMORY LOADED';
-$('m51-next').textContent='WAIT';
-$('m51-conf').textContent='---';
+$('m52-asset').textContent=symbol;
+$('m52-signal').textContent='PAIR MEMORY LOADED';
+$('m52-next').textContent='WAIT';
+$('m52-conf').textContent='---';
 }
 
 ingest(points,quote);
@@ -646,11 +744,11 @@ if(!current)return;
 
 const remaining=Math.max(0,60-(time%60));
 
-$('m51-conn').textContent='LIVE';
-$('m51-conn').style.color='#00ef9b';
-$('m51-asset').textContent=symbol;
-$('m51-price').textContent=price.toFixed(5);
-$('m51-time').textContent='00:'+String(Math.ceil(remaining)).padStart(2,'0');
+$('m52-conn').textContent='LIVE';
+$('m52-conn').style.color='#00ef9b';
+$('m52-asset').textContent=symbol;
+$('m52-price').textContent=price.toFixed(5);
+$('m52-time').textContent='00:'+String(Math.ceil(remaining)).padStart(2,'0');
 
 if(!seeded){
 const closed=candles.filter(c=>c.time<currentKey);
@@ -659,8 +757,8 @@ if(!learnedKeys.has(closed[i].time))learnCandle(closed,i);
 }
 seeded=true;
 saveMemory();
-$('m51-signal').textContent='MEMORY READY';
-$('m51-next').textContent='WAITING';
+$('m52-signal').textContent='MEMORY READY';
+$('m52-next').textContent='WAITING';
 }else{
 processClosedCandles(candles,currentKey);
 if(lastForecastKey!==currentKey){
@@ -669,13 +767,13 @@ forecastNext(current,closed);
 }
 }
 
-$('m51-engine').textContent='LEARNING ACTIVE';
-$('m51-engine').style.color='#62e6bd';
+$('m52-engine').textContent='LEARNING ACTIVE';
+$('m52-engine').style.color='#62e6bd';
 
 updateStats();
 
 latest={
-app:'MIZAN OTC INTELLIGENCE V5.1',
+app:'MIZAN OTC INTELLIGENCE V5.2',
 time:new Date().toISOString(),
 symbol,
 price,
@@ -689,21 +787,22 @@ stats:{...stats},
 sessionStats:{...sessionStats},
 modelStats,
 pending,
-signal:$('m51-signal').textContent,
-nextCandle:$('m51-next').textContent,
-confidence:$('m51-conf').textContent,
+signal:$('m52-signal').textContent,
+nextCandle:$('m52-next').textContent,
+confidence:$('m52-conf').textContent,
 weights:getModelWeights(),
+alternateRule:'STRICT FOUR CANDLE ALTERNATION - OPPOSITE OF LAST CLOSED CANDLE',
 learningStorage:'LOCAL STORAGE',
-note:'Heuristic ensemble model; not guaranteed prediction'
+note:'Heuristic model; not guaranteed prediction'
 };
 }
 
 timer=setInterval(update,500);
 update();
 
-$('mizan51-min').onclick=()=>panel.classList.toggle('min');
+$('m52-min').onclick=()=>panel.classList.toggle('min');
 
-$('mizan51-close').onclick=()=>{
+$('m52-close').onclick=()=>{
 running=false;
 clearInterval(timer);
 saveMemory();
@@ -711,20 +810,23 @@ panel.remove();
 document.getElementById(STYLE)?.remove();
 };
 
-$('m51-reset-session').onclick=()=>{
-if(!confirm('এই Pair-এর Session WIN/LOSS এবং ধারাবাহিক LOSS কাউন্টার রিসেট করবে?'))return;
+$('m52-reset-session').onclick=()=>{
+if(!confirm('সব পেয়ারের Global Session WIN/LOSS এবং ধারাবাহিক LOSS কাউন্টার রিসেট করবে?'))return;
 sessionStats={win:0,loss:0,draw:0,streak:0,maxStreak:0};
+saveGlobalSession();
 saveMemory();
 updateStats();
-$('m51-result').textContent='SESSION RESET';
+$('m52-result').textContent='SESSION RESET';
 };
 
-$('m51-reset-memory').onclick=()=>{
-if(!confirm('এই Pair-এর Learning Memory, Model Stats ও Pending Signal মুছে ফেলবে?'))return;
+$('m52-reset-memory').onclick=()=>{
+if(!confirm('এই Pair-এর Learning Memory, Model Stats ও Pending Signal মুছে ফেলবে? Global Session অপরিবর্তিত থাকবে।'))return;
 try{
 localStorage.removeItem(storageKey(lastAsset));
 localStorage.removeItem(oldStorageKey(lastAsset));
+localStorage.removeItem(legacyStorageKey(lastAsset));
 }catch(e){}
+
 examples=[];
 alternateExamples=[];
 learnedKeys=new Set();
@@ -737,12 +839,12 @@ lastForecastKey=null;
 seeded=false;
 saveMemory();
 updateStats();
-$('m51-signal').textContent='MEMORY RESET';
-$('m51-next').textContent='WAIT';
-$('m51-conf').textContent='---';
+$('m52-signal').textContent='MEMORY RESET';
+$('m52-next').textContent='WAIT';
+$('m52-conf').textContent='---';
 };
 
-$('m51-copy').onclick=()=>{
+$('m52-copy').onclick=()=>{
 const report=JSON.stringify({
 ...latest,
 stats,
@@ -756,7 +858,7 @@ weights:getModelWeights()
 
 if(navigator.clipboard?.writeText){
 navigator.clipboard.writeText(report)
-.then(()=>$('m51-copy').textContent='COPIED')
+.then(()=>$('m52-copy').textContent='COPIED')
 .catch(()=>fallbackCopy(report));
 }else fallbackCopy(report);
 
@@ -767,11 +869,11 @@ document.body.appendChild(a);
 a.select();
 document.execCommand('copy');
 a.remove();
-$('m51-copy').textContent='COPIED';
+$('m52-copy').textContent='COPIED';
 }
 };
 
-const drag=$('mizan-v51-drag');
+const drag=$('mizan-v52-drag');
 let dragging=false,dx=0,dy=0;
 
 drag.addEventListener('pointerdown',e=>{
@@ -792,5 +894,8 @@ panel.style.top=Math.max(0,Math.min(innerHeight-40,e.clientY-dy))+'px';
 drag.addEventListener('pointerup',()=>dragging=false);
 drag.addEventListener('pointercancel',()=>dragging=false);
 
-window.addEventListener('pagehide',saveMemory);
+window.addEventListener('pagehide',()=>{
+saveMemory();
+saveGlobalSession();
+});
 })();
