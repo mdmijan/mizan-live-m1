@@ -3,49 +3,41 @@
 
 const ID='mizan-history-expansion-v2';
 const STYLE=ID+'-style';
+
 document.getElementById(ID)?.remove();
 document.getElementById(STYLE)?.remove();
 
-const state={
-started:false,
-timer:null,
-initialLength:0,
-samples:[],
-lastLength:0,
-startedAt:0
-};
-
-const $=(tag,style,text)=>{
-const e=document.createElement(tag);
-if(style)e.style.cssText=style;
-if(text!==undefined)e.textContent=text;
-return e;
-};
-
-const panel=$('div','position:fixed;z-index:2147483647;top:12%;left:5%;width:90%;max-width:520px;max-height:75vh;overflow:auto;background:rgba(12,18,28,.96);color:#e8f1ff;border:1px solid #52657e;border-radius:12px;padding:12px;font:12px Arial,sans-serif;box-shadow:0 8px 35px #0009;backdrop-filter:blur(12px)');
+const panel=document.createElement('div');
 panel.id=ID;
+panel.style.cssText='position:fixed;z-index:2147483647;top:12%;left:4%;width:92%;max-width:540px;max-height:76vh;overflow:auto;background:rgba(12,18,28,.97);color:#eaf2ff;border:1px solid #52657e;border-radius:12px;padding:12px;font:12px Arial;box-shadow:0 8px 35px #0009;backdrop-filter:blur(12px)';
 
-const heading=$('div','font-size:14px;font-weight:bold;margin-bottom:8px','MIZAN HISTORY EXPANSION V2');
-panel.appendChild(heading);
+const title=document.createElement('div');
+title.textContent='MIZAN HISTORY ANALYZER V3';
+title.style.cssText='font-size:15px;font-weight:bold;margin-bottom:8px';
+panel.appendChild(title);
 
-const status=$('div','color:#8fd8ff;margin:6px 0','Status: READY');
+const status=document.createElement('div');
+status.style.cssText='color:#8fd8ff;margin:7px 0';
 panel.appendChild(status);
 
-const info=$('div','color:#aebdd0;margin:6px 0','প্রথমে Refresh Report চাপুন। এরপর চার্টে বামদিকে স্ক্রল করে আবার Refresh Report চাপুন।');
-panel.appendChild(info);
-
-const output=$('pre','white-space:pre-wrap;overflow-wrap:anywhere;background:#101722;padding:9px;border-radius:8px;max-height:38vh;overflow:auto;margin:8px 0');
-output.textContent='Waiting for diagnostic...';
+const output=document.createElement('pre');
+output.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;background:#101722;padding:9px;border-radius:8px;max-height:48vh;overflow:auto';
 panel.appendChild(output);
 
-const buttons=$('div','display:flex;flex-wrap:wrap;gap:6px;margin-top:8px');
-panel.appendChild(buttons);
+const controls=document.createElement('div');
+controls.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin-top:9px';
+panel.appendChild(controls);
 
-function button(label,fn,color){
-const b=$('button','border:0;border-radius:7px;padding:9px 11px;background:'+(color||'#244c70')+';color:white;font-weight:bold',label);
+let timer=null;
+let historySnapshots=[];
+let initialLength=null;
+
+function addButton(label,fn,color){
+const b=document.createElement('button');
+b.textContent=label;
+b.style.cssText='border:0;border-radius:7px;padding:9px 11px;background:'+color+';color:white;font-weight:bold;font-size:11px';
 b.onclick=fn;
-buttons.appendChild(b);
-return b;
+controls.appendChild(b);
 }
 
 function getGraph(){
@@ -53,10 +45,10 @@ return document.querySelector('#graph')||document.querySelector('[id*="graph"]')
 }
 
 function getReactObjects(){
-const found=[];
+const result=[];
 const seen=new WeakSet();
 const graph=getGraph();
-if(!graph)return found;
+if(!graph)return result;
 
 const nodes=[graph,...graph.querySelectorAll('*')].slice(0,1800);
 
@@ -64,254 +56,202 @@ for(const node of nodes){
 for(const key of Object.keys(node)){
 if(!key.startsWith('__react'))continue;
 try{
-const value=node[key];
-if(value&&typeof value==='object'&&!seen.has(value)){
-seen.add(value);
-found.push(value);
+const v=node[key];
+if(v&&typeof v==='object'&&!seen.has(v)){
+seen.add(v);
+result.push(v);
 }
 }catch(e){}
 }
 }
-return found;
+return result;
 }
 
-function getReduxStore(){
-const roots=[];
-for(const key of Object.keys(window)){
-if(/store/i.test(key)){
-try{
-const v=window[key];
-if(v&&typeof v.getState==='function')roots.push(v);
-}catch(e){}
-}
-}
-for(const obj of getReactObjects()){
+function getPlotData(){
+const objects=getReactObjects();
+for(const obj of objects){
 let current=obj;
-for(let i=0;i<5&&current;i++){
+for(let i=0;i<12&&current;i++){
 try{
-const props=current.memoizedProps||current.pendingProps||current;
-if(props&&props.store&&typeof props.store.getState==='function')roots.push(props.store);
+const sn=current.stateNode;
+if(sn&&sn.plot&&Array.isArray(sn.plot.initialPoints)){
+return{
+points:sn.plot.initialPoints,
+path:'stateNode.plot.initialPoints'
+};
+}
 current=current.return;
 }catch(e){break;}
 }
 }
-return roots[0]||null;
+return{points:[],path:null};
 }
 
-function getHistoryInfo(){
-const graph=getGraph();
-const candidates=[];
-const seen=new WeakSet();
+function timestamp(value){
+if(value===null||value===undefined)return null;
 
-function addArray(name,array,source){
-if(!Array.isArray(array)||array.length===0)return;
-if(seen.has(array))return;
-seen.add(array);
+let n=Number(value);
+if(!Number.isFinite(n))return null;
 
-const sample=array.slice(0,Math.min(3,array.length));
-const last=array[array.length-1];
+if(n>1e14)n=n/1000;
+else if(n<1e11)n=n*1000;
 
-candidates.push({
-name,
-source,
-length:array.length,
-sampleKeys:last&&typeof last==='object'?Object.keys(last).slice(0,15):[],
-firstType:typeof array[0],
-lastType:typeof last
-});
+const d=new Date(n);
+return Number.isFinite(d.getTime())?d.getTime():null;
 }
 
-function walk(obj,path,depth){
-if(!obj||typeof obj!=='object'||depth>5)return;
-if(seen.has(obj))return;
-seen.add(obj);
-
-if(Array.isArray(obj)){
-if(/history|candle|point|tick|quote|ohlc|chart|data/i.test(path)){
-addArray(path,obj,'object tree');
-}
-return;
+function getPointTime(point){
+if(!point||typeof point!=='object')return null;
+return timestamp(point.time);
 }
 
-let keys;
-try{keys=Object.keys(obj).slice(0,250)}catch(e){return}
+function analyze(){
+const data=getPlotData();
+const points=data.points||[];
 
-for(const key of keys){
-let value;
-try{value=obj[key]}catch(e){continue}
-if(!value||typeof value!=='object')continue;
-const next=path+'.'+key;
-if(Array.isArray(value)){
-if(/history|candle|point|tick|quote|ohlc|chart|data/i.test(key)){
-addArray(next,value,'object tree');
+const times=[];
+const unique=new Set();
+let invalid=0;
+
+for(const p of points){
+const t=getPointTime(p);
+if(t===null){
+invalid++;
+continue;
 }
-}else{
-walk(value,next,depth+1);
-}
-}
+times.push(t);
+unique.add(t);
 }
 
-const react=getReactObjects();
-for(let i=0;i<react.length;i++){
-const obj=react[i];
-walk(obj,'react['+i+']',0);
-let current=obj;
-for(let j=0;j<8&&current;j++){
-try{
-walk(current.memoizedProps,'fiber.memoizedProps',0);
-walk(current.pendingProps,'fiber.pendingProps',0);
-current=current.return;
-}catch(e){break;}
+const sorted=[...unique].sort((a,b)=>a-b);
+const first=sorted[0]||null;
+const last=sorted[sorted.length-1]||null;
+
+const buckets=new Map();
+
+for(const t of sorted){
+const minute=Math.floor(t/60000)*60000;
+buckets.set(minute,(buckets.get(minute)||0)+1);
+}
+
+const minutes=[...buckets.keys()].sort((a,b)=>a-b);
+let missing=0;
+let largestGap=0;
+
+for(let i=1;i<minutes.length;i++){
+const gap=Math.round((minutes[i]-minutes[i-1])/60000);
+if(gap>1){
+missing+=gap-1;
+largestGap=Math.max(largestGap,gap-1);
 }
 }
 
-const store=getReduxStore();
-let reduxKeys=[];
-let reduxAvailable=false;
+const now=Date.now();
+const oldPoints=sorted.filter(t=>t<now-60000).length;
+const recentPoints=sorted.filter(t=>t>=now-60000).length;
 
-if(store){
-try{
-const redux=store.getState();
-reduxAvailable=true;
-reduxKeys=Object.keys(redux||{});
-walk(redux,'redux',0);
-}catch(e){}
-}
-
-const best=candidates.slice().sort((a,b)=>b.length-a.length)[0]||null;
-
-return{
-graphFound:!!graph,
-reactObjects:react.length,
-reduxStoreFound:!!store,
-reduxKeys,
-best,
-candidates:candidates.slice(0,50)
+const result={
+diagnostic:'MIZAN HISTORY ANALYZER V3',
+time:new Date().toISOString(),
+chartFound:!!getGraph(),
+source:data.path,
+totalPoints:points.length,
+validPoints:times.length,
+invalidPoints:invalid,
+uniqueTimestamps:unique.size,
+duplicateTimestamps:times.length-unique.size,
+firstTimestamp:first?new Date(first).toISOString():null,
+lastTimestamp:last?new Date(last).toISOString():null,
+historySpanMinutes:first&&last?Math.round((last-first)/60000):0,
+historySpanHours:first&&last?Number(((last-first)/3600000).toFixed(3)):0,
+historySpanDays:first&&last?Number(((last-first)/86400000).toFixed(3)):0,
+minuteBuckets:minutes.length,
+closedMinuteBuckets:minutes.filter(t=>t+60000<=now).length,
+missingMinuteGaps:missing,
+largestGapMinutes:largestGap,
+pointsOlderThanCurrentMinute:oldPoints,
+pointsInCurrentMinute:recentPoints,
+firstFivePoints:points.slice(0,5),
+lastFivePoints:points.slice(-5),
+minuteSamples:minutes.length?{
+first:new Date(minutes[0]).toISOString(),
+last:new Date(minutes[minutes.length-1]).toISOString()
+}:null,
+note:'Timestamp analysis only. Points are not automatically assumed to be candles.'
 };
-}
 
-function getResources(){
-let entries=[];
-try{
-entries=performance.getEntriesByType('resource');
-}catch(e){}
-
-const matched=entries.filter(x=>/history|candle|chart|quote|tick|socket|websocket|ohlc/i.test(x.name));
-
-return matched.slice(-100).map(x=>{
-let url=x.name;
-try{
-const u=new URL(url);
-url=u.origin+u.pathname+'? [QUERY REDACTED]';
-}catch(e){
-url=url.split('?')[0];
-}
-return{
-url,
-type:x.initiatorType,
-duration:Math.round(x.duration),
-size:x.transferSize||0
-};
-});
-}
-
-function makeReport(){
-const history=getHistoryInfo();
-const now=new Date().toISOString();
-const currentLength=history.best?history.best.length:0;
-
-if(!state.initialLength)state.initialLength=currentLength;
-state.lastLength=currentLength;
-
-return{
-diagnostic:'MIZAN HISTORY EXPANSION V2',
-time:now,
-chartFound:history.graphFound,
-reactObjectsFound:history.reactObjects,
-reduxStoreFound:history.reduxStoreFound,
-reduxStateKeys:history.reduxKeys,
-bestHistoryCandidate:history.best,
-allHistoryCandidates:history.candidates,
-resourceEntries: getResources(),
-monitor:{
-started:state.started,
-initialLength:state.initialLength,
-currentLength,
-lengthChange:currentLength-state.initialLength,
-samples:state.samples.slice(-60)
-},
-note:'Passive inspection only. No network requests, API calls, trading actions, or broker restrictions bypassed.'
-};
+return result;
 }
 
 function refresh(){
-const report=makeReport();
+const report=analyze();
 output.textContent=JSON.stringify(report,null,2);
-status.textContent='Status: REPORT UPDATED | History length: '+(report.monitor.currentLength||0);
+status.textContent='UPDATED | Points: '+report.totalPoints+' | M1 buckets: '+report.minuteBuckets;
 return report;
 }
 
 function startMonitor(){
-if(state.started)return;
-const first=makeReport();
-state.initialLength=first.monitor.currentLength;
-state.lastLength=state.initialLength;
-state.samples=[];
-state.started=true;
-state.startedAt=Date.now();
+if(timer)return;
+const first=analyze();
+initialLength=first.totalPoints;
+historySnapshots=[];
 
-state.timer=setInterval(()=>{
-const report=makeReport();
-const len=report.monitor.currentLength;
-state.samples.push({
-time:new Date().toISOString(),
-length:len,
-change:len-state.initialLength
+timer=setInterval(()=>{
+const r=analyze();
+historySnapshots.push({
+time:r.time,
+length:r.totalPoints,
+first:r.firstTimestamp,
+last:r.lastTimestamp,
+spanHours:r.historySpanHours
 });
-if(state.samples.length>100)state.samples.shift();
+if(historySnapshots.length>100)historySnapshots.shift();
 
-output.textContent=JSON.stringify(report,null,2);
-status.textContent='MONITORING | Current history: '+len+' | Change: '+(len-state.initialLength);
-},1000);
+output.textContent=JSON.stringify({
+diagnostic:'MIZAN HISTORY ANALYZER V3 LIVE',
+initialLength,
+current:r,
+growth:r.totalPoints-initialLength,
+snapshots:historySnapshots
+},null,2);
+
+status.textContent='MONITORING | '+r.totalPoints+' POINTS | GROWTH '+(r.totalPoints-initialLength);
+},1500);
 
 status.textContent='MONITORING STARTED';
 }
 
 function stopMonitor(){
-if(state.timer)clearInterval(state.timer);
-state.timer=null;
-state.started=false;
+if(timer)clearInterval(timer);
+timer=null;
 refresh();
 status.textContent='MONITOR STOPPED';
 }
 
-button('Refresh Report',refresh,'#245b88');
-button('Start Monitor',startMonitor,'#176b55');
-button('Stop Monitor',stopMonitor,'#80552a');
-button('Copy Report',()=>{
-const report=makeReport();
-const data=JSON.stringify(report,null,2);
+addButton('REFRESH REPORT',refresh,'#245b88');
+addButton('START MONITOR',startMonitor,'#176b55');
+addButton('STOP MONITOR',stopMonitor,'#80552a');
+
+addButton('COPY REPORT',()=>{
+const text=output.textContent;
 if(navigator.clipboard&&navigator.clipboard.writeText){
-navigator.clipboard.writeText(data).then(()=>{
+navigator.clipboard.writeText(text).then(()=>{
 status.textContent='REPORT COPIED';
-}).catch(()=>{
-output.textContent=data;
-status.textContent='Copy failed: select report manually';
-});
+}).catch(()=>{status.textContent='COPY FAILED'});
 }else{
-output.textContent=data;
-status.textContent='Clipboard unavailable: select report manually';
+status.textContent='Clipboard unavailable';
 }
 },'#59458c');
-button('Close',()=>{
+
+addButton('CLOSE',()=>{
 stopMonitor();
 panel.remove();
 document.getElementById(STYLE)?.remove();
 },'#7b3038');
 
-const style=$('style','');
+const style=document.createElement('style');
 style.id=STYLE;
-style.textContent='#'+ID+' button{cursor:pointer;font-size:11px}';
+style.textContent='#'+ID+' button{cursor:pointer}';
 document.documentElement.appendChild(style);
 document.documentElement.appendChild(panel);
 
