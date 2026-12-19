@@ -1,144 +1,129 @@
 (function(){
 'use strict';
 
-const ID='mizan-otc-v54';
-const STYLE='mizan-otc-v54-style';
-const PREFIX='MIZAN_OTC_V54_';
-const OLD_PREFIX='MIZAN_OTC_V53_';
-const OLD2_PREFIX='MIZAN_OTC_V52_';
-const OLD3_PREFIX='MIZAN_OTC_V51_';
-const LEGACY_PREFIX='MIZAN_OTC_V50_';
-const SESSION_KEY='MIZAN_OTC_V53_GLOBAL_SESSION';
+const VERSION=60;
+const ID='mizan-otc-v60';
+const STYLE=ID+'-style';
+const PREFIX='MIZAN_OTC_V60_';
+const OLD_PREFIX='MIZAN_OTC_V54_';
+const SESSION_KEY='MIZAN_OTC_V60_GLOBAL_SESSION';
 
-document.getElementById('mizan-v53')?.remove();
-document.getElementById('mizan-otc-v53-style')?.remove();
-document.getElementById('mizan-v52')?.remove();
-document.getElementById('mizan-otc-v52-style')?.remove();
-document.getElementById('mizan-v54')?.remove();
+document.getElementById(ID)?.remove();
 document.getElementById(STYLE)?.remove();
+document.getElementById('mizan-v54')?.remove();
+document.getElementById('mizan-otc-v54-style')?.remove();
 
 const css=document.createElement('style');
 css.id=STYLE;
 css.textContent=`
-#mizan-v54{position:fixed;top:75px;left:5px;width:255px;max-width:calc(100vw - 10px);z-index:2147483647;background:linear-gradient(145deg,#101a30,#172d43);color:#fff;border:1px solid #315b78;border-radius:8px;box-shadow:0 5px 18px #0009;font:9px Arial,sans-serif;overflow:hidden;user-select:none}
-#mizan-v54 *{box-sizing:border-box}
-#mizan-v54 .head{padding:5px 6px;background:linear-gradient(90deg,#087f8c,#2455a4);display:flex;justify-content:space-between;align-items:center;cursor:move;touch-action:none}
-#mizan-v54 .brand{font-size:9px;font-weight:bold}
-#mizan-v54 button{border:0;border-radius:4px;background:#ffffff25;color:white;padding:3px 5px;font-size:9px;font-weight:bold}
-#mizan-v54 .body{padding:5px 6px}
-#mizan-v54 .top{display:flex;justify-content:space-between;gap:4px}
-#mizan-v54 .asset{color:#9edaff;font-weight:bold;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#mizan-v54 .muted{color:#9fb4c8}
-#mizan-v54 .price{font-size:15px;font-weight:bold;margin:2px 0}
-#mizan-v54 .signal{font-size:12px;font-weight:bold;text-align:center;padding:4px;border-radius:4px;background:#ffffff12;margin:3px 0}
-#mizan-v54 .green{color:#00ef9b}
-#mizan-v54 .red{color:#ff657b}
-#mizan-v54 .yellow{color:#ffd166}
-#mizan-v54 .line{display:flex;justify-content:space-between;gap:4px;margin:3px 0}
-#mizan-v54 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px 5px;margin-top:3px}
-#mizan-v54 .stat{display:flex;justify-content:space-between;gap:2px;padding:3px 2px;background:#ffffff0a;border-radius:3px;white-space:nowrap}
-#mizan-v54 .stat b{font-size:9px}
-#mizan-v54 .models{margin-top:4px;padding:4px;background:#ffffff0b;border-radius:4px}
-#mizan-v54 .modelgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:2px 5px}
-#mizan-v54 .model{display:flex;justify-content:space-between;gap:3px;padding:2px 1px;border-bottom:1px solid #ffffff12}
-#mizan-v54 .learning{color:#62e6bd;font-weight:bold}
-#mizan-v54 .reason{font-size:8px;line-height:1.4;color:#d6e5f4;white-space:normal;overflow-wrap:anywhere}
-#mizan-v54 .foot{display:flex;gap:3px;margin-top:4px}
-#mizan-v54 .foot button{flex:1;padding:5px 1px;background:#245b78;font-size:8px}
-#mizan-v54 .pulse{animation:mizanpulse54 1.5s infinite}
-#mizan-v54.min .body{display:none}
-@keyframes mizanpulse54{0%,100%{opacity:1}50%{opacity:.55}}
+#${ID}{position:fixed;z-index:2147483647;top:65px;left:5px;width:290px;max-width:calc(100vw - 10px);max-height:80vh;overflow:auto;background:linear-gradient(145deg,#101a30,#172d43);color:#fff;border:1px solid #315b78;border-radius:9px;box-shadow:0 5px 22px #0009;font:10px Arial;user-select:none}
+#${ID} *{box-sizing:border-box}
+#${ID} .head{padding:7px;background:linear-gradient(90deg,#087f8c,#2455a4);display:flex;justify-content:space-between;align-items:center;cursor:move;touch-action:none}
+#${ID} button{border:0;border-radius:4px;background:#ffffff25;color:white;padding:4px 6px;font-size:9px;font-weight:bold}
+#${ID} .body{padding:7px}
+#${ID} .top,#${ID} .line{display:flex;justify-content:space-between;gap:5px;margin:4px 0}
+#${ID} .asset{color:#9edaff;font-weight:bold}
+#${ID} .muted{color:#9fb4c8}
+#${ID} .price{font-size:17px;font-weight:bold;margin:4px 0}
+#${ID} .signal{text-align:center;font-size:13px;font-weight:bold;padding:6px;border-radius:5px;background:#ffffff12;margin:5px 0}
+#${ID} .green{color:#00ef9b}
+#${ID} .red{color:#ff657b}
+#${ID} .yellow{color:#ffd166}
+#${ID} .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin-top:5px}
+#${ID} .stat{display:flex;justify-content:space-between;gap:2px;padding:5px 3px;background:#ffffff0b;border-radius:4px;white-space:nowrap}
+#${ID} .models{margin-top:6px;padding:6px;background:#ffffff0b;border-radius:5px}
+#${ID} .modelgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:4px}
+#${ID} .model{display:flex;justify-content:space-between;border-bottom:1px solid #ffffff12;padding:3px}
+#${ID} .foot{display:flex;gap:4px;margin-top:7px}
+#${ID} .foot button{flex:1;padding:6px 2px;background:#245b78}
+#${ID} .reason{font-size:9px;line-height:1.4;color:#d6e5f4;overflow-wrap:anywhere}
+#${ID}.min .body{display:none}
 `;
 document.head.appendChild(css);
 
 const panel=document.createElement('div');
-panel.id='mizan-v54';
+panel.id=ID;
 panel.innerHTML=`
-<div class="head" id="mizan-v54-drag">
-<span class="brand">✦ MIZAN OTC V5.4</span>
-<span><button id="m54-min">−</button> <button id="m54-close">×</button></span>
+<div class="head" id="m60-drag">
+<b>✦ MIZAN OTC V6.0 · ADVANCED AI</b>
+<span><button id="m60-min">−</button> <button id="m60-close">×</button></span>
 </div>
 <div class="body">
-<div class="top"><span class="asset" id="m54-asset">DETECTING</span><span class="muted" id="m54-conn">CONNECTING</span></div>
-<div class="price" id="m54-price">---</div>
-<div class="line"><span class="muted">M1 COUNTDOWN</span><b id="m54-time">--</b></div>
-<div class="signal pulse" id="m54-signal">INITIALIZING...</div>
+<div class="top"><span class="asset" id="m60-asset">DETECTING</span><span id="m60-conn">CONNECTING</span></div>
+<div class="price" id="m60-price">---</div>
+<div class="line"><span class="muted">M1 COUNTDOWN</span><b id="m60-time">--</b></div>
+<div class="signal yellow" id="m60-signal">LOADING HISTORY...</div>
 <div class="grid">
-<div class="stat"><span class="muted">NEXT</span><b id="m54-next">WAIT</b></div>
-<div class="stat"><span class="muted">CONF</span><b id="m54-conf">---</b></div>
-<div class="stat"><span class="muted">WIN</span><b class="green" id="m54-win">0</b></div>
-<div class="stat"><span class="muted">LOSS</span><b class="red" id="m54-loss">0</b></div>
-<div class="stat"><span class="muted">DRAW</span><b id="m54-draw">0</b></div>
-<div class="stat"><span class="muted">ACCURACY</span><b id="m54-accuracy">---</b></div>
-<div class="stat"><span class="muted">MEM</span><b id="m54-memory">0</b></div>
-<div class="stat"><span class="muted">PEND</span><b id="m54-pending">0</b></div>
-<div class="stat"><span class="muted">MATCH</span><b id="m54-match">0</b></div>
+<div class="stat"><span>Next</span><b id="m60-next">WAIT</b></div>
+<div class="stat"><span>Conf</span><b id="m60-conf">--</b></div>
+<div class="stat"><span>Match</span><b id="m60-match">0</b></div>
+<div class="stat"><span>Win</span><b class="green" id="m60-win">0</b></div>
+<div class="stat"><span>Loss</span><b class="red" id="m60-loss">0</b></div>
+<div class="stat"><span>Acc</span><b id="m60-accuracy">--</b></div>
+<div class="stat"><span>History</span><b id="m60-history">0</b></div>
+<div class="stat"><span>Train</span><b id="m60-train">0</b></div>
+<div class="stat"><span>Pending</span><b id="m60-pending">0</b></div>
 </div>
 <div class="models">
-<div class="line"><b class="learning">REVERSAL DETECTOR</b><b id="m54-rev-score">0%</b></div>
-<div class="signal" id="m54-reversal">NO REVERSAL</div>
-<div class="reason" id="m54-reason">Waiting for candle data...</div>
-<div class="line"><span class="muted">CONFIRMATION</span><b id="m54-confirm">WAITING</b></div>
-<div class="line"><span class="muted">MODEL CONFLICT</span><b id="m54-conflict">NONE</b></div>
+<div class="line"><b class="green">HISTORICAL VALIDATION</b><b id="m60-backtest">--</b></div>
+<div class="line"><span class="muted">Test Samples</span><b id="m60-tests">0</b></div>
+<div class="line"><span class="muted">Data Span</span><b id="m60-span">--</b></div>
+<div class="line"><span class="muted">Data Source</span><b id="m60-source">--</b></div>
+<div class="reason" id="m60-hstatus">Waiting for historical data...</div>
 </div>
 <div class="models">
-<div class="line"><b class="learning">GLOBAL SESSION TRACKER</b><span class="muted" id="m54-session-total">0</span></div>
-<div class="grid">
-<div class="stat"><span>S.WIN</span><b class="green" id="m54-swin">0</b></div>
-<div class="stat"><span>S.LOSS</span><b class="red" id="m54-sloss">0</b></div>
-<div class="stat"><span>STREAK</span><b class="red" id="m54-streak">0</b></div>
-<div class="stat"><span>MAX L</span><b id="m54-maxstreak">0</b></div>
-<div class="stat"><span>S.DRAW</span><b id="m54-sdraw">0</b></div>
-<div class="stat"><span>S.ACC</span><b id="m54-saccuracy">---</b></div>
-</div>
-</div>
-<div class="models">
-<div class="line"><b class="learning">MODEL PERFORMANCE</b><span class="muted" id="m54-model-total">0</span></div>
+<div class="line"><b class="green">AI MODEL CONSENSUS</b><b id="m60-consensus">--</b></div>
 <div class="modelgrid">
-<div class="model"><span>CANDLE</span><b id="m54-candle">--</b></div>
-<div class="model"><span>MOMENTUM</span><b id="m54-momentum">--</b></div>
-<div class="model"><span>PATTERN</span><b id="m54-pattern">--</b></div>
-<div class="model"><span>MICRO</span><b id="m54-micro">--</b></div>
-<div class="model"><span>ALTERNATE</span><b id="m54-alternate">--</b></div>
-<div class="model"><span>REVERSAL</span><b id="m54-reversal-accuracy">--</b></div>
+<div class="model"><span>CANDLE</span><b id="m60-candle">--</b></div>
+<div class="model"><span>MOMENTUM</span><b id="m60-momentum">--</b></div>
+<div class="model"><span>PATTERN</span><b id="m60-pattern">--</b></div>
+<div class="model"><span>MICRO</span><b id="m60-micro">--</b></div>
+<div class="model"><span>ALTERNATE</span><b id="m60-alternate">--</b></div>
+<div class="model"><span>REVERSAL</span><b id="m60-reversal">--</b></div>
 </div>
 </div>
-<div class="line"><span class="muted">LAST RESULT</span><b id="m54-result">---</b></div>
-<div class="line"><span class="muted">ENGINE</span><b id="m54-engine" class="learning">STARTING</b></div>
+<div class="models">
+<div class="line"><b class="green">REVERSAL ANALYSIS</b><b id="m60-revscore">0%</b></div>
+<div class="reason" id="m60-reason">Waiting...</div>
+<div class="line"><span class="muted">Decision Mode</span><b id="m60-mode">--</b></div>
+<div class="line"><span class="muted">Global Session</span><b id="m60-session">0W / 0L</b></div>
+</div>
+<div class="line"><span class="muted">LAST RESULT</span><b id="m60-result">---</b></div>
+<div class="line"><span class="muted">ENGINE</span><b class="green" id="m60-engine">STARTING</b></div>
 <div class="foot">
-<button id="m54-copy">COPY</button>
-<button id="m54-reset-session">RESET SES</button>
-<button id="m54-reset-memory">RESET MEM</button>
+<button id="m60-copy">COPY REPORT</button>
+<button id="m60-reset">RESET PAIR</button>
+<button id="m60-session-reset">RESET SES</button>
 </div>
 </div>`;
 document.body.appendChild(panel);
 
 const $=id=>document.getElementById(id);
+const MODEL_NAMES=['candle','momentum','pattern','micro','alternate','reversal'];
+const BASE={candle:.22,momentum:.16,pattern:.19,micro:.10,alternate:.18,reversal:.15};
 
-let running=true;
-let store=null;
+let running=true,timer=null,store=null;
 let lastAsset='';
-let sessionCandles=new Map();
+let candlesMap=new Map();
 let examples=[];
-let alternateExamples=[];
 let learnedKeys=new Set();
 let processedKeys=new Set();
 let pending=[];
-let stats={win:0,loss:0,draw:0};
-let sessionStats={win:0,loss:0,draw:0,streak:0,maxStreak:0};
 let modelStats={};
-let lastResult='---';
+let stats={win:0,loss:0,draw:0};
+let session={win:0,loss:0,draw:0,streak:0,maxStreak:0};
 let lastForecastKey=null;
-let latest={};
+let lastResult='---';
+let lastReport={};
+let historicalCount=0;
+let backtestResult=null;
+let backtestCount=0;
+let lastSource='--';
+let lastSpan=0;
+let lastReversal={};
+let lastMode='--';
+let lastDataSignature='';
 let seeded=false;
-let timer=null;
-let globalSessionLoaded=false;
-let lastReversal={status:'NO REVERSAL',direction:0,strength:0,reasons:[],confirmation:'WAITING',score:0};
-let lastDecision={mode:'NONE',conflict:false};
-let reversalHistory=[];
-
-const MODEL_NAMES=['candle','momentum','pattern','micro','alternate','reversal'];
-const BASE_WEIGHTS={candle:.22,momentum:.16,pattern:.19,micro:.10,alternate:.18,reversal:.15};
 
 function blankModels(){
 const o={};
@@ -146,75 +131,30 @@ for(const m of MODEL_NAMES)o[m]={correct:0,wrong:0};
 return o;
 }
 
-function cleanSession(s){
-return{
-win:Number(s?.win)||0,
-loss:Number(s?.loss)||0,
-draw:Number(s?.draw)||0,
-streak:Number(s?.streak)||0,
-maxStreak:Number(s?.maxStreak)||0
-};
+modelStats=blankModels();
+
+function key(symbol){
+return PREFIX+String(symbol).replace(/[^a-zA-Z0-9_-]/g,'_');
 }
 
-function loadGlobalSession(){
-if(globalSessionLoaded)return;
-globalSessionLoaded=true;
+function save(){
+if(!lastAsset)return;
 try{
-const raw=localStorage.getItem(SESSION_KEY);
-if(raw)sessionStats=cleanSession(JSON.parse(raw));
+localStorage.setItem(key(lastAsset),JSON.stringify({
+version:VERSION,symbol:lastAsset,
+examples:examples.slice(-700),
+learnedKeys:[...learnedKeys].slice(-5000),
+stats,modelStats,pending,lastResult,
+backtestResult,backtestCount
+}));
+}catch(e){}
+try{
+localStorage.setItem(SESSION_KEY,JSON.stringify(session));
 }catch(e){}
 }
 
-function saveGlobalSession(){
-try{localStorage.setItem(SESSION_KEY,JSON.stringify(sessionStats));}catch(e){}
-}
-
-function storageKey(symbol){
-return PREFIX+String(symbol).replace(/[^a-zA-Z0-9_-]/g,'_');
-}
-function oldStorageKey(symbol){
-return OLD_PREFIX+String(symbol).replace(/[^a-zA-Z0-9_-]/g,'_');
-}
-function old2StorageKey(symbol){
-return OLD2_PREFIX+String(symbol).replace(/[^a-zA-Z0-9_-]/g,'_');
-}
-function old3StorageKey(symbol){
-return OLD3_PREFIX+String(symbol).replace(/[^a-zA-Z0-9_-]/g,'_');
-}
-function legacyStorageKey(symbol){
-return LEGACY_PREFIX+String(symbol).replace(/[^a-zA-Z0-9_-]/g,'_');
-}
-
-function saveMemory(){
-if(!lastAsset)return;
-try{
-localStorage.setItem(storageKey(lastAsset),JSON.stringify({
-version:54,symbol:lastAsset,
-examples:examples.slice(-400),
-alternateExamples:alternateExamples.slice(-500),
-learnedKeys:[...learnedKeys].slice(-3000),
-stats,modelStats,pending,lastResult,
-reversalHistory:reversalHistory.slice(-300)
-}));
-saveGlobalSession();
-}catch(e){
-try{
-examples=examples.slice(-150);
-alternateExamples=alternateExamples.slice(-200);
-localStorage.setItem(storageKey(lastAsset),JSON.stringify({
-version:54,symbol:lastAsset,examples,alternateExamples,
-learnedKeys:[...learnedKeys].slice(-1000),
-stats,modelStats,pending,lastResult,
-reversalHistory:reversalHistory.slice(-100)
-}));
-saveGlobalSession();
-}catch(e2){}
-}
-}
-
-function loadMemory(symbol){
+function load(symbol){
 examples=[];
-alternateExamples=[];
 learnedKeys=new Set();
 processedKeys=new Set();
 pending=[];
@@ -223,132 +163,199 @@ modelStats=blankModels();
 lastResult='---';
 lastForecastKey=null;
 seeded=false;
-reversalHistory=[];
-lastDecision={mode:'NONE',conflict:false};
+backtestResult=null;
+backtestCount=0;
 
 try{
-let raw=localStorage.getItem(storageKey(symbol));
-let migrated=false;
-if(!raw){raw=localStorage.getItem(oldStorageKey(symbol));migrated=!!raw;}
-if(!raw){raw=localStorage.getItem(old2StorageKey(symbol));migrated=!!raw;}
-if(!raw){raw=localStorage.getItem(old3StorageKey(symbol));migrated=!!raw;}
-if(!raw){raw=localStorage.getItem(legacyStorageKey(symbol));migrated=!!raw;}
-if(!raw)return;
-
-const data=JSON.parse(raw);
-if(![54,53,52,51,50,5].includes(Number(data.version)))return;
-examples=Array.isArray(data.examples)?data.examples:[];
-alternateExamples=Array.isArray(data.alternateExamples)?data.alternateExamples:[];
-learnedKeys=new Set(data.learnedKeys||[]);
-stats=data.stats||stats;
-reversalHistory=Array.isArray(data.reversalHistory)?data.reversalHistory:[];
-const oldModels=data.modelStats||{};
+let raw=localStorage.getItem(key(symbol));
+if(!raw)raw=localStorage.getItem(OLD_PREFIX+String(symbol).replace(/[^a-zA-Z0-9_-]/g,'_'));
+if(raw){
+const d=JSON.parse(raw);
+examples=Array.isArray(d.examples)?d.examples:[];
+learnedKeys=new Set(d.learnedKeys||[]);
+stats=d.stats||stats;
+pending=Array.isArray(d.pending)?d.pending:[];
+lastResult=d.lastResult||'---';
+backtestResult=d.backtestResult||null;
+backtestCount=Number(d.backtestCount)||0;
 for(const m of MODEL_NAMES){
-if(oldModels[m])modelStats[m]={
-correct:Number(oldModels[m].correct)||0,
-wrong:Number(oldModels[m].wrong)||0
+if(d.modelStats?.[m])modelStats[m]={
+correct:Number(d.modelStats[m].correct)||0,
+wrong:Number(d.modelStats[m].wrong)||0
 };
 }
-pending=Array.isArray(data.pending)?data.pending:[];
-lastResult=data.lastResult||'---';
-if(migrated)saveMemory();
+}
+}catch(e){}
+
+try{
+const s=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');
+if(s)session={...session,...s};
 }catch(e){}
 }
 
-loadGlobalSession();
-
-function findContext(){
+function getReactData(){
 const root=document.querySelector('#graph');
 if(!root)return null;
-let best=null,bestLength=-1,foundStore=null;
-for(const el of [root,...root.querySelectorAll('*')]){
+
+let best=null;
+let storeFound=null;
+let initialPoints=[];
+let initialName='not found';
+let propsSymbol='';
+
+for(const el of [root,...root.querySelectorAll('*')].slice(0,1800)){
 for(const k of Object.keys(el)){
 if(!k.startsWith('__reactFiber$')&&!k.startsWith('__reactInternalInstance$'))continue;
-for(let f=el[k];f;f=f.return){
-const p=f.memoizedProps;
-if(p&&typeof p.symbol==='string'&&p.symbol&&Array.isArray(p.historyPoints)){
-if(p.historyPoints.length>bestLength){best={symbol:p.symbol,points:p.historyPoints};bestLength=p.historyPoints.length;}
+let f=el[k];
+for(let depth=0;f&&depth<20;depth++,f=f.return){
+const p=f.memoizedProps||f.pendingProps;
+if(p){
+if(typeof p.symbol==='string'&&p.symbol){
+propsSymbol=p.symbol;
+if(Array.isArray(p.historyPoints)){
+if(!best||p.historyPoints.length>best.points.length){
+best={symbol:p.symbol,points:p.historyPoints};
+}
+}
+}
+}
+const sn=f.stateNode;
+if(sn?.plot&&Array.isArray(sn.plot.initialPoints)){
+if(sn.plot.initialPoints.length>initialPoints.length){
+initialPoints=sn.plot.initialPoints;
+initialName='plot.initialPoints';
+}
 }
 for(let h=f.memoizedState;h;h=h.next){
 const v=h.memoizedState;
-const s=v?.[1]?.[0];
-if(s&&typeof s.getState==='function')foundStore=s;
-if(v&&typeof v.getState==='function')foundStore=v;
+const candidate=v?.[1]?.[0];
+if(candidate&&typeof candidate.getState==='function')storeFound=candidate;
+if(v&&typeof v.getState==='function')storeFound=v;
 }
 }
 }
 }
-if(foundStore)store=foundStore;
-if(!store||!best)return null;
+
+if(storeFound)store=storeFound;
+if(!best&&propsSymbol)best={symbol:propsSymbol,points:[]};
+if(!best)return null;
+
+let quote=null;
+if(store){
 try{
 const state=store.getState();
-const quote=state.quotes?.quoteBySymbol?.[best.symbol];
-if(!quote)return null;
-return{symbol:best.symbol,points:best.points,quote};
-}catch(e){return null;}
+quote=state.quotes?.quoteBySymbol?.[best.symbol]||null;
+}catch(e){}
+}
+
+const combined=[];
+const seen=new Set();
+
+function add(arr){
+if(!Array.isArray(arr))return;
+for(const p of arr){
+const t=Number(p?.time);
+const v=Number(p?.value);
+if(!Number.isFinite(t)||!Number.isFinite(v)||v<=0)continue;
+const k=t.toFixed(4)+'_'+v;
+if(seen.has(k))continue;
+seen.add(k);
+combined.push({time:t,value:v,tick:Number(p.tick)||0});
+}
+}
+
+add(initialPoints);
+add(best.points);
+combined.sort((a,b)=>a.time-b.time);
+
+if(!quote&&combined.length){
+const p=combined[combined.length-1];
+quote={time:p.time,price:p.value};
+}
+
+return{
+symbol:best.symbol,
+points:combined,
+historyLength:best.points.length,
+initialLength:initialPoints.length,
+source:initialName,
+quote
+};
 }
 
 function addTick(t,v){
 t=Number(t);v=Number(v);
 if(!Number.isFinite(t)||!Number.isFinite(v)||v<=0)return;
-const key=Math.floor(t/60)*60;
+const minute=Math.floor(t/60)*60;
 const sec=Math.floor(t);
-let c=sessionCandles.get(key);
+let c=candlesMap.get(minute);
+
 if(!c){
-c={time:key,seconds:new Map(),seen:new Set(),open:v,high:v,low:v,close:v,firstTime:t,lastTime:t};
-sessionCandles.set(key,c);
+c={time:minute,open:v,high:v,low:v,close:v,firstTime:t,lastTime:t,seen:new Set(),seconds:new Map()};
+candlesMap.set(minute,c);
 }
-const tickKey=t.toFixed(4)+'_'+v;
-if(c.seen.has(tickKey))return;
-c.seen.add(tickKey);
+
+const id=t.toFixed(4)+'_'+v;
+if(c.seen.has(id))return;
+c.seen.add(id);
+
 let s=c.seconds.get(sec);
-if(!s){s={time:sec,first:v,last:v,high:v,low:v,count:0};c.seconds.set(sec,s);}
-s.last=v;s.high=Math.max(s.high,v);s.low=Math.min(s.low,v);s.count++;
+if(!s){
+s={time:sec,first:v,last:v,high:v,low:v,count:0};
+c.seconds.set(sec,s);
+}
+s.last=v;
+s.high=Math.max(s.high,v);
+s.low=Math.min(s.low,v);
+s.count++;
+
 if(t<c.firstTime){c.firstTime=t;c.open=v;}
 if(t>=c.lastTime){c.lastTime=t;c.close=v;}
-c.high=Math.max(c.high,v);c.low=Math.min(c.low,v);
+c.high=Math.max(c.high,v);
+c.low=Math.min(c.low,v);
 }
 
 function ingest(points,quote){
-const sorted=points.slice().filter(p=>Number.isFinite(Number(p?.time))&&Number.isFinite(Number(p?.value))).sort((a,b)=>Number(a.time)-Number(b.time));
-for(const p of sorted)addTick(p.time,p.value);
+for(const p of points)addTick(p.time,p.value);
 if(quote)addTick(quote.time,quote.price);
 }
 
 function getCandles(){
-return [...sessionCandles.values()].sort((a,b)=>a.time-b.time);
+return [...candlesMap.values()].sort((a,b)=>a.time-b.time);
 }
 
-function candleDirection(c){
-const diff=c.close-c.open;
-if(Math.abs(diff)<1e-12)return 0;
-return diff>0?1:-1;
+function direction(c){
+const d=c.close-c.open;
+return Math.abs(d)<1e-12?0:d>0?1:-1;
 }
 
 function clamp(v,min=-1,max=1){
 return Math.max(min,Math.min(max,v));
 }
 
-function makeMicro(c){
-const bins=Array(12).fill(0),counts=Array(12).fill(0);
+function microFeature(c){
+const bins=Array(12).fill(0);
+const counts=Array(12).fill(0);
 const secs=[...c.seconds.values()].sort((a,b)=>a.time-b.time);
 const range=Math.max(c.high-c.low,Math.abs(c.close-c.open),1e-12);
 for(const s of secs){
-const index=Math.max(0,Math.min(11,Math.floor((s.time-c.time)/5)));
-bins[index]+=(s.last-c.open)/range;
-counts[index]++;
+const i=Math.max(0,Math.min(11,Math.floor((s.time-c.time)/5)));
+bins[i]+=(s.last-c.open)/range;
+counts[i]++;
 }
 return bins.map((v,i)=>counts[i]?clamp(v/counts[i]):0);
 }
 
-function extractFeature(candles){
-if(candles.length<4)return null;
-const last=candles.slice(-4);
-const directions=last.map(c=>{
-const range=Math.max(c.high-c.low,1e-12);
-return clamp((c.close-c.open)/range);
-});
-return{directions,micro:makeMicro(last[3])};
+function feature(cs){
+if(cs.length<4)return null;
+const last=cs.slice(-4);
+return{
+directions:last.map(c=>{
+const r=Math.max(c.high-c.low,1e-12);
+return clamp((c.close-c.open)/r);
+}),
+micro:microFeature(last[3])
+};
 }
 
 function similarity(a,b){
@@ -358,611 +365,452 @@ for(let i=0;i<12;i++)d+=Math.abs(a.micro[i]-b.micro[i])*.04;
 return Math.max(0,1-d);
 }
 
-function getModelWeights(){
-const weights={};let sum=0;
-for(const m of MODEL_NAMES){
-const s=modelStats[m]||{correct:0,wrong:0};
-const total=s.correct+s.wrong;
-const accuracy=total?(s.correct+2)/(total+4):.5;
-const adjustment=total?clamp((accuracy-.5)*1.4,-.25,.25):0;
-weights[m]=BASE_WEIGHTS[m]*(1+adjustment);
-sum+=weights[m];
-}
-for(const m of MODEL_NAMES)weights[m]/=sum||1;
-return weights;
-}
-
-/* STRICT ALT: চারটি সম্পূর্ণ ক্যান্ডেল, প্রতিটি আগেরটির বিপরীত। */
-function getAlternateSequence(candles){
-if(candles.length<4)return null;
-const dirs=candles.slice(-4).map(c=>candleDirection(c));
-if(dirs.some(d=>d===0))return null;
-const alternating=dirs.every((d,i)=>i===0||d!==dirs[i-1]);
-return{dirs,alternating,nextDirection:-dirs[3]};
-}
-
-function alternatePrediction(candles){
-const seq=getAlternateSequence(candles);
-if(!seq)return{score:0,matches:0,alternating:false,sequence:[],nextDirection:0};
-let weighted=0,totalWeight=0,matches=0;
-for(const ex of alternateExamples){
-if(!Array.isArray(ex.dirs)||ex.dirs.length!==4)continue;
-let exact=0;
-for(let i=0;i<4;i++)if(ex.dirs[i]===seq.dirs[i])exact++;
-if(exact<3)continue;
-const w=exact===4?1:.35;
-weighted+=ex.label*w;
-totalWeight+=w;
-matches++;
-}
-let score=totalWeight?clamp(weighted/totalWeight):0;
-/* Strict alternation rule always overrides learned historical vote. */
-if(seq.alternating)score=seq.nextDirection;
-return{
-score,matches,alternating:seq.alternating,
-sequence:seq.dirs,nextDirection:seq.nextDirection
-};
-}
-
-/* REVERSAL DETECTOR */
-function analyzeReversal(candles){
-if(candles.length<6)return{
-status:'NO REVERSAL',direction:0,strength:0,score:0,
-reasons:['NEED 6 CLOSED CANDLES'],confirmation:'WAITING'
-};
-
-const c=candles[candles.length-1];
-const prev=candles.slice(-6,-1);
+function reversal(cs){
+if(cs.length<6)return{direction:0,strength:0,reasons:[]};
+const c=cs[cs.length-1];
+const prev=cs.slice(-6,-1);
 const range=Math.max(c.high-c.low,1e-12);
 const body=Math.abs(c.close-c.open);
 const upper=Math.max(0,c.high-Math.max(c.open,c.close));
 const lower=Math.max(0,Math.min(c.open,c.close)-c.low);
-const bodyRatio=body/range;
-const upperRatio=upper/range;
-const lowerRatio=lower/range;
-const closePosition=(c.close-c.low)/range;
-
+const pos=(c.close-c.low)/range;
 const priorHigh=Math.max(...prev.map(x=>x.high));
 const priorLow=Math.min(...prev.map(x=>x.low));
-const sweepHigh=c.high>priorHigh;
-const sweepLow=c.low<priorLow;
-
-const previousDirections=prev.map(candleDirection);
-const priorDown=previousDirections.filter(x=>x<0).length;
-const priorUp=previousDirections.filter(x=>x>0).length;
-const downExhaustion=priorDown>=3;
-const upExhaustion=priorUp>=3;
-
+const dirs=prev.map(direction);
 let bull=0,bear=0;
-const bullReasons=[],bearReasons=[];
+const reasons=[];
 
-if(sweepLow){bull+=.32;bullReasons.push('LOW SWEEP');}
-if(sweepHigh){bear+=.32;bearReasons.push('HIGH SWEEP');}
-if(lowerRatio>=.35&&closePosition>=.65){
-bull+=.28;bullReasons.push('LOWER WICK REJECTION');
-}
-if(upperRatio>=.35&&closePosition<=.35){
-bear+=.28;bearReasons.push('UPPER WICK REJECTION');
-}
-if(bodyRatio>=.55&&closePosition>=.78&&candleDirection(c)>0){
-bull+=.20;bullReasons.push('STRONG BULLISH CLOSE');
-}
-if(bodyRatio>=.55&&closePosition<=.22&&candleDirection(c)<0){
-bear+=.20;bearReasons.push('STRONG BEARISH CLOSE');
-}
-if(downExhaustion&&candleDirection(c)>0){
-bull+=.12;bullReasons.push('SELL MOMENTUM EXHAUSTION');
-}
-if(upExhaustion&&candleDirection(c)<0){
-bear+=.12;bearReasons.push('BUY MOMENTUM EXHAUSTION');
+if(c.low<priorLow&&lower/range>.25&&pos>.6){bull+=.4;reasons.push('LOW SWEEP');}
+if(c.high>priorHigh&&upper/range>.25&&pos<.4){bear+=.4;reasons.push('HIGH SWEEP');}
+if(lower/range>.4&&pos>.65){bull+=.3;reasons.push('LOWER WICK');}
+if(upper/range>.4&&pos<.35){bear+=.3;reasons.push('UPPER WICK');}
+if(dirs.filter(x=>x<0).length>=3&&direction(c)>0){bull+=.2;reasons.push('SELL EXHAUSTION');}
+if(dirs.filter(x=>x>0).length>=3&&direction(c)<0){bear+=.2;reasons.push('BUY EXHAUSTION');}
+const dir=bull>bear+.12&&bull>=.4?1:bear>bull+.12&&bear>=.4?-1:0;
+return{direction:dir,strength:Math.max(bull,bear),reasons};
 }
 
-bull=clamp(bull,0,1);
-bear=clamp(bear,0,1);
-
-let direction=0,strength=0,reasons=[];
-if(bull>=.38&&bull>bear+.12){
-direction=1;strength=bull;reasons=bullReasons;
-}else if(bear>=.38&&bear>bull+.12){
-direction=-1;strength=bear;reasons=bearReasons;
+function altCheck(cs){
+if(cs.length<4)return{active:false,direction:0};
+const ds=cs.slice(-4).map(direction);
+if(ds.some(x=>!x))return{active:false,direction:0};
+const active=ds.every((d,i)=>i===0||d!==ds[i-1]);
+return{active,direction:active?-ds[3]:0,sequence:ds};
 }
 
-let status='NO REVERSAL';
-if(direction===1)status='BULLISH REVERSAL';
-if(direction===-1)status='BEARISH REVERSAL';
+function scores(cs,mem){
+const f=feature(cs);
+if(!f)return null;
+const n=cs.length;
+const last=cs[n-1];
+const ranges=cs.slice(-15).map(c=>Math.max(c.high-c.low,1e-12));
+const avg=ranges.reduce((a,b)=>a+b,0)/ranges.length;
 
-let confirmation='WAITING';
-const previousSetup=reversalHistory.find(x=>x.time===candles[candles.length-2]?.time);
-if(previousSetup&&previousSetup.direction){
-const move=candleDirection(c);
-if(move===previousSetup.direction)confirmation='REVERSAL CONFIRMED';
-else if(move===-previousSetup.direction)confirmation='REVERSAL FAILED';
-}
+const candle=f.directions.reduce((a,b,i)=>a+b*[.1,.15,.25,.5][i],0);
+const momentum=Math.tanh(
+((last.close-cs[n-6].close)/avg)*.25+
+((last.close-cs[n-16].close)/avg)*.12
+);
 
-return{
-status,direction,strength,score:direction*strength,
-bullScore:bull,bearScore:bear,
-sweepHigh,sweepLow,bodyRatio,upperRatio,lowerRatio,
-closePosition,priorDown,priorUp,reasons,confirmation,
-candleTime:c.time
-};
-}
-
-function rememberReversal(result){
-if(!result||!result.direction||!result.candleTime)return;
-if(reversalHistory.some(x=>x.time===result.candleTime))return;
-reversalHistory.push({
-time:result.candleTime,direction:result.direction,
-strength:result.strength,reasons:result.reasons
-});
-if(reversalHistory.length>300)reversalHistory.shift();
-}
-
-/* ENSEMBLE + OVERRIDE PRIORITY */
-function calculateForecast(candles){
-if(candles.length<16)return null;
-const feature=extractFeature(candles);
-if(!feature)return null;
-
-const last=candles[candles.length-1];
-const n=candles.length;
-const ranges=candles.slice(-15).map(c=>Math.max(c.high-c.low,1e-12));
-const avgRange=ranges.reduce((a,b)=>a+b,0)/ranges.length;
-
-const weights=[.1,.15,.25,.5];
-let candleScore=0;
-for(let i=0;i<4;i++)candleScore+=feature.directions[i]*weights[i];
-
-const m5=(last.close-candles[n-6].close)/avgRange;
-const m15=(last.close-candles[n-16].close)/avgRange;
-const momentumScore=Math.tanh(m5*.25+m15*.12);
-
-let memoryScore=0,memoryWeight=0,matches=0;
-for(const ex of examples){
-const sim=similarity(feature,ex.feature);
+let ps=0,pw=0,matches=0;
+for(const ex of mem){
+const sim=similarity(f,ex.feature);
 if(sim<.35)continue;
 const w=sim*sim;
-memoryScore+=ex.label*w;
-memoryWeight+=w;
+ps+=ex.label*w;
+pw+=w;
 matches++;
 }
-const patternScore=memoryWeight?clamp(memoryScore/memoryWeight):0;
-
-const micro=feature.micro;
-const early=micro.slice(0,4).reduce((a,b)=>a+b,0)/4;
-const late=micro.slice(8,12).reduce((a,b)=>a+b,0)/4;
-const microScore=clamp((late-early)*1.5);
-
-const alternate=alternatePrediction(candles);
-const reversal=analyzeReversal(candles);
-
-const scores={
-candle:clamp(candleScore),
-momentum:clamp(momentumScore),
-pattern:patternScore,
-micro:microScore,
-alternate:alternate.score,
-reversal:reversal.score
+const pattern=pw?clamp(ps/pw):0;
+const micro=clamp((f.micro.slice(8).reduce((a,b)=>a+b,0)/4-
+f.micro.slice(0,4).reduce((a,b)=>a+b,0)/4)*1.5);
+const alt=altCheck(cs);
+const rev=reversal(cs);
+return{
+feature:f,
+scores:{
+candle:clamp(candle),
+momentum:clamp(momentum),
+pattern,
+micro,
+alternate:alt.direction,
+reversal:rev.direction*rev.strength
+},
+matches,alt,rev
 };
+}
 
-const modelWeights=getModelWeights();
-let ensembleScore=0;
-for(const m of MODEL_NAMES)ensembleScore+=scores[m]*modelWeights[m];
-
-let agreement=0;
+function weightsFor(ms){
+const out={};
+let total=0;
 for(const m of MODEL_NAMES){
-if(Math.sign(scores[m])===Math.sign(ensembleScore)&&Math.abs(scores[m])>.08)agreement++;
+const s=ms[m]||{correct:0,wrong:0};
+const n=s.correct+s.wrong;
+const acc=n?(s.correct+2)/(n+4):.5;
+out[m]=BASE[m]*(1+(n?clamp((acc-.5)*1.4,-.25,.25):0));
+total+=out[m];
+}
+for(const m of MODEL_NAMES)out[m]/=total||1;
+return out;
 }
 
-let signal='WAIT';
-let score=ensembleScore;
-let confidence=0;
+function decide(cs,mem,ms){
+const r=scores(cs,mem);
+if(!r)return null;
+const w=weightsFor(ms);
+let ensemble=0,agree=0;
+for(const m of MODEL_NAMES){
+ensemble+=r.scores[m]*w[m];
+if(Math.sign(r.scores[m])===Math.sign(ensemble)&&Math.abs(r.scores[m])>.08)agree++;
+}
+let signal=ensemble>.12?'GREEN':ensemble<-.12?'RED':'WAIT';
 let mode='ENSEMBLE';
-let alternateOverride=false;
-let reversalOverride=false;
+let score=ensemble;
+let confidence=Math.min(85,Math.round(50+Math.abs(ensemble)*35+agree*1.5));
 
-/*
-PRIORITY 1: STRICT ALT
-PRIORITY 2: STRONG REVERSAL
-PRIORITY 3: NORMAL ENSEMBLE
-*/
-if(alternate.alternating){
-signal=alternate.nextDirection===1?'GREEN':'RED';
-score=alternate.nextDirection;
-alternateOverride=true;
-mode='ALT OVERRIDE';
-
-/* Heuristic confidence: strict pattern evidence, not win probability. */
-confidence=Math.min(70,55+Math.min(15,alternate.matches*2));
-
-}else if(reversal.direction!==0&&reversal.strength>=.70){
-signal=reversal.direction===1?'GREEN':'RED';
-score=reversal.direction;
-reversalOverride=true;
-mode='REVERSAL OVERRIDE';
-confidence=Math.min(75,50+Math.round(reversal.strength*25));
-
-}else{
-if(score>.12)signal='GREEN';
-else if(score<-.12)signal='RED';
-confidence=Math.min(85,Math.round(50+Math.abs(ensembleScore)*35+agreement*1.5));
+if(r.alt.active){
+signal=r.alt.direction>0?'GREEN':'RED';
+score=r.alt.direction;
+confidence=60;
+mode='STRICT ALT';
+}else if(r.rev.direction&&r.rev.strength>=.70){
+signal=r.rev.direction>0?'GREEN':'RED';
+score=r.rev.direction;
+confidence=Math.min(75,Math.round(50+r.rev.strength*25));
+mode='REVERSAL';
+}
+return{...r,signal,score,confidence,mode,weights:w,ensemble};
 }
 
-const conflict=alternate.alternating&&
-reversal.direction!==0&&
-alternate.nextDirection!==reversal.direction;
+function addExample(target,previous,mem){
+const f=feature(previous);
+const label=direction(target);
+if(!f||!label)return;
+if(mem.some(x=>x.time===target.time))return;
+mem.push({feature:f,label,time:target.time});
+if(mem.length>700)mem.shift();
+}
+
+function runWalkForward(cs){
+const mem=[];
+const ms=blankModels();
+let correct=0,wrong=0,draw=0,tests=0;
+const start=Math.max(30,Math.floor(cs.length*.1));
+
+for(let i=start;i<cs.length;i++){
+const history=cs.slice(0,i);
+const target=cs[i];
+const result=decide(history,mem,ms);
+const actual=direction(target);
+
+if(result&&['GREEN','RED'].includes(result.signal)&&actual){
+tests++;
+const predicted=result.signal==='GREEN'?1:-1;
+if(predicted===actual)correct++;
+else wrong++;
+
+for(const m of MODEL_NAMES){
+const vote=Math.sign(result.scores[m]);
+if(!vote)continue;
+if(vote===actual)ms[m].correct++;
+else ms[m].wrong++;
+}
+}else if(!actual){
+draw++;
+}
+
+addExample(target,history,mem);
+}
 
 return{
-signal,score,confidence,feature,scores,modelWeights,
-matches,agreement,alternate,alternateOverride,
-reversal,reversalOverride,ensembleScore,
-mode,conflict
+correct,wrong,draw,tests,
+accuracy:tests?Number((correct/tests*100).toFixed(2)):0,
+examples:mem,
+modelStats:ms,
+startIndex:start,
+totalCandles:cs.length,
+validationMethod:'CHRONOLOGICAL WALK-FORWARD'
 };
 }
 
-function learnCandle(candles,index){
-if(index<4)return;
-const target=candles[index];
-if(learnedKeys.has(target.time))return;
-const previous=candles.slice(0,index);
-const feature=extractFeature(previous);
-if(!feature)return;
-const label=candleDirection(target);
-if(label===0)return;
+function updateBacktest(cs){
+if(cs.length<40)return;
+if(backtestCount===cs.length&&backtestResult)return;
 
-examples.push({feature,label,time:target.time});
-if(examples.length>400)examples.shift();
-
-const seq=getAlternateSequence(previous);
-if(seq){
-alternateExamples.push({dirs:seq.dirs,label,time:target.time});
-if(alternateExamples.length>500)alternateExamples.shift();
-}
-learnedKeys.add(target.time);
+backtestResult=runWalkForward(cs);
+backtestCount=cs.length;
+examples=backtestResult.examples.slice(-700);
+modelStats=backtestResult.modelStats;
+historicalCount=cs.length;
+save();
 }
 
-function validatePending(closedCandle){
-const remaining=[];
+function learnLive(c,history){
+if(learnedKeys.has(c.time))return;
+addExample(c,history,examples);
+learnedKeys.add(c.time);
+save();
+}
+
+function validatePending(c){
+const keep=[];
 for(const p of pending){
-if(p.targetKey!==closedCandle.time){
-remaining.push(p);
-continue;
-}
-const diff=closedCandle.close-p.entryPrice;
+if(p.targetKey!==c.time){keep.push(p);continue;}
+const d=c.close-p.entryPrice;
+const actual=Math.abs(d)<1e-12?0:d>0?1:-1;
+const predicted=p.signal==='GREEN'?1:-1;
 let outcome='DRAW';
-if(Math.abs(diff)>1e-12){
-outcome=((p.signal==='GREEN'&&diff>0)||(p.signal==='RED'&&diff<0))?'WIN':'LOSS';
-}
+if(actual)outcome=actual===predicted?'WIN':'LOSS';
 
-if(outcome==='WIN'){
-stats.win++;
-sessionStats.win++;
-sessionStats.streak=0;
-}else if(outcome==='LOSS'){
-stats.loss++;
-sessionStats.loss++;
-sessionStats.streak++;
-sessionStats.maxStreak=Math.max(sessionStats.maxStreak,sessionStats.streak);
-}else{
-stats.draw++;
-sessionStats.draw++;
+if(outcome==='WIN'){stats.win++;session.win++;session.streak=0;}
+if(outcome==='LOSS'){
+stats.loss++;session.loss++;session.streak++;
+session.maxStreak=Math.max(session.maxStreak,session.streak);
 }
+if(outcome==='DRAW'){stats.draw++;session.draw++;}
 lastResult=outcome;
 
-/* প্রতিটি মডেলের নিজের forecast আলাদাভাবে যাচাই। */
 for(const m of MODEL_NAMES){
-const vote=Number(p.modelScores?.[m]||0);
-if(Math.abs(vote)<.05||outcome==='DRAW')continue;
-if(Math.sign(vote)===Math.sign(diff))modelStats[m].correct++;
+const vote=Math.sign(p.modelScores?.[m]||0);
+if(!vote||!actual)continue;
+if(vote===actual)modelStats[m].correct++;
 else modelStats[m].wrong++;
 }
 }
-pending=remaining;
-saveMemory();
+pending=keep;
+save();
 }
 
-function processClosedCandles(candles,currentKey){
-const closed=candles.filter(c=>c.time<currentKey);
-for(let i=0;i<closed.length;i++){
-const c=closed[i];
+function processClosed(cs,currentKey){
+for(let i=0;i<cs.length;i++){
+const c=cs[i];
+if(c.time>=currentKey)continue;
 if(!processedKeys.has(c.time)){
 validatePending(c);
 processedKeys.add(c.time);
 }
-if(!learnedKeys.has(c.time))learnCandle(closed,i);
+if(!learnedKeys.has(c.time))learnLive(c,cs.slice(0,i));
 }
 }
 
-function updateReversalUI(r,decision){
-if(!r)return;
-$('m54-reversal').textContent=r.status;
-$('m54-rev-score').textContent=Math.round((r.strength||0)*100)+'%';
-$('m54-reversal').className='signal '+(r.direction===1?'green':r.direction===-1?'red':'yellow');
-$('m54-reason').textContent=(r.reasons||[]).join(' · ')||'NO STRONG REVERSAL EVIDENCE';
-$('m54-confirm').textContent=r.confirmation||'WAITING';
-
-if(decision?.conflict){
-$('m54-conflict').textContent='ALT > REVERSAL';
-$('m54-conflict').className='red';
-}else{
-$('m54-conflict').textContent='NONE';
-$('m54-conflict').className='green';
-}
-}
-
-function forecastNext(current,closedCandles){
+function forecast(current,closed){
 if(lastForecastKey===current.time)return;
 lastForecastKey=current.time;
-
-const result=calculateForecast(closedCandles);
-if(!result||!['GREEN','RED'].includes(result.signal)){
-$('m54-signal').textContent='COLLECTING DATA';
-$('m54-signal').className='signal pulse';
-$('m54-next').textContent='WAIT';
-$('m54-conf').textContent='---';
-$('m54-conflict').textContent='NONE';
+const d=decide(closed,examples,modelStats);
+if(!d||!['GREEN','RED'].includes(d.signal)){
+$('m60-signal').textContent='ANALYZING / WAIT';
+$('m60-next').textContent='WAIT';
+$('m60-conf').textContent='--';
 return;
 }
 
-const entryPrice=Number(current.open);
-if(!Number.isFinite(entryPrice)||entryPrice<=0)return;
-
 pending.push({
-symbol:lastAsset,
-signal:result.signal,
 targetKey:current.time,
-entryPrice,
-score:result.score,
-confidence:result.confidence,
-modelScores:result.scores,
-alternateMode:result.alternateOverride,
-reversalMode:result.reversalOverride,
-decisionMode:result.mode,
-conflict:result.conflict,
+entryPrice:current.open,
+signal:d.signal,
+modelScores:d.scores,
+mode:d.mode,
 createdAt:Date.now()
 });
 
-$('m54-signal').textContent=result.signal+
-(result.alternateOverride?' · ALT OVERRIDE':
-result.reversalOverride?' · REVERSAL':'');
-$('m54-signal').className='signal pulse '+(result.signal==='GREEN'?'green':'red');
-$('m54-next').textContent=result.signal;
-$('m54-conf').textContent=result.confidence+'%';
-$('m54-match').textContent=result.alternate.matches;
-
-lastDecision={mode:result.mode,conflict:result.conflict};
-updateReversalUI(result.reversal,lastDecision);
-lastReversal=result.reversal;
-rememberReversal(result.reversal);
-saveMemory();
-}
-
-function modelAccuracy(m){
-const s=modelStats[m]||{correct:0,wrong:0};
-const total=s.correct+s.wrong;
-return total?(s.correct/total*100).toFixed(0)+'%':'NEW';
-}
-
-function updateStats(){
-const total=stats.win+stats.loss;
-$('m54-win').textContent=stats.win;
-$('m54-loss').textContent=stats.loss;
-$('m54-draw').textContent=stats.draw;
-$('m54-accuracy').textContent=total?(stats.win/total*100).toFixed(1)+'%':'---';
-$('m54-pending').textContent=pending.length;
-$('m54-memory').textContent=examples.length;
-$('m54-result').textContent=lastResult;
-
-$('m54-candle').textContent=modelAccuracy('candle');
-$('m54-momentum').textContent=modelAccuracy('momentum');
-$('m54-pattern').textContent=modelAccuracy('pattern');
-$('m54-micro').textContent=modelAccuracy('micro');
-$('m54-alternate').textContent=modelAccuracy('alternate');
-$('m54-reversal-accuracy').textContent=modelAccuracy('reversal');
-
-let tests=0;
+lastMode=d.mode;
+lastReversal=d.rev;
+$('m60-signal').textContent=d.signal+' · '+d.mode;
+$('m60-signal').className='signal '+(d.signal==='GREEN'?'green':'red');
+$('m60-next').textContent=d.signal;
+$('m60-conf').textContent=d.confidence+'%';
+$('m60-match').textContent=d.matches;
+$('m60-consensus').textContent=Math.round(Math.abs(d.ensemble)*100)+'%';
+$('m60-mode').textContent=d.mode;
+$('m60-revscore').textContent=Math.round(d.rev.strength*100)+'%';
+$('m60-reason').textContent=d.rev.reasons.join(' · ')||'No strong reversal evidence';
 for(const m of MODEL_NAMES){
-tests+=modelStats[m].correct+modelStats[m].wrong;
+const v=d.scores[m];
+$( 'm60-'+m).textContent=v>.08?'GREEN':v<-.08?'RED':'WAIT';
 }
-$('m54-model-total').textContent=tests+' tests';
+save();
+}
 
-const st=sessionStats;
-const sessionTotal=st.win+st.loss+st.draw;
-$('m54-swin').textContent=st.win;
-$('m54-sloss').textContent=st.loss;
-$('m54-streak').textContent=st.streak;
-$('m54-maxstreak').textContent=st.maxStreak;
-$('m54-sdraw').textContent=st.draw;
-$('m54-saccuracy').textContent=(st.win+st.loss)?(st.win/(st.win+st.loss)*100).toFixed(1)+'%':'---';
-$('m54-session-total').textContent=sessionTotal+' trades';
+function accuracy(s){
+const n=s.correct+s.wrong;
+return n?(s.correct/n*100).toFixed(0)+'%':'NEW';
+}
+
+function updateUI(cs,ctx,current,remaining){
+$('m60-asset').textContent=ctx.symbol;
+$('m60-price').textContent=Number(ctx.quote.price).toFixed(5);
+$('m60-time').textContent='00:'+String(Math.ceil(remaining)).padStart(2,'0');
+$('m60-conn').textContent='LIVE';
+$('m60-conn').style.color='#00ef9b';
+$('m60-history').textContent=cs.length;
+$('m60-train').textContent=examples.length;
+$('m60-pending').textContent=pending.length;
+$('m60-win').textContent=stats.win;
+$('m60-loss').textContent=stats.loss;
+$('m60-accuracy').textContent=(stats.win+stats.loss)?(stats.win/(stats.win+stats.loss)*100).toFixed(1)+'%':'--';
+$('m60-result').textContent=lastResult;
+$('m60-backtest').textContent=backtestResult?backtestResult.accuracy+'%':'--';
+$('m60-tests').textContent=backtestResult?.tests||0;
+$('m60-span').textContent=lastSpan.toFixed(1)+'h';
+$('m60-source').textContent=lastSource;
+$('m60-hstatus').textContent=backtestResult?
+'Walk-forward: '+backtestResult.correct+' correct / '+backtestResult.wrong+' wrong. Historical result is not a guarantee.':
+'Collecting at least 40 M1 candles...';
+$('m60-session').textContent=session.win+'W / '+session.loss+'L';
+$('m60-engine').textContent='HISTORICAL + LIVE LEARNING';
+$('m60-engine').style.color='#62e6bd';
+$('m60-candle').textContent=accuracy(modelStats.candle);
+$('m60-momentum').textContent=accuracy(modelStats.momentum);
+$('m60-pattern').textContent=accuracy(modelStats.pattern);
+$('m60-micro').textContent=accuracy(modelStats.micro);
+$('m60-alternate').textContent=accuracy(modelStats.alternate);
+$('m60-reversal').textContent=accuracy(modelStats.reversal);
 }
 
 function update(){
 if(!running)return;
-const d=findContext();
-if(!d){
-$('m54-conn').textContent='NO DATA';
-$('m54-signal').textContent='WAITING FOR CHART';
+const ctx=getReactData();
+if(!ctx){
+$('m60-conn').textContent='NO CHART DATA';
 return;
 }
 
-const {symbol,points,quote}=d;
-const price=Number(quote.price);
-const time=Number(quote.time);
-if(!Number.isFinite(price)||!Number.isFinite(time))return;
-
-if(symbol!==lastAsset){
-if(lastAsset)saveMemory();
-lastAsset=symbol;
-sessionCandles=new Map();
-loadMemory(symbol);
-$('m54-asset').textContent=symbol;
-$('m54-signal').textContent='PAIR MEMORY LOADED';
-$('m54-next').textContent='WAIT';
-$('m54-conf').textContent='---';
-$('m54-conflict').textContent='NONE';
+if(ctx.symbol!==lastAsset){
+if(lastAsset)save();
+lastAsset=ctx.symbol;
+candlesMap=new Map();
+load(ctx.symbol);
+$('m60-asset').textContent=ctx.symbol;
+$('m60-signal').textContent='PAIR MEMORY LOADING';
+$('m60-next').textContent='WAIT';
 }
 
-ingest(points,quote);
-const candles=getCandles();
-if(!candles.length)return;
+ingest(ctx.points,ctx.quote);
+const cs=getCandles();
+if(!cs.length)return;
 
-const currentKey=Math.floor(time/60)*60;
-const current=sessionCandles.get(currentKey);
+const now=Number(ctx.quote.time);
+const price=Number(ctx.quote.price);
+if(!Number.isFinite(now)||!Number.isFinite(price))return;
+
+const currentKey=Math.floor(now/60)*60;
+const current=candlesMap.get(currentKey);
 if(!current)return;
 
-const remaining=Math.max(0,60-(time%60));
-$('m54-conn').textContent='LIVE';
-$('m54-conn').style.color='#00ef9b';
-$('m54-asset').textContent=symbol;
-$('m54-price').textContent=price.toFixed(5);
-$('m54-time').textContent='00:'+String(Math.ceil(remaining)).padStart(2,'0');
+const remaining=Math.max(0,60-(now%60));
+lastSource=ctx.source+' + historyPoints';
+lastSpan=cs.length>1?(cs[cs.length-1].time-cs[0].time)/3600:0;
 
 if(!seeded){
-const closed=candles.filter(c=>c.time<currentKey);
+const closed=cs.filter(c=>c.time<currentKey);
+updateBacktest(closed);
 for(let i=0;i<closed.length;i++){
-if(!learnedKeys.has(closed[i].time))learnCandle(closed,i);
+if(!learnedKeys.has(closed[i].time)){
+learnLive(closed[i],closed.slice(0,i));
+}
 }
 seeded=true;
-saveMemory();
-$('m54-signal').textContent='MEMORY READY';
-$('m54-next').textContent='WAITING';
+$('m60-signal').textContent='HISTORICAL MEMORY READY';
+$('m60-next').textContent='WAIT';
 }else{
-processClosedCandles(candles,currentKey);
+processClosed(cs,currentKey);
 if(lastForecastKey!==currentKey){
-const closed=candles.filter(c=>c.time<currentKey);
-forecastNext(current,closed);
+const closed=cs.filter(c=>c.time<currentKey);
+if(closed.length>=30)forecast(current,closed);
 }
 }
 
-const closed=candles.filter(c=>c.time<currentKey);
-if(closed.length>=6){
-const r=analyzeReversal(closed);
-updateReversalUI(r,lastDecision);
-lastReversal=r;
-}
+const closed=cs.filter(c=>c.time<currentKey);
+if(closed.length>backtestCount+1&&closed.length>=40)updateBacktest(closed);
 
-$('m54-engine').textContent='ALT PRIORITY + REVERSAL + LEARNING';
-$('m54-engine').style.color='#62e6bd';
-updateStats();
+updateUI(cs,ctx,current,remaining);
 
-latest={
-app:'MIZAN OTC INTELLIGENCE V5.4',
+lastReport={
+app:'MIZAN OTC V6.0 ADVANCED AI LEARNING',
 time:new Date().toISOString(),
-symbol,price,
-currentCandle:currentKey,
-countdown:Math.ceil(remaining),
-candles:candles.length,
-historyPoints:points.length,
-memorySamples:examples.length,
-alternateMemory:alternateExamples.length,
-stats:{...stats},
-sessionStats:{...sessionStats},
+symbol:ctx.symbol,
+price,
+historyPoints:ctx.points.length,
+historySource:ctx.source,
+totalCandles:cs.length,
+closedCandles:closed.length,
+historyHours:lastSpan,
+trainingSamples:examples.length,
+backtest:backtestResult,
+liveStats:stats,
+sessionStats:session,
 modelStats,
-reversal:lastReversal,
-decision:lastDecision,
 pending,
-signal:$('m54-signal').textContent,
-nextCandle:$('m54-next').textContent,
-confidence:$('m54-conf').textContent,
-weights:getModelWeights(),
-priorityRule:'STRICT ALT > STRONG REVERSAL > ENSEMBLE',
-alternateRule:'FOUR STRICTLY ALTERNATING CLOSED CANDLES; NEXT IS OPPOSITE OF LAST',
-conflictRule:'ALT OVERRIDE IS KEPT WHEN REVERSAL DISAGREES',
-confidenceNote:'Heuristic score, not calibrated probability',
-learningStorage:'LOCAL STORAGE',
-note:'No guaranteed prediction; broker OTC prices may be proprietary.'
+lastResult,
+lastDecision:lastMode,
+lastReversal,
+prediction:$('m60-next').textContent,
+confidence:$('m60-conf').textContent,
+confidenceNote:'Heuristic confidence, not calibrated probability',
+validation:'Chronological walk-forward',
+note:'Read-only analysis. No guaranteed prediction.'
 };
 }
 
-timer=setInterval(update,500);
+timer=setInterval(update,700);
 update();
 
-$('m54-min').onclick=()=>panel.classList.toggle('min');
+$('m60-min').onclick=()=>panel.classList.toggle('min');
 
-$('m54-close').onclick=()=>{
+$('m60-close').onclick=()=>{
 running=false;
 clearInterval(timer);
-saveMemory();
-saveGlobalSession();
+save();
 panel.remove();
 document.getElementById(STYLE)?.remove();
 };
 
-$('m54-reset-session').onclick=()=>{
-if(!confirm('সব পেয়ারের Global Session WIN/LOSS কাউন্টার রিসেট করবে?'))return;
-sessionStats={win:0,loss:0,draw:0,streak:0,maxStreak:0};
-saveGlobalSession();
-saveMemory();
-updateStats();
-$('m54-result').textContent='SESSION RESET';
-};
-
-$('m54-reset-memory').onclick=()=>{
-if(!confirm('এই Pair-এর Learning Memory, Model Stats ও Pending Signal মুছে ফেলবে? Global Session অপরিবর্তিত থাকবে.'))return;
-
-try{
-localStorage.removeItem(storageKey(lastAsset));
-localStorage.removeItem(oldStorageKey(lastAsset));
-localStorage.removeItem(old2StorageKey(lastAsset));
-localStorage.removeItem(old3StorageKey(lastAsset));
-localStorage.removeItem(legacyStorageKey(lastAsset));
-}catch(e){}
-
+$('m60-reset').onclick=()=>{
+if(!confirm('এই Pair-এর Learning Memory, Historical Training ও Stats Reset করবেন?'))return;
+try{localStorage.removeItem(key(lastAsset));}catch(e){}
 examples=[];
-alternateExamples=[];
 learnedKeys=new Set();
 processedKeys=new Set();
 pending=[];
 stats={win:0,loss:0,draw:0};
 modelStats=blankModels();
-lastResult='---';
 lastForecastKey=null;
+backtestResult=null;
+backtestCount=0;
 seeded=false;
-reversalHistory=[];
-lastDecision={mode:'NONE',conflict:false};
-
-saveMemory();
-updateStats();
-$('m54-signal').textContent='MEMORY RESET';
-$('m54-next').textContent='WAIT';
-$('m54-conf').textContent='---';
-$('m54-conflict').textContent='NONE';
+lastResult='RESET';
+save();
+$('m60-signal').textContent='PAIR MEMORY RESET';
+$('m60-next').textContent='WAIT';
 };
 
-$('m54-copy').onclick=()=>{
-const report=JSON.stringify({
-...latest,
-stats,sessionStats,modelStats,
-memoryExamples:examples,
-alternateExamples,
-reversalHistory,
-pendingSignals:pending,
-weights:getModelWeights()
-},null,2);
+$('m60-session-reset').onclick=()=>{
+if(!confirm('Global Session Stats Reset করবেন?'))return;
+session={win:0,loss:0,draw:0,streak:0,maxStreak:0};
+save();
+$('m60-session').textContent='0W / 0L';
+};
 
-if(navigator.clipboard?.writeText){
-navigator.clipboard.writeText(report)
-.then(()=>$('m54-copy').textContent='COPIED')
-.catch(()=>fallbackCopy(report));
-}else{
-fallbackCopy(report);
-}
-
-function fallbackCopy(t){
-const a=document.createElement('textarea');
-a.value=t;
-document.body.appendChild(a);
-a.select();
+$('m60-copy').onclick=()=>{
+const report=JSON.stringify(lastReport,null,2);
+const fallback=()=>{
+const t=document.createElement('textarea');
+t.value=report;
+document.body.appendChild(t);
+t.select();
 document.execCommand('copy');
-a.remove();
-$('m54-copy').textContent='COPIED';
-}
+t.remove();
+$('m60-copy').textContent='COPIED';
+};
+if(navigator.clipboard?.writeText){
+navigator.clipboard.writeText(report).then(()=>{
+$('m60-copy').textContent='COPIED';
+}).catch(fallback);
+}else fallback();
 };
 
-const drag=$('mizan-v54-drag');
+const drag=$('m60-drag');
 let dragging=false,dx=0,dy=0;
-
 drag.addEventListener('pointerdown',e=>{
 if(e.target.tagName==='BUTTON')return;
 dragging=true;
@@ -971,18 +819,14 @@ dx=e.clientX-r.left;
 dy=e.clientY-r.top;
 drag.setPointerCapture(e.pointerId);
 });
-
 drag.addEventListener('pointermove',e=>{
 if(!dragging)return;
 panel.style.left=Math.max(0,Math.min(innerWidth-panel.offsetWidth,e.clientX-dx))+'px';
 panel.style.top=Math.max(0,Math.min(innerHeight-40,e.clientY-dy))+'px';
 });
-
 drag.addEventListener('pointerup',()=>dragging=false);
 drag.addEventListener('pointercancel',()=>dragging=false);
 
-window.addEventListener('pagehide',()=>{
-saveMemory();
-saveGlobalSession();
-});
+window.addEventListener('pagehide',save);
+
 })();
