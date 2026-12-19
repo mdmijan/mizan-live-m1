@@ -1,20 +1,24 @@
 (function(){
 'use strict';
 
-const VERSION=61;
-const ID='mizan-otc-v61';
+const VERSION=62;
+const ID='mizan-otc-v62';
 const STYLE=ID+'-style';
-const PREFIX='MIZAN_OTC_V61_';
+const PREFIX='MIZAN_OTC_V62_';
 const SESSION_KEY=PREFIX+'GLOBAL_SESSION';
 const MODEL_NAMES=['candle','momentum','pattern','micro','alternate','reversal'];
 const BASE={candle:.22,momentum:.16,pattern:.19,micro:.10,alternate:.18,reversal:.15};
+const CONSENSUS_THRESHOLD=.70;
+const MIN_ENSEMBLE=.08;
 const MAX_MEMORY=700;
 const MIN_HISTORY=40;
 
 document.getElementById(ID)?.remove();
 document.getElementById(STYLE)?.remove();
-document.getElementById('mizan-otc-v60')?.remove();
-document.getElementById('mizan-otc-v60-style')?.remove();
+for(const v of [61,60]){
+document.getElementById('mizan-otc-v'+v)?.remove();
+document.getElementById('mizan-otc-v'+v+'-style')?.remove();
+}
 
 const css=document.createElement('style');
 css.id=STYLE;
@@ -47,59 +51,60 @@ document.head.appendChild(css);
 const panel=document.createElement('div');
 panel.id=ID;
 panel.innerHTML=`
-<div class="head" id="m61-drag">
-<b>✦ MIZAN OTC V6.1 · AI LEARNING</b>
-<span><button id="m61-min">−</button> <button id="m61-close">×</button></span>
+<div class="head" id="m62-drag">
+<b>✦ MIZAN OTC V6.2 · AI CONSENSUS</b>
+<span><button id="m62-min">−</button> <button id="m62-close">×</button></span>
 </div>
 <div class="body">
-<div class="top"><span class="asset" id="m61-asset">DETECTING</span><span id="m61-conn">CONNECTING</span></div>
-<div class="price" id="m61-price">---</div>
-<div class="line"><span class="muted">M1 COUNTDOWN</span><b id="m61-time">--</b></div>
-<div class="signal yellow" id="m61-signal">LOADING HISTORY...</div>
+<div class="top"><span class="asset" id="m62-asset">DETECTING</span><span id="m62-conn">CONNECTING</span></div>
+<div class="price" id="m62-price">---</div>
+<div class="line"><span class="muted">M1 COUNTDOWN</span><b id="m62-time">--</b></div>
+<div class="signal yellow" id="m62-signal">LOADING HISTORY...</div>
 <div class="grid">
-<div class="stat"><span>Next</span><b id="m61-next">WAIT</b></div>
-<div class="stat"><span>Conf</span><b id="m61-conf">--</b></div>
-<div class="stat"><span>Match</span><b id="m61-match">0</b></div>
-<div class="stat"><span>Win</span><b class="green" id="m61-win">0</b></div>
-<div class="stat"><span>Loss</span><b class="red" id="m61-loss">0</b></div>
-<div class="stat"><span>Acc</span><b id="m61-accuracy">--</b></div>
-<div class="stat"><span>History</span><b id="m61-history">0</b></div>
-<div class="stat"><span>Train</span><b id="m61-train">0</b></div>
-<div class="stat"><span>Pending</span><b id="m61-pending">0</b></div>
+<div class="stat"><span>Next</span><b id="m62-next">WAIT</b></div>
+<div class="stat"><span>Conf</span><b id="m62-conf">--</b></div>
+<div class="stat"><span>Vote</span><b id="m62-match">0%</b></div>
+<div class="stat"><span>Win</span><b class="green" id="m62-win">0</b></div>
+<div class="stat"><span>Loss</span><b class="red" id="m62-loss">0</b></div>
+<div class="stat"><span>Acc</span><b id="m62-accuracy">--</b></div>
+<div class="stat"><span>History</span><b id="m62-history">0</b></div>
+<div class="stat"><span>Train</span><b id="m62-train">0</b></div>
+<div class="stat"><span>Pending</span><b id="m62-pending">0</b></div>
 </div>
 <div class="models">
-<div class="line"><b class="green">HISTORICAL WALK-FORWARD</b><b id="m61-backtest">--</b></div>
-<div class="line"><span class="muted">Tests / Draw</span><b id="m61-tests">0 / 0</b></div>
-<div class="line"><span class="muted">Historical Samples</span><b id="m61-hsamples">0</b></div>
-<div class="line"><span class="muted">Data Span</span><b id="m61-span">--</b></div>
-<div class="line"><span class="muted">Data Source</span><b id="m61-source">--</b></div>
-<div class="reason" id="m61-hstatus">Waiting for historical data...</div>
+<div class="line"><b class="green">HISTORICAL WALK-FORWARD</b><b id="m62-backtest">--</b></div>
+<div class="line"><span class="muted">Tests / Draw</span><b id="m62-tests">0 / 0</b></div>
+<div class="line"><span class="muted">Historical Samples</span><b id="m62-hsamples">0</b></div>
+<div class="line"><span class="muted">Data Span</span><b id="m62-span">--</b></div>
+<div class="line"><span class="muted">Data Source</span><b id="m62-source">--</b></div>
+<div class="reason" id="m62-hstatus">Waiting for historical data...</div>
 </div>
 <div class="models">
-<div class="line"><b class="green">ADAPTIVE MODEL CONSENSUS</b><b id="m61-consensus">--</b></div>
+<div class="line"><b class="green">70% WEIGHTED AI CONSENSUS</b><b id="m62-consensus">--</b></div>
 <div class="modelgrid">
-<div class="model"><span>CANDLE</span><b id="m61-candle">--</b></div>
-<div class="model"><span>MOMENTUM</span><b id="m61-momentum">--</b></div>
-<div class="model"><span>PATTERN</span><b id="m61-pattern">--</b></div>
-<div class="model"><span>MICRO</span><b id="m61-micro">--</b></div>
-<div class="model"><span>ALTERNATE</span><b id="m61-alternate">--</b></div>
-<div class="model"><span>REVERSAL</span><b id="m61-reversal">--</b></div>
+<div class="model"><span>CANDLE</span><b id="m62-candle">--</b></div>
+<div class="model"><span>MOMENTUM</span><b id="m62-momentum">--</b></div>
+<div class="model"><span>PATTERN</span><b id="m62-pattern">--</b></div>
+<div class="model"><span>MICRO</span><b id="m62-micro">--</b></div>
+<div class="model"><span>ALTERNATE</span><b id="m62-alternate">--</b></div>
+<div class="model"><span>REVERSAL</span><b id="m62-reversal">--</b></div>
 </div>
-<div class="reason" id="m61-weights">Weights: waiting...</div>
+<div class="reason" id="m62-weights">Weights: waiting...</div>
+<div class="reason" id="m62-votes">Votes: waiting...</div>
 </div>
 <div class="models">
-<div class="line"><b class="green">REVERSAL ANALYSIS</b><b id="m61-revscore">0%</b></div>
-<div class="reason" id="m61-reason">Waiting...</div>
-<div class="line"><span class="muted">Decision Mode</span><b id="m61-mode">--</b></div>
-<div class="line"><span class="muted">Pattern Matches</span><b id="m61-patterns">0</b></div>
-<div class="line"><span class="muted">Global Session</span><b id="m61-session">0W / 0L</b></div>
+<div class="line"><b class="green">REVERSAL ANALYSIS</b><b id="m62-revscore">0%</b></div>
+<div class="reason" id="m62-reason">Waiting...</div>
+<div class="line"><span class="muted">Decision Mode</span><b id="m62-mode">--</b></div>
+<div class="line"><span class="muted">Pattern Matches</span><b id="m62-patterns">0</b></div>
+<div class="line"><span class="muted">Global Session</span><b id="m62-session">0W / 0L</b></div>
 </div>
-<div class="line"><span class="muted">LAST RESULT</span><b id="m61-result">---</b></div>
-<div class="line"><span class="muted">ENGINE</span><b class="green" id="m61-engine">STARTING</b></div>
+<div class="line"><span class="muted">LAST RESULT</span><b id="m62-result">---</b></div>
+<div class="line"><span class="muted">ENGINE</span><b class="green" id="m62-engine">STARTING</b></div>
 <div class="foot">
-<button id="m61-copy">COPY REPORT</button>
-<button id="m61-reset">RESET PAIR</button>
-<button id="m61-session-reset">RESET SES</button>
+<button id="m62-copy">COPY REPORT</button>
+<button id="m62-reset">RESET PAIR</button>
+<button id="m62-session-reset">RESET SES</button>
 </div>
 </div>`;
 document.body.appendChild(panel);
@@ -177,13 +182,19 @@ seeded=false;
 backtestResult=null;
 backtestCount=0;
 
+const clean=String(symbol).replace(/[^a-zA-Z0-9_-]/g,'_');
+const keys=[
+pairKey(symbol),
+'MIZAN_OTC_V61_'+clean,
+'MIZAN_OTC_V60_'+clean,
+'MIZAN_OTC_V54_'+clean
+];
+
 try{
-let raw=localStorage.getItem(pairKey(symbol));
-if(!raw){
-raw=localStorage.getItem('MIZAN_OTC_V60_'+String(symbol).replace(/[^a-zA-Z0-9_-]/g,'_'));
-}
-if(!raw){
-raw=localStorage.getItem('MIZAN_OTC_V54_'+String(symbol).replace(/[^a-zA-Z0-9_-]/g,'_'));
+let raw=null;
+for(const key of keys){
+raw=localStorage.getItem(key);
+if(raw)break;
 }
 if(raw){
 const d=JSON.parse(raw);
@@ -202,12 +213,17 @@ wrong:Number(d.liveModelStats[m]?.wrong)||0
 };
 }
 }
+if(backtestResult?.modelStats){
+historicalModelStats=backtestResult.modelStats;
+}
 }
 }catch(e){}
 
 try{
-const s=JSON.parse(localStorage.getItem(SESSION_KEY)||'null');
-if(s)session={...session,...s};
+let s=localStorage.getItem(SESSION_KEY);
+if(!s)s=localStorage.getItem('MIZAN_OTC_V61_GLOBAL_SESSION');
+if(!s)s=localStorage.getItem('MIZAN_OTC_V60_GLOBAL_SESSION');
+if(s)session={...session,...JSON.parse(s)};
 }catch(e){}
 }
 
@@ -567,44 +583,58 @@ const w=weightsFor(historical,live);
 let ensemble=0;
 let totalStrength=0;
 let green=0,red=0;
+const votes={};
 
 for(const m of MODEL_NAMES){
 const v=r.scores[m];
 ensemble+=v*w[m];
 totalStrength+=Math.abs(v)*w[m];
-if(v>.08)green+=w[m];
-if(v<-.08)red+=w[m];
-}
 
-let signal=ensemble>.13?'GREEN':ensemble<-.13?'RED':'WAIT';
-let mode='ENSEMBLE';
-let score=ensemble;
+if(v>.08){
+green+=w[m];
+votes[m]='GREEN';
+}else if(v<-.08){
+red+=w[m];
+votes[m]='RED';
+}else{
+votes[m]='WAIT';
+}
+}
 
 const agreement=Math.max(green,red);
-let confidence=Math.min(85,Math.round(50+Math.abs(ensemble)*30+agreement*15));
+const direction=green>=red?1:-1;
+const aligned=direction===1?ensemble>MIN_ENSEMBLE:ensemble<-MIN_ENSEMBLE;
 
-if(r.alt.active){
-signal=r.alt.direction>0?'GREEN':'RED';
-score=r.alt.direction;
-confidence=60;
-mode='STRICT ALT';
-}else if(r.rev.direction&&r.rev.strength>=.70){
-signal=r.rev.direction>0?'GREEN':'RED';
-score=r.rev.direction;
-confidence=Math.min(75,Math.round(50+r.rev.strength*25));
-mode='REVERSAL';
-}else if(agreement<.58||totalStrength<.12){
-signal='WAIT';
-mode='LOW CONSENSUS';
-confidence=Math.min(55,confidence);
+let signal='WAIT';
+let mode='LOW CONSENSUS';
+
+if(agreement>=CONSENSUS_THRESHOLD&&aligned&&totalStrength>=.12){
+signal=direction===1?'GREEN':'RED';
+mode='70% AI CONSENSUS';
+}else if(agreement>=CONSENSUS_THRESHOLD&&!aligned){
+mode='VOTE CONFLICT';
+}else if(totalStrength<.12){
+mode='WEAK MODEL SIGNAL';
 }
+
+const confidence=signal==='WAIT'?
+Math.min(55,Math.round(50+agreement*5)):
+Math.min(85,Math.round(50+agreement*30+Math.abs(ensemble)*15));
 
 return{
 ...r,
-signal,score,confidence,mode,
-weights:w,ensemble,
+signal,
+score:ensemble,
+confidence,
+mode,
+weights:w,
+ensemble,
 agreement,
-totalStrength
+greenSupport:green,
+redSupport:red,
+totalStrength,
+votes,
+threshold:CONSENSUS_THRESHOLD
 };
 }
 
@@ -627,6 +657,7 @@ const mem=[];
 const ms=blankModels();
 let correct=0,wrong=0,draw=0,tests=0;
 let skipped=0;
+let greenSignals=0,redSignals=0;
 const start=Math.max(30,Math.floor(cs.length*.1));
 
 for(let i=start;i<cs.length;i++){
@@ -649,6 +680,8 @@ else ms[m].wrong++;
 
 if(result&&['GREEN','RED'].includes(result.signal)){
 tests++;
+if(result.signal==='GREEN')greenSignals++;
+else redSignals++;
 const predicted=result.signal==='GREEN'?1:-1;
 if(predicted===actual)correct++;
 else wrong++;
@@ -660,12 +693,15 @@ addExample(target,history,mem);
 
 return{
 correct,wrong,draw,tests,skipped,
+greenSignals,redSignals,
 accuracy:tests?Number((correct/tests*100).toFixed(2)):0,
+coverage:cs.length>start?(tests/(cs.length-start)*100):0,
 examples:mem.slice(-MAX_MEMORY),
 modelStats:ms,
 startIndex:start,
 totalCandles:cs.length,
 validationMethod:'CHRONOLOGICAL WALK-FORWARD',
+consensusThreshold:CONSENSUS_THRESHOLD,
 lookAhead:false
 };
 }
@@ -748,23 +784,75 @@ learnLive(c,cs.slice(0,i));
 }
 }
 
+function showVotes(d){
+if(!d)return;
+$('m62-consensus').textContent=Math.round(d.agreement*100)+'%';
+$('m62-match').textContent=Math.round(d.agreement*100)+'%';
+$('m62-mode').textContent=d.mode;
+$('m62-revscore').textContent=Math.round(d.rev.strength*100)+'%';
+$('m62-reason').textContent=d.rev.reasons.join(' · ')||'No strong reversal evidence';
+$('m62-patterns').textContent=d.matches;
+
+for(const m of MODEL_NAMES){
+const v=d.scores[m];
+$( 'm62-'+m).textContent=v>.08?'GREEN':v<-.08?'RED':'WAIT';
+}
+
+$('m62-weights').textContent='Weights: '+MODEL_NAMES.map(m=>m.toUpperCase()+' '+(d.weights[m]*100).toFixed(1)+'%').join(' · ');
+$('m62-votes').textContent='GREEN '+(d.greenSupport*100).toFixed(1)+'% | RED '+(d.redSupport*100).toFixed(1)+'% | Required 70%';
+}
+
 function forecast(current,closed){
 if(lastForecastKey===current.time)return;
 lastForecastKey=current.time;
 
 const d=decide(closed,examples,historicalModelStats,liveModelStats);
-if(!d||!['GREEN','RED'].includes(d.signal)){
+
+if(!d){
 lastPrediction={
 signal:'WAIT',
-mode:d?.mode||'INSUFFICIENT DATA',
+mode:'INSUFFICIENT DATA',
 confidence:0,
 time:current.time
 };
-$('m61-signal').textContent='ANALYZING / WAIT';
-$('m61-signal').className='signal yellow';
-$('m61-next').textContent='WAIT';
-$('m61-conf').textContent='--';
-$('m61-match').textContent=d?.matches||0;
+$('m62-signal').textContent='ANALYZING / WAIT';
+$('m62-signal').className='signal yellow';
+$('m62-next').textContent='WAIT';
+$('m62-conf').textContent='--';
+$('m62-match').textContent='0%';
+$('m62-consensus').textContent='0%';
+$('m62-mode').textContent='INSUFFICIENT DATA';
+return;
+}
+
+showVotes(d);
+lastMode=d.mode;
+lastReversal=d.rev;
+
+lastPrediction={
+signal:d.signal,
+mode:d.mode,
+confidence:d.confidence,
+score:d.score,
+ensemble:d.ensemble,
+agreement:d.agreement,
+greenSupport:d.greenSupport,
+redSupport:d.redSupport,
+threshold:d.threshold,
+matches:d.matches,
+weights:d.weights,
+votes:d.votes,
+modelScores:d.scores,
+reversal:d.rev,
+time:current.time
+};
+
+if(!['GREEN','RED'].includes(d.signal)){
+$('m62-signal').textContent='WAIT · '+d.mode;
+$('m62-signal').className='signal yellow';
+$('m62-next').textContent='WAIT';
+$('m62-conf').textContent=d.confidence+'%';
+safeSave();
 return;
 }
 
@@ -777,41 +865,12 @@ mode:d.mode,
 createdAt:Date.now()
 });
 
-lastMode=d.mode;
-lastReversal=d.rev;
-
-lastPrediction={
-signal:d.signal,
-mode:d.mode,
-confidence:d.confidence,
-score:d.score,
-ensemble:d.ensemble,
-agreement:d.agreement,
-matches:d.matches,
-weights:d.weights,
-modelScores:d.scores,
-reversal:d.rev,
-time:current.time
-};
-
-$('m61-signal').textContent=d.signal+' · '+d.mode;
-$('m61-signal').className='signal '+(d.signal==='GREEN'?'green':'red');
-$('m61-next').textContent=d.signal;
-$('m61-conf').textContent=d.confidence+'%';
-$('m61-match').textContent=d.matches;
-$('m61-consensus').textContent=Math.round(d.agreement*100)+'%';
-$('m61-mode').textContent=d.mode;
-$('m61-revscore').textContent=Math.round(d.rev.strength*100)+'%';
-$('m61-reason').textContent=d.rev.reasons.join(' · ')||'No strong reversal evidence';
-$('m61-patterns').textContent=d.matches;
-
-for(const m of MODEL_NAMES){
-const v=d.scores[m];
-$( 'm61-'+m).textContent=v>.08?'GREEN':v<-.08?'RED':'WAIT';
-}
+$('m62-signal').textContent=d.signal+' · 70% CONSENSUS';
+$('m62-signal').className='signal '+(d.signal==='GREEN'?'green':'red');
+$('m62-next').textContent=d.signal;
+$('m62-conf').textContent=d.confidence+'%';
 
 lastWeights=d.weights;
-$('m61-weights').textContent='Weights: '+MODEL_NAMES.map(m=>m.toUpperCase()+' '+(d.weights[m]*100).toFixed(1)+'%').join(' · ');
 safeSave();
 }
 
@@ -821,55 +880,55 @@ return n?(s.correct/n*100).toFixed(1)+'%':'NEW';
 }
 
 function updateUI(cs,ctx,current,remaining){
-$('m61-asset').textContent=ctx.symbol;
-$('m61-price').textContent=Number(ctx.quote.price).toFixed(5);
-$('m61-time').textContent='00:'+String(Math.ceil(remaining)).padStart(2,'0');
-$('m61-conn').textContent='LIVE';
-$('m61-conn').style.color='#00ef9b';
+$('m62-asset').textContent=ctx.symbol;
+$('m62-price').textContent=Number(ctx.quote.price).toFixed(5);
+$('m62-time').textContent='00:'+String(Math.ceil(remaining)).padStart(2,'0');
+$('m62-conn').textContent='LIVE';
+$('m62-conn').style.color='#00ef9b';
 
-$('m61-history').textContent=cs.length;
-$('m61-train').textContent=examples.length;
-$('m61-pending').textContent=pending.length;
-$('m61-win').textContent=stats.win;
-$('m61-loss').textContent=stats.loss;
-$('m61-accuracy').textContent=(stats.win+stats.loss)?
+$('m62-history').textContent=cs.length;
+$('m62-train').textContent=examples.length;
+$('m62-pending').textContent=pending.length;
+$('m62-win').textContent=stats.win;
+$('m62-loss').textContent=stats.loss;
+$('m62-accuracy').textContent=(stats.win+stats.loss)?
 (stats.win/(stats.win+stats.loss)*100).toFixed(1)+'%':'--';
 
-$('m61-result').textContent=lastResult;
-$('m61-backtest').textContent=backtestResult?backtestResult.accuracy+'%':'--';
-$('m61-tests').textContent=backtestResult?
+$('m62-result').textContent=lastResult;
+$('m62-backtest').textContent=backtestResult?backtestResult.accuracy+'%':'--';
+$('m62-tests').textContent=backtestResult?
 backtestResult.tests+' / '+backtestResult.draw: '0 / 0';
-$('m61-hsamples').textContent=backtestResult?.totalCandles||0;
-$('m61-span').textContent=lastSpan.toFixed(1)+'h';
-$('m61-source').textContent=lastSource;
+$('m62-hsamples').textContent=backtestResult?.totalCandles||0;
+$('m62-span').textContent=lastSpan.toFixed(1)+'h';
+$('m62-source').textContent=lastSource;
 
-$('m61-hstatus').textContent=backtestResult?
-'Walk-forward: '+backtestResult.correct+' correct / '+backtestResult.wrong+' wrong / '+backtestResult.skipped+' WAIT. Not a guarantee.':
+$('m62-hstatus').textContent=backtestResult?
+'Walk-forward: '+backtestResult.correct+' correct / '+backtestResult.wrong+' wrong / '+backtestResult.skipped+' WAIT. Coverage '+backtestResult.coverage.toFixed(1)+'%.':
 'Collecting at least '+MIN_HISTORY+' M1 candles...';
 
-$('m61-session').textContent=session.win+'W / '+session.loss+'L';
-$('m61-engine').textContent='ADAPTIVE HISTORICAL + LIVE';
-$('m61-engine').style.color='#62e6bd';
+$('m62-session').textContent=session.win+'W / '+session.loss+'L';
+$('m62-engine').textContent='70% WEIGHTED AI CONSENSUS';
+$('m62-engine').style.color='#62e6bd';
 
 for(const m of MODEL_NAMES){
 const hs=historicalModelStats[m];
 const ls=liveModelStats[m];
 const hn=hs.correct+hs.wrong;
 const ln=ls.correct+ls.wrong;
-$( 'm61-'+m).title='Historical '+accuracy(hs)+' ('+hn+') | Live '+accuracy(ls)+' ('+ln+')';
+$( 'm62-'+m).title='Historical '+accuracy(hs)+' ('+hn+') | Live '+accuracy(ls)+' ('+ln+')';
 }
 
-$('m61-candle').textContent=accuracy(historicalModelStats.candle);
-$('m61-momentum').textContent=accuracy(historicalModelStats.momentum);
-$('m61-pattern').textContent=accuracy(historicalModelStats.pattern);
-$('m61-micro').textContent=accuracy(historicalModelStats.micro);
-$('m61-alternate').textContent=accuracy(historicalModelStats.alternate);
-$('m61-reversal').textContent=accuracy(historicalModelStats.reversal);
+$('m62-candle').textContent=accuracy(historicalModelStats.candle);
+$('m62-momentum').textContent=accuracy(historicalModelStats.momentum);
+$('m62-pattern').textContent=accuracy(historicalModelStats.pattern);
+$('m62-micro').textContent=accuracy(historicalModelStats.micro);
+$('m62-alternate').textContent=accuracy(historicalModelStats.alternate);
+$('m62-reversal').textContent=accuracy(historicalModelStats.reversal);
 }
 
 function makeReport(ctx,cs,closed,now,price){
 return{
-app:'MIZAN OTC V6.1 ADVANCED AI LEARNING',
+app:'MIZAN OTC V6.2 WEIGHTED AI CONSENSUS',
 time:new Date().toISOString(),
 symbol:ctx.symbol,
 price,
@@ -885,6 +944,13 @@ backtest:backtestResult,
 historicalModelStats,
 liveModelStats,
 adaptiveWeights:lastWeights,
+consensusSettings:{
+threshold:CONSENSUS_THRESHOLD,
+minimumEnsemble:MIN_ENSEMBLE,
+finalAuthority:'WEIGHTED AI CONSENSUS',
+strictAltOverride:false,
+strongReversalOverride:false
+},
 liveStats:stats,
 sessionStats:session,
 pending,
@@ -906,11 +972,11 @@ if(!running)return;
 
 const ctx=getReactData();
 if(!ctx){
-$('m61-conn').textContent='NO CHART DATA';
+$('m62-conn').textContent='NO CHART DATA';
 return;
 }
 if(!ctx.quote){
-$('m61-conn').textContent='WAITING PRICE';
+$('m62-conn').textContent='WAITING PRICE';
 return;
 }
 
@@ -919,10 +985,10 @@ if(lastAsset)safeSave();
 lastAsset=ctx.symbol;
 candlesMap=new Map();
 loadPair(ctx.symbol);
-$('m61-asset').textContent=ctx.symbol;
-$('m61-signal').textContent='PAIR MEMORY LOADING';
-$('m61-signal').className='signal yellow';
-$('m61-next').textContent='WAIT';
+$('m62-asset').textContent=ctx.symbol;
+$('m62-signal').textContent='PAIR MEMORY LOADING';
+$('m62-signal').className='signal yellow';
+$('m62-next').textContent='WAIT';
 }
 
 ingest(ctx.points,ctx.quote);
@@ -947,8 +1013,8 @@ const closed=cs.filter(c=>c.time<currentKey);
 
 if(!seeded){
 if(closed.length<MIN_HISTORY){
-$('m61-signal').textContent='COLLECTING HISTORY';
-$('m61-hstatus').textContent='Closed candles: '+closed.length;
+$('m62-signal').textContent='COLLECTING HISTORY';
+$('m62-hstatus').textContent='Closed candles: '+closed.length;
 updateUI(cs,ctx,current,remaining);
 return;
 }
@@ -961,8 +1027,8 @@ learnLive(closed[i],closed.slice(0,i));
 }
 }
 seeded=true;
-$('m61-signal').textContent='HISTORICAL MEMORY READY';
-$('m61-next').textContent='WAIT';
+$('m62-signal').textContent='HISTORICAL MEMORY READY';
+$('m62-next').textContent='WAIT';
 }else{
 processClosed(cs,currentKey);
 
@@ -982,9 +1048,9 @@ lastReport=makeReport(ctx,cs,closed,now,price);
 timer=setInterval(update,700);
 update();
 
-$('m61-min').onclick=()=>panel.classList.toggle('min');
+$('m62-min').onclick=()=>panel.classList.toggle('min');
 
-$('m61-close').onclick=()=>{
+$('m62-close').onclick=()=>{
 running=false;
 clearInterval(timer);
 safeSave();
@@ -992,9 +1058,11 @@ panel.remove();
 document.getElementById(STYLE)?.remove();
 };
 
-$('m61-reset').onclick=()=>{
+$('m62-reset').onclick=()=>{
 if(!confirm('এই Pair-এর Learning Memory, Historical Training ও Stats Reset করবেন?'))return;
-try{localStorage.removeItem(pairKey(lastAsset));}catch(e){}
+try{
+localStorage.removeItem(pairKey(lastAsset));
+}catch(e){}
 examples=[];
 learnedKeys=new Set();
 processedKeys=new Set();
@@ -1009,19 +1077,19 @@ backtestCount=0;
 seeded=false;
 lastResult='RESET';
 safeSave();
-$('m61-signal').textContent='PAIR MEMORY RESET';
-$('m61-next').textContent='WAIT';
-$('m61-train').textContent='0';
+$('m62-signal').textContent='PAIR MEMORY RESET';
+$('m62-next').textContent='WAIT';
+$('m62-train').textContent='0';
 };
 
-$('m61-session-reset').onclick=()=>{
+$('m62-session-reset').onclick=()=>{
 if(!confirm('Global Session Stats Reset করবেন?'))return;
 session={win:0,loss:0,draw:0,streak:0,maxStreak:0};
 safeSave();
-$('m61-session').textContent='0W / 0L';
+$('m62-session').textContent='0W / 0L';
 };
 
-$('m61-copy').onclick=()=>{
+$('m62-copy').onclick=()=>{
 const report=JSON.stringify(lastReport,null,2);
 const fallback=()=>{
 const t=document.createElement('textarea');
@@ -1032,19 +1100,19 @@ document.body.appendChild(t);
 t.select();
 try{document.execCommand('copy');}catch(e){}
 t.remove();
-$('m61-copy').textContent='COPIED';
-setTimeout(()=>$('m61-copy')&&($('m61-copy').textContent='COPY REPORT'),1500);
+$('m62-copy').textContent='COPIED';
+setTimeout(()=>$('m62-copy')&&($('m62-copy').textContent='COPY REPORT'),1500);
 };
 
 if(navigator.clipboard?.writeText){
 navigator.clipboard.writeText(report).then(()=>{
-$('m61-copy').textContent='COPIED';
-setTimeout(()=>$('m61-copy')&&($('m61-copy').textContent='COPY REPORT'),1500);
+$('m62-copy').textContent='COPIED';
+setTimeout(()=>$('m62-copy')&&($('m62-copy').textContent='COPY REPORT'),1500);
 }).catch(fallback);
 }else fallback();
 };
 
-const drag=$('m61-drag');
+const drag=$('m62-drag');
 let dragging=false,dx=0,dy=0;
 
 drag.addEventListener('pointerdown',e=>{
