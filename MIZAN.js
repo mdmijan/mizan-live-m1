@@ -1,10 +1,12 @@
 // ==UserScript==
-// @name         MIZAN OTC V6.5 - Historical Match + Locked Forward Test
+// @name         MIZAN OTC V6.6 - Historical Match + Locked Forward Test (auto-feed)
 // @namespace    mizan-tools
-// @version      6.5.0
+// @version      6.6.0
 // @description  Historical 5-candle pattern matcher with an immutable forward-test logger (honest hit rate, payout aware)
 // @match        *://*.quotex.io/*
 // @match        *://*.qxbroker.com/*
+// @match        *://*.market-qx.info/*
+// @match        *://*.qxbroker.xyz/*
 // @run-at       document-idle
 // @grant        none
 // ==/UserScript==
@@ -12,7 +14,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '6.5.0';
+  const VERSION = '6.6.0';
   const ID = 'mizan-otc-v65';
   const STYLE = ID + '-style';
   const PREFIX = 'MIZAN_OTC_V65_';
@@ -72,7 +74,7 @@ document.head.appendChild(css);
   panel.id = ID;
   panel.innerHTML = `
 <div class="head" id="m65-drag">
-  <b>✦ MIZAN · PATTERN MATCH V6.5</b>
+  <b>✦ MIZAN · PATTERN MATCH V6.6</b>
   <span><button id="m65-min">−</button> <button id="m65-close">×</button></span>
 </div>
 <div class="body">
@@ -117,11 +119,13 @@ document.head.appendChild(css);
 
   <div class="line"><span class="muted">LAST RESULT</span><b id="m65-result">---</b></div>
   <div class="line"><span class="muted">FUEL</span><b class="green" id="m65-engine">STARTING</b></div>
+  <div class="line"><span class="muted">FEED</span><b id="m65-feed">SCANNING</b></div>
 
   <div class="foot">
     <button id="m65-copy">COPY</button>
     <button id="m65-export">EXPORT</button>
     <button id="m65-reset">RESET</button>
+    <button id="m65-probe">PROBE</button>
   </div>
   <div class="note">Read-only. No orders. History ≠ guarantee.</div>
 </div>`;
@@ -239,170 +243,371 @@ document.head.appendChild(css);
   }
 
   // ---------------------------------------------------------------- data feed
+  //
+  // V6.6 · multi-strategy feed discovery.
+  // The old build assumed ONE broker build's prop name (historyPoints). This one
+  // walks the live React tree (element props + hook state + stateNode) of
+  // whatever platform the panel is running on, and locks onto any array that is
+  // structurally a time series. Structure beats naming: field names differ
+  // between broker builds, shapes do not.
 
-  let fiberCache = null;
-  let lastScan = 0;
+  const TIME_KEYS = ['time', 't', 'timestamp', 'ts', 'date', 'startTime', 'openTime', 'from', 'timeMs', 'createdAt'];
+  const VALUE_KEYS = ['value', 'price', 'p', 'close', 'c', 'last', 'rate', 'quote', 'bid', 'mid'];
 
-  function chartRoots() {
-    const roots = [];
-    const push = (el) => { if (el && !roots.includes(el)) roots.push(el); };
+  const MAX_VISITS = 55000;
+  const SCAN_GAP = 2500;
+  const STALE_MS = 30000;
 
-    try {
-      for (const sel of ['#graph', '[data-test="chart"]', '.chart-container', '.tv-lightweight-charts', 'canvas']) {
-        const found = document.querySelectorAll(sel);
-        for (let i = 0; i < found.length && roots.length < 40; i++) push(found[i]);
-      }
-    } catch (e) {}
+  let feedArray = null;
+  let feedSource = '';
+  let feedBest = null;
+  let candidates = [];
+  let lastFull = 0;
+  let lastProgress = 0;
+  let lastCount = 0;
+  let scanInfo = { elements: 0, arrays: 0, note: 'not scanned' };
 
-    if (!roots.length) push(document.body || document.documentElement);
-    return roots;
+  let symbolRaw = '';
+  let symbolStable = '';
+  let symbolSeen = 0;
+  let symbolAt = 0;
+
+  function numOf(v) {
+    if (typeof v === 'number') return v;
+    if (typeof v === 'string' && v.trim() !== '') return Number(v);
+    return NaN;
   }
 
-  function scanFiber() {
-    const roots = chartRoots();
-    if (!roots.length) return null;
+  function asPoint(o) {
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+    let t = NaN;
+    let v = NaN;
+    for (const k of TIME_KEYS) {
+      if (k in o) {
+        const x = numOf(o[k]);
+        if (isFinite(x)) { t = x; break; }
+      }
+    }
+    for (const k of VALUE_KEYS) {
+      if (k in o) {
+        const x = numOf(o[k]);
+        if (isFinite(x)) { v = x; break; }
+      }
+    }
+    if (!isFinite(t) || !isFinite(v) || v <= 0) return null;
+    t = normalizeTime(t);
+    if (!isFinite(t) || t < 1e9 || t > 4e9) return null;
+    return { time: t, value: v };
+  }
 
-    let best = null;
-    let initialPoints = [];
-    let initialName = 'not found';
-    let symbol = '';
-    let storeFound = null;
-    let fiberNode = null;
+  function seriesScore(arr) {
+    if (!Array.isArray(arr) || arr.length < 12) return 0;
+    const idx = [0, 1, 2, arr.length >> 1, arr.length - 2, arr.length - 1];
+    let hit = 0;
+    let tried = 0;
+    for (const i of idx) {
+      if (i < 0 || i >= arr.length) continue;
+      tried++;
+      if (asPoint(arr[i])) hit++;
+    }
+    return tried && hit / tried >= 0.8 ? arr.length : 0;
+  }
 
-    const elements = [];
-    for (const root of roots) {
-      elements.push(root);
-      try {
-        for (const child of root.querySelectorAll('*')) {
-          elements.push(child);
-          if (elements.length >= 1800) break;
-        }
-      } catch (e) {}
-      if (elements.length >= 1800) break;
+  function harvest(arr, label) {
+    if (!seriesScore(arr)) return null;
+    const points = [];
+    for (let i = 0; i < arr.length && points.length < 20000; i++) {
+      const p = asPoint(arr[i]);
+      if (p) points.push(p);
+    }
+    if (points.length < 12) return null;
+    points.sort((a, b) => a.time - b.time);
+    return { arr, points, source: label };
+  }
+
+  let seenWalk = new WeakSet();
+  let walkBudget = 0;
+
+  function pushCandidate(h) {
+    if (!h || !h.points.length) return;
+    candidates.push(h);
+    candidates.sort((a, b) => b.points.length - a.points.length);
+    if (candidates.length > 6) candidates.length = 6;
+  }
+
+  function walkLabelled(root, label, depth, bag) {
+    if (!root || typeof root !== 'object' || depth > 4 || walkBudget <= 0) return;
+    if (seenWalk.has(root)) return;
+    seenWalk.add(root);
+    walkBudget--;
+
+    if (Array.isArray(root)) {
+      bag.arrays++;
+      const h = harvest(root, label);
+      if (h) pushCandidate(h);
+      return;
     }
 
-    for (const el of elements) {
+    let keys;
+    try { keys = Object.keys(root); } catch (e) { return; }
+    if (keys.length > 150) keys = keys.slice(0, 150);
+
+    for (const k of keys) {
+      if (k === 'return' || k === 'child' || k === 'sibling' || k === 'alternate' || k === 'stateNode' || k === '_owner' || k === 'ref') continue;
+      let val;
+      try { val = root[k]; } catch (e) { continue; }
+      if (!val || typeof val !== 'object') continue;
+      walkLabelled(val, label + '.' + k, depth + 1, bag);
+    }
+  }
+
+  function reactKeysOf(el) {
+    const out = [];
+    try {
       for (const k of Object.keys(el)) {
-        if (!k.startsWith('reactFiber$') && !k.startsWith('reactInternalInstance$')) continue;
-        let f = el[k];
+        if (k.indexOf('__reactFiber$') === 0 || k.indexOf('__reactInternalInstance$') === 0 || k.indexOf('__reactProps$') === 0) out.push(k);
+      }
+    } catch (e) {}
+    return out;
+  }
 
-        for (let depth = 0; f && depth < 22; depth++, f = f.return) {
-          const p = f.memoizedProps || f.pendingProps;
+  function scanTree() {
+    const bag = { arrays: 0 };
+    candidates = [];
+    seenWalk = new WeakSet();
+    walkBudget = MAX_VISITS;
+    lastFull = Date.now();
+    scanInfo = { elements: 0, arrays: 0, note: 'no react tree found' };
 
-          if (p) {
-            const candidate = p.symbol || p.asset || p.activeSymbol;
-            if (typeof candidate === 'string' && candidate.length > 2) symbol = candidate;
+    const tol = [];
+    try {
+      for (const el of document.querySelectorAll('canvas, #graph, [data-test*="chart"], [class*="chart"], [class*="graph"], [class*="tv-"]')) tol.push(el);
+      const every = document.querySelectorAll('body *');
+      for (let i = 0; i < every.length && tol.length < 6000; i++) tol.push(every[i]);
+    } catch (e) {}
 
-            if (Array.isArray(p.historyPoints)) {
-              if (!best || p.historyPoints.length > best.points.length) {
-                best = { symbol: candidate || symbol, points: p.historyPoints };
-                fiberNode = f;
-              }
-            }
+    for (const el of tol) {
+      if (walkBudget <= 0) break;
+      const ks = reactKeysOf(el);
+      if (!ks.length) continue;
+      scanInfo.elements++;
+
+      for (const k of ks) {
+        if (k.indexOf('__reactProps$') === 0) {
+          let props;
+          try { props = el[k]; } catch (e) { continue; }
+          walkLabelled(props, 'props', 0, bag);
+          continue;
+        }
+
+        let f;
+        try { f = el[k]; } catch (e) { continue; }
+
+        for (let up = 0; f && up < 3; up++, f = f.return) {
+          if (walkBudget <= 0) break;
+          if (f.memoizedProps) walkLabelled(f.memoizedProps, 'fiber.props', 0, bag);
+
+          let h = f.memoizedState;
+          for (let i = 0; h && i < 40 && walkBudget > 0; i++, h = h.next) {
+            if (h.memoizedState) walkLabelled(h.memoizedState, 'hook', 0, bag);
           }
 
-          const sn = f.stateNode;
-          if (sn?.plot && Array.isArray(sn.plot.initialPoints)) {
-            if (sn.plot.initialPoints.length > initialPoints.length) {
-              initialPoints = sn.plot.initialPoints;
-              initialName = 'plot.initialPoints';
-            }
-          }
-
-          for (let h = f.memoizedState; h; h = h.next) {
-            const v = h.memoizedState;
-            const candidate = v?.[1]?.[0];
-            if (candidate && typeof candidate.getState === 'function') storeFound = candidate;
-            if (v && typeof v.getState === 'function') storeFound = v;
-          }
+          try {
+            if (f.stateNode && typeof f.stateNode === 'object') walkLabelled(f.stateNode, 'stateNode', 0, bag);
+          } catch (e) {}
         }
       }
     }
 
-    if (storeFound) store = storeFound;
+    scanInfo.arrays = bag.arrays;
+    scanInfo.note = candidates.length ? 'locked' : 'no time-series array found';
 
-    if (!best && symbol) {
-      fiberCache = { fiber: null, symbol, initialPoints, source: initialName };
-      return fiberCache;
+    if (candidates.length) {
+      const best = candidates[0];
+      feedArray = best.arr;
+      feedSource = best.source;
+      feedBest = best;
+      lastCount = best.points.length;
+      lastProgress = Date.now();
+    } else {
+      feedArray = null;
+      feedSource = '';
+      feedBest = null;
     }
-    if (!best || !best.symbol) return null;
+  }
 
-    fiberCache = {
-      fiber: fiberNode,
-      symbol: best.symbol || symbol,
-      initialPoints,
-      source: initialName
-    };
-    return fiberCache;
+  function refreshFeed() {
+    if (!feedArray) return;
+    const h = harvest(feedArray, feedSource);
+    if (h && h.points.length) {
+      feedBest = h;
+      if (h.points.length !== lastCount) {
+        lastCount = h.points.length;
+        lastProgress = Date.now();
+      }
+    }
+  }
+
+  function detectSymbol() {
+    if (Date.now() - symbolAt < 1500) return symbolStable || symbolRaw || 'PAIR';
+    symbolAt = Date.now();
+
+    let found = '';
+    const sels = ['[data-test*="asset"]', '[data-test*="symbol"]', '[class*="asset-name"]', '[class*="assetName"]', '[class*="symbol"]', '[class*="pair"]', '[class*="instrument"]'];
+    for (const s of sels) {
+      let els;
+      try { els = document.querySelectorAll(s); } catch (e) { continue; }
+      for (let i = 0; i < els.length && i < 20; i++) {
+        const txt = (els[i].textContent || '').trim().replace(/\s+/g, '');
+        if (txt.length >= 5 && txt.length <= 14 && /^[A-Za-z]{2,8}[\/\-_]?[A-Za-z]{0,8}(_otc)?$/i.test(txt) && /[A-Za-z]/.test(txt.slice(2))) {
+          found = txt.toUpperCase();
+          break;
+        }
+      }
+      if (found) break;
+    }
+
+    if (!found) {
+      try {
+        for (const k of Object.keys(localStorage)) {
+          if (!/symbol|asset|pair/i.test(k)) continue;
+          const v = String(localStorage.getItem(k) || '').replace(/[^A-Za-z0-9_\-\/]/g, '');
+          if (v.length >= 5 && v.length <= 14) { found = v.toUpperCase(); break; }
+        }
+      } catch (e) {}
+    }
+
+    if (found && found === symbolRaw) symbolSeen++;
+    else { symbolRaw = found; symbolSeen = found ? 1 : 0; }
+
+    if (symbolSeen >= 2 && symbolRaw) symbolStable = symbolRaw;
+    return symbolStable || 'PAIR';
   }
 
   function getReactData() {
     const now = Date.now();
-    if (!fiberCache || now - lastScan > 2000) {
-      lastScan = now;
-      scanFiber();
+
+    if (!feedArray) {
+      if (now - lastFull > SCAN_GAP) scanTree();
+    } else {
+      refreshFeed();
+      if (now - lastProgress > STALE_MS && now - lastFull > SCAN_GAP) scanTree();
     }
 
-    const cache = fiberCache;
-    if (!cache) return null;
+    if (!feedBest || !feedBest.points.length) return null;
 
-    const p = cache.fiber ? (cache.fiber.memoizedProps || cache.fiber.pendingProps || {}) : {};
-    const hp = Array.isArray(p.historyPoints) ? p.historyPoints : [];
-    const symbol = typeof p.symbol === 'string' ? p.symbol
-      : typeof p.asset === 'string' ? p.asset
-      : typeof p.activeSymbol === 'string' ? p.activeSymbol
-      : cache.symbol;
-
-    if (!symbol) return null;
-
-    let quote = null;
-    if (store) {
-      try {
-        const state = store.getState();
-        quote = state?.quotes?.quoteBySymbol?.[symbol] || null;
-      } catch (e) {}
-    }
-
-    const combined = [];
-    const seen = new Set();
-
-    function add(arr) {
-      if (!Array.isArray(arr)) return;
-      for (const pt of arr) {
-        const t = normalizeTime(pt?.time);
-        const v = Number(pt?.value);
-        if (!Number.isFinite(t) || !Number.isFinite(v) || v <= 0) continue;
-        const key = t.toFixed(4) + '_' + v;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        combined.push({ time: t, value: v });
-      }
-    }
-
-    add(cache.initialPoints);
-    add(hp);
-    combined.sort((a, b) => a.time - b.time);
-
-    if (quote) {
-      const qt = normalizeTime(quote.time);
-      const qp = Number(quote.price ?? quote.value);
-      if (Number.isFinite(qt) && Number.isFinite(qp) && qp > 0) quote = { time: qt, price: qp };
-      else quote = null;
-    }
-
-    if (!quote && combined.length) {
-      const last = combined[combined.length - 1];
-      quote = { time: last.time, price: last.value };
-    }
+    const pts = feedBest.points;
+    const last = pts[pts.length - 1];
 
     return {
-      symbol,
-      points: combined,
-      historyLength: hp.length,
-      initialLength: cache.initialPoints.length,
-      source: cache.source,
-      quote
+      symbol: detectSymbol(),
+      points: pts,
+      historyLength: pts.length,
+      initialLength: pts.length,
+      source: feedSource,
+      quote: { time: last.time, price: last.value }
     };
+  }
+
+  function feedLabel() {
+    if (!feedArray || !feedBest) return 'NO FEED · TAP PROBE';
+    const short = feedSource.split('.').slice(-2).join('.').replace(/^\./, '');
+    return feedBest.points.length + ' pts · ' + short;
+  }
+
+  function probe() {
+    const pts = feedBest ? feedBest.points : [];
+    const last = pts.length ? pts[pts.length - 1] : null;
+
+    const dump = {
+      app: 'MIZAN PROBE · panel v' + VERSION,
+      url: location.href,
+      isoTime: new Date().toISOString(),
+      feed: {
+        found: !!feedArray,
+        source: feedSource,
+        points: pts.length,
+        first: pts.length ? pts[0] : null,
+        last
+      },
+      skewMinutes: last ? Math.round((last.time - Date.now() / 1000) / 60) : null,
+      candidates: candidates.map((c) => ({
+        source: c.source,
+        length: c.points.length,
+        first: c.points[0],
+        last: c.points[c.points.length - 1],
+        itemKeys: (() => {
+          try { return Object.keys(c.arr[0]); } catch (e) { return []; }
+        })()
+      })),
+      scan: scanInfo,
+      symbol: detectSymbol(),
+      canvases: (() => {
+        try {
+          return Array.from(document.querySelectorAll('canvas')).slice(0, 6).map((c) => ({ w: c.width, h: c.height, cls: String(c.className || '').slice(0, 60) }));
+        } catch (e) { return []; }
+      })(),
+      iframes: (() => {
+        try { return Array.from(document.querySelectorAll('iframe')).slice(0, 5).map((f) => f.src); } catch (e) { return []; }
+      })(),
+      globals: (() => {
+        try { return Object.keys(window).filter((k) => /chart|quote|store|socket|trade|candle|feed|tv/i.test(k)).slice(0, 60); } catch (e) { return []; }
+      })(),
+      storage: (() => {
+        const out = {};
+        try {
+          for (const k of Object.keys(localStorage)) out[k] = String(localStorage.getItem(k) || '').slice(0, 60);
+        } catch (e) {}
+        return out;
+      })()
+    };
+
+    showProbe(JSON.stringify(dump, null, 2));
+  }
+
+  function showProbe(txt) {
+    const old = document.getElementById(ID + '-probe');
+    if (old) old.remove();
+
+    const box = document.createElement('div');
+    box.id = ID + '-probe';
+    box.style.cssText = 'position:fixed;z-index:2147483647;top:8px;left:8px;right:8px;bottom:8px;background:#08111d;color:#cfe6ff;border:1px solid #2b6a8f;border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px';
+
+    const ta = document.createElement('textarea');
+    ta.value = txt;
+    ta.style.cssText = 'flex:1;width:100%;background:#0b1725;color:#bfe0ff;border:1px solid #234;border-radius:6px;padding:6px;font:10px monospace';
+
+    const bar = document.createElement('div');
+    bar.style.cssText = 'display:flex;gap:6px';
+
+    const cp = document.createElement('button');
+    cp.textContent = 'COPY ALL';
+    const cl = document.createElement('button');
+    cl.textContent = 'CLOSE';
+    cp.style.cssText = cl.style.cssText = 'flex:1;padding:9px;border:0;border-radius:6px;background:#245b78;color:#fff;font:bold 11px Arial';
+
+    cp.onclick = () => {
+      ta.focus();
+      ta.select();
+      try {
+        document.execCommand('copy');
+        cp.textContent = 'COPIED ✓';
+      } catch (e) {
+        cp.textContent = 'SELECT + COPY';
+      }
+    };
+    cl.onclick = () => box.remove();
+
+    bar.append(cp, cl);
+    box.append(ta, bar);
+    document.body.appendChild(box);
+
+    ta.focus();
+    ta.select();
+    try {
+      document.execCommand('copy');
+      cp.textContent = 'COPIED ✓';
+    } catch (e) {}
   }
 
   // ------------------------------------------------------- candle aggregation
@@ -974,8 +1179,11 @@ document.head.appendChild(css);
 
     const ctx = getReactData();
 
+    $('m65-feed').textContent = feedLabel();
+
     if (!ctx) {
-      $('m65-conn').textContent = 'NO CHART DATA';
+      $('m65-conn').textContent = feedArray ? 'NO CHART DATA' : 'NO FEED · PROBE';
+      $('m65-signal').textContent = feedArray ? 'FEED FOUND, NO POINTS' : 'NO CANDLE ARRAY FOUND — TAP PROBE';
       return;
     }
 
@@ -1095,6 +1303,14 @@ document.head.appendChild(css);
 
     safeSave();
     saveForward();
+  };
+
+  $('m65-probe').onclick = () => {
+    try {
+      probe();
+    } catch (e) {
+      showProbe('PROBE FAILED: ' + (e && e.message ? e.message : String(e)));
+    }
   };
 
   function flash(btn, label) {
