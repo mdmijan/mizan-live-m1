@@ -35,6 +35,12 @@
 
   এটা শুধু পড়ে আর আঁকে। কোনো ট্রেড করে না, সিগন্যাল দেয় না,
   কোথাও ডাটা পাঠায় না, পাসওয়ার্ড বা অ্যাকাউন্টের কিছু ছোঁয় না।
+  যেকোনো পেয়ারেই চলে (ফরেক্স, সোনা, ক্রিপ্টো, ইনডেক্স, স্টক):
+  পেয়ার বদলালে ২ সেকেন্ডে ধরে সেই পেয়ারের আলাদা ডাটা নেয়,
+  পয়েন্ট হিসাব হয় ডাটার আসল দশমিক থেকে। খারাপ/অন্য সিরিজের
+  পয়েন্ট আটকানোর পাহারা আছে, জমা খারাপ ক্যান্ডেল লোডেই পরিষ্কার
+  হয়, আর Reset বোতামে এই পেয়ারের ডাটা মুছে ফ্রেশ শুরু করা যায়।
+
   বুকমার্কটা আবার চালালে প্যানেল বন্ধ হয়ে যাবে।
 */
 (() => {
@@ -59,6 +65,8 @@
   let saveNote = '';     // localStorage ভরে গেলে সতর্কতা
   let targets = [];      // আসল জায়গার রেফারেন্স (historyPoints/initialPoints)
   let srcInfo = { hist: 0, init: 0 };   // কোন উৎস থেকে কত পয়েন্ট (Test-এ দেখাই)
+  let purged = 0;        // খারাপ/অন্য সিরিজের ক্যান্ডেল কয়টা বাদ গেল
+  let nextPairCheck = 0; // পেয়ার বদলেছে কি না আবার কখন দেখব
   const MAX_CANDLES = 12000;  // পেয়ারপ্রতি সর্বোচ্চ: ৮ দিনের বেশি ১m (৫ দিন = ৭২০০)
 
   // ---------- প্যানেল বানানো ----------
@@ -79,7 +87,7 @@
       '<button id="q2">Wick</button><button id="q3">ATR</button>' +
       '<button id="qm">-</button><button id="qn">+</button>' +
       '<button id="qz">Size</button><button id="qe">Test</button>' +
-      '<button id="qv">ভোট</button></div>' +
+      '<button id="qv">ভোট</button><button id="qreset">Reset</button></div>' +
     '<div id="qi" style="color:#ccc;font-size:11px;padding:0 6px 3px"></div>' +
     '<div id="qr" style="display:none;flex:1;overflow-y:auto;touch-action:pan-y;' +
       'color:#eee;font-size:13px;line-height:1.5;padding:6px 10px"></div>';
@@ -135,6 +143,7 @@
   $('qv').onclick = () => { setView(voteOn ? '' : 'vote'); draw(); };
   // ↻ Data: এখনই আবার পুরো পেজ খুঁজে দেখো (পেছনে স্ক্রল করার পর কাজের)
   $('qf').onclick = () => { collect(true); testKey = ''; draw(); };
+  $('qreset').onclick = () => resetPair();
 
   // ---------- আঙুল দিয়ে টানা (drag) ----------
   function draggable(el) {
@@ -195,11 +204,55 @@
   }
 
   const secOf = t => t > 1e12 ? t / 1000 : t;   // ms হলে সেকেন্ডে
+
+  // কড়া যাচাই: null, '', false, [] — এগুলোকে Number() 0 বানিয়ে ফেলে,
+  // আর সেই 0 বা অন্য পেয়ার/সিরিজের একটা পয়েন্ট ক্যান্ডেলে ঢুকলেই
+  // বিশাল বার হয়ে বাকি চার্ট চেপে যায় (ঠিক এই বাগটাই হয়েছিল)।
+  // তাই দাম হতে হবে সত্যিকারের সংখ্যা (বা সংখ্যা-লেখা), 0-র বেশি।
+  function num(v) {
+    if (typeof v == 'number') return isFinite(v) ? v : NaN;
+    if (typeof v == 'string' && v.trim() != '') {
+      const n = Number(v); return isFinite(n) ? n : NaN;
+    }
+    return NaN;
+  }
+  const goodPrice = v => { const p = num(v); return p > 0 ? p : NaN; };
+  const medianOf = a => {
+    const b = a.filter(isFinite).sort((x, y) => x - y);
+    return b.length ? b[b.length >> 1] : 0;
+  };
+
+  // ক্যান্ডেলের বিবেক-পরীক্ষা, সবই আপেক্ষিক (শতাংশ + মাঝামাঝি রেঞ্জ),
+  // তাই ফরেক্স, সোনা, ক্রিপ্টো — সবার জন্যই এক নিয়ম চলে:
+  //  - OHLC সব 0-র বেশি, High সবার উপরে, Low সবার নিচে হতে হবে
+  //  - ১ মিনিটে রেঞ্জ দামের ১০%-এর বেশি হলে সেটা বাজার নয়, ভুল ডাটা
+  //  - রেঞ্জ স্বাভাবিক (মাঝামাঝি) রেঞ্জের ৬০ গুণের বেশি আর দামের
+  //    ০.৮%-এর বেশি হলে বাদ। আসল অস্থির ক্রিপ্টো ক্যান্ডেল (১-৩%,
+  //    স্বাভাবিকের ২০-৪০ গুণ) এতে আটকায় না, কিন্তু AUD-এর ক্যান্ডেলে
+  //    অন্য পেয়ারের দাম ঢুকলে রেঞ্জ হয় শত শত গুণ — সেটা আটকে যায়।
+  function saneCandles(list, countPurged) {
+    const valid = (list || []).filter(c => c && c[0] &&
+      [1, 2, 3, 4].every(i => isFinite(c[i]) && c[i] > 0) &&
+      c[2] >= Math.max(c[1], c[3], c[4]) && c[3] <= Math.min(c[1], c[2], c[4]));
+    const medRange = medianOf(valid.map(c => c[2] - c[3]).filter(r => r > 0));
+    const medClose = medianOf(valid.map(c => c[4]));
+    const out = valid.filter(c => {
+      const range = c[2] - c[3], price = c[4];
+      if (range > .10 * price) return false;
+      if (valid.length >= 8 && medRange && range > 60 * medRange &&
+          range > .008 * price) return false;
+      if (valid.length >= 8 && medClose &&
+          Math.abs(price - medClose) / medClose > .45) return false;
+      return true;
+    });
+    if (countPurged) purged += (list || []).length - out.length;
+    return out;
+  }
   function medianPrice(arr) {
     const step = Math.max(1, Math.floor(arr.length / 50)), vals = [];
     for (let i = 0; i < arr.length; i += step) {
-      const p = +arr[i].value;
-      if (isFinite(p) && p > 0) vals.push(p);
+      const p = goodPrice(arr[i] && arr[i].value);
+      if (isFinite(p)) vals.push(p);
     }
     vals.sort((a, b) => a - b);
     return vals.length ? vals[vals.length >> 1] : 0;
@@ -230,26 +283,26 @@
         if (Array.isArray(raw.points)) raw = raw.points;
         else if (Array.isArray(raw.data)) raw = raw.data;
         else items = Object.entries(raw).map(([k, v]) =>
-          v && typeof v == 'object' ? Object.assign({ time: +k }, v)
-                                     : { time: +k, value: v });
+          v && typeof v == 'object' ? Object.assign({ time: num(k) }, v)
+                                     : { time: num(k), value: v });
       }
       if (Array.isArray(raw)) items = raw;
     } catch (e) { return []; }
     const out = [];
     items.forEach(x => {
       if (Array.isArray(x)) {                 // [সময়, দাম]
-        if (x.length >= 2) out.push({ time: +x[0], value: +x[1] });
+        if (x.length >= 2) out.push({ time: num(x[0]), value: goodPrice(x[1]) });
         return;
       }
       if (!x || typeof x != 'object') return;
-      const t = +(x.time ?? x.x ?? x.t ?? x.timestamp);
+      const t = num(x.time ?? x.x ?? x.t ?? x.timestamp);
       if (x.open != null && x.close != null) {   // OHLC ক্যান্ডেল
         [x.open, x.high, x.low, x.close].forEach(v => {
-          if (isFinite(+v)) out.push({ time: t, value: +v });
+          if (isFinite(goodPrice(v))) out.push({ time: t, value: goodPrice(v) });
         });
         return;
       }
-      out.push({ time: t, value: +(x.value ?? x.y ?? x.p ?? x.price ?? x.close) });
+      out.push({ time: t, value: goodPrice(x.value ?? x.y ?? x.p ?? x.price ?? x.close) });
     });
     return out.filter(x => isFinite(x.time) && isFinite(x.value) && x.value > 0 &&
       secOf(x.time) >= 1577836800 && secOf(x.time) <= Date.now() / 1000 + 86400);
@@ -372,6 +425,8 @@
       if (sig != tg.sig) { tg.sig = sig; tg.pts = toPoints(raw); tg.fresh = true; }
       if (tg.pts && tg.pts.length >= 3) prepared.push(tg);
     });
+    if (!mainMed && store.size)   // সস্তা পুনঃপাঠে নিজের জমানো দামই মাপকাঠি
+      mainMed = [...store.values()].sort((a, b) => a[0] - b[0]).slice(-1)[0][4];
     if (!mainMed && prepared.length) mainMed = medianPrice(prepared[0].pts);
     const uniq = { hist: new Set(), init: new Set() };
     prepared.forEach(tg => {
@@ -388,7 +443,7 @@
     (srcInfo.hist ? 'historyPoints: ' + srcInfo.hist + ' পয়েন্ট' : 'historyPoints পাইনি') +
     ' · ' +
     (srcInfo.init ? 'initialPoints: ' + srcInfo.init + ' পয়েন্ট' : 'initialPoints পাইনি') +
-    ' · মোট ' + total + ' ক্যান্ডেল';
+    ' · মোট ' + total + ' ক্যান্ডেল' + (purged ? ' · খারাপ ' + purged + 'টা বাদ' : '');
 
   // সব অ্যারে অন্ধভাবে মেলানো যাবে না: ইন্ডিকেটর (MA ইত্যাদি) বা অন্য
   // পেয়ারের অ্যারেও time/value আকারের হতে পারে। তাই দুটো পাহারা:
@@ -406,7 +461,7 @@
       let n = 0, ok = 0;
       const step = Math.max(1, Math.floor(arr.length / 60));
       for (let i = 0; i < arr.length; i += step) {
-        const p = +arr[i].value, t = secOf(+arr[i].time);
+        const p = goodPrice(arr[i] && arr[i].value), t = secOf(num(arr[i] && arr[i].time));
         if (!isFinite(p) || p <= 0) continue;
         if (t < 1577836800 || t > Date.now() / 1000 + 86400) continue;
         n++;
@@ -422,9 +477,14 @@
   // মেলানোর সময় আসল Open/Close কোনটা তা বোঝা যায়।
   function candlesFrom(arr) {
     const byMinute = new Map();
-    [...arr].sort((a, b) => a.time - b.time).forEach(x => {
-      const t = secOf(+x.time), p = +x.value;
-      if (!isFinite(t) || !isFinite(p) || p <= 0) return;
+    // প্রতি পয়েন্টের পাহারা: এই অ্যারের মাঝামাঝি দামের ৩০%-এর বেশি
+    // দূরের পয়েন্ট এই পেয়ারের নয় (৫-৮ দিনে ক্রিপ্টোর আসল ওঠানামা
+    // এর ভেতরেই থাকে, কিন্তু AUD-তে EUR-এর দাম ~৭০% দূরে — বাদ)।
+    const med = medianPrice(arr);
+    [...arr].sort((a, b) => num(a.time) - num(b.time)).forEach(x => {
+      const t = secOf(num(x && x.time)), p = goodPrice(x && x.value);
+      if (!isFinite(t) || !isFinite(p)) return;
+      if (med && Math.abs(p - med) / med > .30) return;
       if (t < 1577836800 || t > Date.now() / 1000 + 86400) return;
       const m = Math.floor(t / 60) * 60;
       let c = byMinute.get(m);
@@ -433,7 +493,7 @@
       c[3] = Math.min(c[3], p);
       c[4] = p; c[5]++; c[7] = t;
     });
-    return [...byMinute.values()];
+    return saneCandles([...byMinute.values()]);
   }
 
   // ---------- পেয়ার চেনা ----------
@@ -448,9 +508,10 @@
       document.body.querySelectorAll('div,span,button,a').forEach(el => {
         if (el.children && el.children.length) return;
         const text = (el.textContent || '').trim();
-        if (!text || text.length > 30) return;
-        const m = text.match(/\b[A-Z]{3}\/[A-Z]{3}\b/) ||
-                  text.match(/^(Gold|Silver|Bitcoin|Ethereum|Brent|WTI)\b/);
+        if (!text || text.length > 34) return;
+        // XXX/YYY-তে ফরেক্স, XAU/USD, BTC/USD সবই আসে; বাকিগুলো নাম ধরে
+        const m = text.match(/\b[A-Z]{3,4}\/[A-Z]{3}\b/) ||
+                  text.match(/^(Gold|Silver|Bitcoin|Ethereum|Litecoin|Ripple|Cardano|Solana|Dogecoin|Binance Coin|Brent( Oil)?|WTI( Crude Oil)?|S&P 500|NASDAQ( 100)?|Dow Jones|FTSE( 100)?|DAX( 40)?|Nikkei( 225)?|Apple|Tesla|Amazon|Meta|Microsoft|Netflix|NVIDIA|Nvidia|Google|Alphabet|McDonald's|Boeing|Coca-Cola|Intel|Pfizer|Visa|Walmart|Disney|PayPal|Uber|Airbnb)\b/);
         if (!m) return;
         const r = el.getBoundingClientRect();
         if (!r.width || !r.height) return;            // লুকানো জিনিস নয়
@@ -471,8 +532,12 @@
   function loadStore() {
     store = new Map();
     try {
-      (JSON.parse(localStorage.getItem(storeKey()) || '[]') || [])
-        .forEach(c => { if (c && c[0]) store.set(c[0], c); });
+      // আগের সংস্করণে জমা খারাপ ক্যান্ডেল থাকলে লোডের সময়ই পরিষ্কার,
+      // যাতে Reset না চাপলেও চার্ট ঠিক হয়ে যায়
+      const before = purged;
+      saneCandles(JSON.parse(localStorage.getItem(storeKey()) || '[]') || [], true)
+        .forEach(c => store.set(c[0], c));
+      if (purged > before) dirty = true;
     } catch (e) {}
   }
   function saveStore() {
@@ -484,7 +549,7 @@
       saveNote = '';
     } catch (e) {
       // জায়গা ভরে গেলে ক্র্যাশ নয়: ডাটা এই সেশনের মেমোরিতে থাকবে
-      saveNote = '⚠️ ফোনের জমানো জায়গা ভরে গেছে, ডাটা শুধু এখনকার সেশনেই থাকবে।';
+      saveNote = '⚠️ ফোনের জমানো জায়গা ভরে গেছে (অনেক পেয়ারের ডাটা থাকলে হতে পারে), ডাটা শুধু এখনকার সেশনেই থাকবে। দরকার হলে কোনো পেয়ারে Reset চাপো।';
     }
   }
   function setPair(name) {
@@ -502,7 +567,10 @@
   // তাই আংশিক অ্যারে এলেও ক্যান্ডেল খারাপ হয় না, আর লাইভ ক্যান্ডেল
   // নতুন টিক এলেই আপডেট হতে থাকে।
   function mergeCandle(c) {
+    if (!saneCandles([c]).length) return;
     const old = store.get(c[0]);
+    // দুই উৎস মিলিয়ে রেঞ্জ হাস্যকর হয়ে গেলে নতুনটা নিই না
+    if (old && Math.max(old[2], c[2]) - Math.min(old[3], c[3]) > .10 * old[4]) return;
     if (!old) { store.set(c[0], c.slice()); dirty = true; return; }
     const before = old.join(',');
     old[2] = Math.max(old[2], c[2]);
@@ -522,6 +590,19 @@
     dirty = true;
   }
 
+  // Reset: শুধু এই পেয়ারের জমানো ডাটা মুছে ফ্রেশ শুরু।
+  // অন্য পেয়ারের ডাটা যেমন ছিল তেমনই থাকে। মেমোরি, ক্যাশ করা
+  // historyPoints রেফারেন্স — সব ফেলে পেজ থেকে নতুন করে খোঁজা হয়।
+  function resetPair() {
+    if (!confirm((pair || 'এই পেয়ারের') +
+        ' সব জমানো ডাটা মুছে ফ্রেশ শুরু করবে? অন্য পেয়ারের ডাটা থাকবে।')) return;
+    try { localStorage.removeItem(storeKey()); } catch (e) {}
+    store.clear(); points = null; targets = [];
+    srcInfo = { hist: 0, init: 0 }; purged = 0;
+    dirty = false; testKey = ''; nextScan = 0;
+    collect(true); draw();
+  }
+
   // ডাটা সংগ্রহ: মাঝে মাঝে পুরো পেজ খোঁজা (Test খোলা থাকলে ৪ সেকেন্ডে,
   // নইলে ১২ সেকেন্ডে — পেছনে স্ক্রল করলে নতুন পুরনো ক্যান্ডেল তাড়াতাড়ি
   // ধরা পড়ে, কিন্তু ফোনও আটকায় না), আর প্রতি সেকেন্ডে লাইভ অ্যারেটা।
@@ -529,6 +610,14 @@
   // চার্ট পেছনে টানলেও ডাটা জমে।
   function collect(force) {
     const now = Date.now();
+    // পেয়ার বদলালে ২ সেকেন্ডের মধ্যে ধরা: পুরনো রেফারেন্স ফেলে,
+    // নতুন পেয়ারের জমানো ডাটা নিয়ে, সঙ্গে সঙ্গে নতুন করে খোঁজা।
+    // তাই এক পেয়ারের ক্যান্ডেল অন্য পেয়ারে মেশে না।
+    if (now > nextPairCheck) {
+      nextPairCheck = now + 2000;
+      const p = detectPair();
+      if (p && p != pair) { setPair(p); force = true; }
+    }
     if (force || (!points && !targets.length) || now > nextScan) {
       const domPair = detectPair();
       if (domPair) setPair(domPair);          // পেয়ার বদলালে পুরনো রেফারেন্স ফেলা
@@ -542,7 +631,7 @@
       const found = priceArrays(generic, mainMed);
       if (!pair && mainMed) {
         const keep = targets;
-        setPair('অজানা ~' + mainMed.toPrecision(2));
+        setPair('অজানা ~' + mainMed.toPrecision(3));
         targets = keep;
       }
       if (pair) {
@@ -585,6 +674,25 @@
   }
   // সবচেয়ে ছোট টিক = ১০ পয়েন্ট (AUD/USD-তে 0.00001 = 10, তাই 0.00083 = 830)
   const tickOf = price => price < 10 ? 1e-5 : price < 1000 ? 1e-3 : 0.01;
+  // পয়েন্টের হিসাব দামের আকার আন্দাজে নয়, ডাটার আসল দশমিক থেকে:
+  // ফরেক্স ৫ ঘর, JPY ৩, সোনা/ক্রিপ্টো ২ — সবচেয়ে ছোট ঘরটাই ১০ পয়েন্ট।
+  // তাই যেকোনো পেয়ারেই সংখ্যা পরিষ্কার পূর্ণসংখ্যা আসে।
+  function decimalsOf(all) {
+    const counts = {}; let total = 0;
+    all.slice(-300).forEach(c => [1, 2, 3, 4].forEach(i => {
+      const t = String(c[i]);
+      if (t.includes('e') || t.includes('E')) return;
+      const d = (t.split('.')[1] || '').length;
+      if (d <= 8) { counts[d] = (counts[d] || 0) + 1; total++; }
+    }));
+    if (!total) return 5;
+    let seen = 0;
+    for (let d = 8; d >= 1; d--) {
+      seen += counts[d] || 0;
+      if (seen / total >= .10) return d;   // দু-একটা লম্বা দশমিকে ভুল হবে না
+    }
+    return 0;
+  }
 
   // ---------- অতীতের পরীক্ষা (backtest) ----------
   // গুরুত্বপূর্ণ: এটা ভবিষ্যদ্বাণী নয়। প্রতিটা নিয়ম অতীতে কতবার
@@ -723,12 +831,7 @@
     results.innerHTML = html;
     results.scrollTop = scroll;          // সংখ্যা বাড়লেও স্ক্রল লাফ দেবে না
     const clear = $('qclear');
-    if (clear) clear.onclick = () => {
-      // এই পেয়ারের জমানো ইতিহাস মোছা; পেজে এখন যা আছে তা আবার আসবে
-      store.clear(); dirty = false;
-      try { localStorage.removeItem(storeKey()); } catch (e) {}
-      points = null; testKey = ''; draw();
-    };
+    if (clear) clear.onclick = () => resetPair();
   }
 
 
@@ -763,7 +866,7 @@
     const nextT = nowMinute + 60;
     const done = all.filter(c => c[0] < nowMinute);
     const map = new Map(done.map(c => [c[0], c]));
-    const tick = tickOf(all[all.length - 1][1]);
+    const tick = Math.pow(10, -decimalsOf(all));
     const pts = v => Math.round(v / tick) * 10;
     const dateOf = t => { const d = new Date(t * 1000);
       return d.getDate() + '/' + (d.getMonth() + 1); };
@@ -860,8 +963,8 @@
       }
       const view = all.slice(-count);
       const offset = all.length - view.length;
-      const tick = tickOf(view[0][1]);
-      const decimals = tick == 1e-5 ? 5 : tick == 1e-3 ? 3 : 2;
+      const decimals = decimalsOf(all);
+      const tick = Math.pow(10, -decimals);
       const pts = v => Math.round(v / tick) * 10;
       const last = view[view.length - 1];
 
@@ -888,8 +991,14 @@
       const x = canvas.getContext('2d');
       x.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const hi = Math.max(...view.map(c => c[2]));
-      const lo = Math.min(...view.map(c => c[3]));
+      // একটা অদ্ভুত ক্যান্ডেল থাকলেও বাকি সব যেন চেপে না যায়:
+      // মাপ ঠিক করা হয় স্বাভাবিক ক্যান্ডেলগুলো দিয়ে
+      const medR = medianOf(view.map(rangeOf).filter(r => r > 0));
+      const scaleSet = view.filter(c => !(medR && rangeOf(c) > 60 * medR &&
+        rangeOf(c) > .008 * c[4]));
+      const use = scaleSet.length ? scaleSet : view;
+      const hi = Math.max(...use.map(c => c[2]));
+      const lo = Math.min(...use.map(c => c[3]));
       const top = 32, bottom = h - 48;         // লেবেল আর সময়ের জন্য জায়গা
       const Y = p => top + (hi - p) / ((hi - lo) || 1e-9) * (bottom - top);
       const step = w / view.length;
