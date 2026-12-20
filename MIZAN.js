@@ -1,1145 +1,818 @@
 (function(){
 'use strict';
 
-const VERSION=711;
-const ID='mizan-otc-v711';
-const STYLE=ID+'-style';
-const PREFIX='MIZAN_OTC_V71_';
-const POSITION_KEY=PREFIX+'DASHBOARD_POSITION';
-const MIN_HISTORY=60;
-const MAX_SAMPLES=2500;
-const MIN_VALIDATION=12;
-const MIN_EDGE=.53;
-const MIN_VOTES=2;
-const MAX_MODELS=5;
+const VERSION='1.0.0';
+const ID='mizan-candle-power-ai';
+const STYLE_ID=ID+'-style';
+const PREFIX='MIZAN_CANDLE_POWER_V1_';
+const MAX_CANDLES=3000;
+const MAX_SAMPLES=2200;
+const MIN_SAMPLES=35;
+const K_NEIGHBORS=45;
+const POLL_MS=2500;
 
-document.getElementById(ID)?.remove();
-document.getElementById('mizan-otc-v71')?.remove();
-document.getElementById('mizan-otc-v71-style')?.remove();
+const old=document.getElementById(ID);
+if(old)old.remove();
+const oldStyle=document.getElementById(STYLE_ID);
+if(oldStyle)oldStyle.remove();
 
-for(const v of [70,69,68,67,66,65,64,63,62,61,60]){
-document.getElementById('mizan-otc-v'+v)?.remove();
-document.getElementById('mizan-otc-v'+v+'-style')?.remove();
-}
-
-const css=document.createElement('style');
-css.id=STYLE;
-css.textContent=`
-#${ID}{
-position:fixed;z-index:2147483647;
-top:65px;left:6px;width:320px;
-max-width:calc(100vw - 12px);
-max-height:85vh;overflow:auto;
-background:rgba(10,20,34,.97);color:#fff;
-border:1px solid #315b78;border-radius:11px;
-box-shadow:0 5px 25px #000b;
-font:11px Arial;user-select:none;
--webkit-user-select:none;
-}
-#${ID} *{box-sizing:border-box}
-#${ID} .head{
-position:sticky;top:0;z-index:5;
-padding:10px;background:linear-gradient(90deg,#087f8c,#2455a4);
-display:flex;justify-content:space-between;
-align-items:center;cursor:grab;
-touch-action:none;
-}
-#${ID} .head:active{cursor:grabbing}
-#${ID} button{
-border:0;border-radius:5px;
-background:#ffffff25;color:white;
-padding:5px 8px;font-size:10px;font-weight:bold;
-touch-action:manipulation;
-}
-#${ID} .body{padding:8px}
-#${ID} .top,#${ID} .line{
-display:flex;justify-content:space-between;
-align-items:center;gap:5px;margin:5px 0;
-}
-#${ID} .asset{color:#9edaff;font-weight:bold}
-#${ID} .muted{color:#9fb4c8}
-#${ID} .price{font-size:19px;font-weight:bold;margin:6px 0}
-#${ID} .signal{
-text-align:center;font-size:17px;font-weight:bold;
-padding:10px 5px;border-radius:6px;
-background:#ffffff12;margin:8px 0;
-}
-#${ID} .green{color:#00ef9b}
-#${ID} .red{color:#ff657b}
-#${ID} .yellow{color:#ffd166}
-#${ID} .section{
-background:#ffffff0b;border-radius:6px;
-padding:7px;margin-top:7px;
-}
-#${ID} .stats{
-display:grid;grid-template-columns:repeat(2,1fr);
-gap:5px;margin-top:7px;
-}
-#${ID} .stat{
-background:#ffffff0b;border-radius:5px;
-padding:7px;display:flex;justify-content:space-between;
-}
-#${ID} .reason{
-font-size:10px;line-height:1.5;color:#d6e5f4;
-overflow-wrap:anywhere;white-space:pre-wrap;
-}
-#${ID} .foot{
-display:grid;grid-template-columns:1fr 1fr;
-gap:5px;margin-top:8px;
-}
-#${ID} .foot button{
-padding:8px 3px;background:#245b78;font-size:9px;
-}
-#${ID} .danger{background:#9b3549!important}
-#${ID}.min .body{display:none}
-#${ID}.min{width:205px;max-height:none;overflow:visible}
-`;
-document.head.appendChild(css);
-
-const panel=document.createElement('div');
-panel.id=ID;
-panel.innerHTML=`
-<div class="head" id="m711-drag">
-<b>✦ MIZAN · INDEPENDENT AI V7.1.1</b>
-<span>
-<button id="m711-min">−</button>
-<button id="m711-close">×</button>
-</span>
-</div>
-<div class="body">
-<div class="top">
-<span class="asset" id="m711-asset">DETECTING</span>
-<span id="m711-conn">CONNECTING</span>
-</div>
-<div class="price" id="m711-price">---</div>
-<div class="line">
-<span class="muted">M1 COUNTDOWN</span>
-<b id="m711-time">--</b>
-</div>
-<div class="signal yellow" id="m711-signal">LEARNING HISTORY...</div>
-
-<div class="section">
-<div class="line">
-<b class="green">AI MARKET DISCOVERY</b>
-<b id="m711-regime">ANALYZING</b>
-</div>
-<div class="line"><span class="muted">Market Behaviour</span><b id="m711-behaviour">--</b></div>
-<div class="line"><span class="muted">Active Hypotheses</span><b id="m711-active">0</b></div>
-<div class="line"><span class="muted">Strategy Votes</span><b id="m711-votes">0</b></div>
-<div class="line"><span class="muted">GREEN Vote Share</span><b class="green" id="m711-green">--</b></div>
-<div class="line"><span class="muted">RED Vote Share</span><b class="red" id="m711-red">--</b></div>
-<div class="line"><span class="muted">AI Edge</span><b id="m711-edge">--</b></div>
-<div class="reason" id="m711-detail">Discovering market behaviour...</div>
-</div>
-
-<div class="stats">
-<div class="stat"><span class="muted">WIN</span><b class="green" id="m711-win">0</b></div>
-<div class="stat"><span class="muted">LOSS</span><b class="red" id="m711-loss">0</b></div>
-<div class="stat"><span class="muted">WIN RATE</span><b id="m711-rate">--</b></div>
-<div class="stat"><span class="muted">PENDING</span><b id="m711-pending">0</b></div>
-</div>
-
-<div class="section">
-<div class="line"><b class="green">WALK-FORWARD TEST</b><b id="m711-accuracy">NOT READY</b></div>
-<div class="line"><span class="muted">Correct / Wrong</span><b id="m711-correct">0 / 0</b></div>
-<div class="line"><span class="muted">Test Signals</span><b id="m711-tests">0</b></div>
-<div class="line"><span class="muted">Coverage</span><b id="m711-coverage">--</b></div>
-<div class="line"><span class="muted">Training Samples</span><b id="m711-training">0</b></div>
-<div class="line"><span class="muted">Validation Samples</span><b id="m711-validation">0</b></div>
-<div class="line"><span class="muted">Final Test Samples</span><b id="m711-testsize">0</b></div>
-<div class="line"><span class="muted">Historical Candles</span><b id="m711-history">0</b></div>
-<div class="line"><span class="muted">Learning Samples</span><b id="m711-samples">0</b></div>
-<div class="line"><span class="muted">Memory Status</span><b class="green" id="m711-memory">SAVED</b></div>
-</div>
-
-<div class="line"><span class="muted">LAST RESULT</span><b id="m711-result">---</b></div>
-<div class="line"><span class="muted">ENGINE</span><b class="green" id="m711-engine">STARTING</b></div>
-
-<div class="foot">
-<button id="m711-copy">COPY REPORT</button>
-<button id="m711-reset" class="danger">RESET PAIR</button>
-<button id="m711-resetall" class="danger">RESET ALL AI</button>
-<button id="m711-save">SAVE MEMORY</button>
-</div>
-<div class="reason" style="margin-top:7px">
-Independent statistical learning. No guaranteed prediction or access to the broker's private algorithm.
-</div>
-</div>`;
-document.body.appendChild(panel);
+let timer=null;
+let lastSignature='';
+let currentPair='UNKNOWN';
+let isMin=false;
+let drag=null;
+let lastCandles=[];
 
 const $=id=>document.getElementById(id);
-
-let running=true;
-let timer=null;
-let store=null;
-let lastAsset='';
-let candlesMap=new Map();
-let samples=[];
-let pending=[];
-let processedKeys=new Set();
-let stats={win:0,loss:0,draw:0};
-let session={win:0,loss:0,draw:0};
-let lastForecastKey=null;
-let lastResult='---';
-let lastPrediction=null;
-let modelResult=null;
-let lastReport={};
-let lastSampleCount=-1;
-let lastClosedCount=-1;
-let memoryRevision=0;
-let savedHypotheses=[];
-let lastPosition={left:6,top:65};
-let lastError='';
-
-const STRATEGIES=[];
-
-function addStrategy(type,parameter,name){
-STRATEGIES.push({id:type+'_'+parameter,name,type,parameter});
-}
-
-for(const p of [.12,.20,.30,.40])addStrategy('momentum',p,'Momentum '+p);
-for(const p of [.15,.25,.35])addStrategy('reversal',p,'Wick Reversal '+p);
-for(const p of [2,3,4])addStrategy('streak',p,'Candle Streak '+p);
-for(const p of [.15,.25,.35])addStrategy('breakout',p,'Directional Pressure '+p);
-for(const p of [2,3,4])addStrategy('alternation',p,'Alternating Behaviour '+p);
-for(const p of [.12,.20,.28])addStrategy('bodypower',p,'Body Dominance '+p);
-
-function pairKey(symbol){
-return PREFIX+'PAIR_'+String(symbol).replace(/[^a-zA-Z0-9_-]/g,'_');
-}
-
-function clamp(v,min,max){
-return Math.max(min,Math.min(max,v));
-}
-
-function setText(id,value){
-const el=$(id);
-if(el)el.textContent=String(value);
-}
-
-function showEngineError(error){
-const message=String(error?.message||error);
-const stack=String(error?.stack||'No stack available');
-lastError=message;
-setText('m711-conn','ENGINE ERROR');
-$('m711-conn').style.color='#ff657b';
-setText('m711-engine',message.slice(0,65));
-$('m711-engine').style.color='#ff657b';
-setText('m711-detail',stack.slice(0,1800));
-setText('m711-signal','ENGINE ERROR');
-$('m711-signal').className='signal red';
-}
-
-function savePosition(){
-try{
-const r=panel.getBoundingClientRect();
-lastPosition={left:Math.round(r.left),top:Math.round(r.top)};
-localStorage.setItem(POSITION_KEY,JSON.stringify(lastPosition));
-}catch(e){}
-}
-
-function loadPosition(){
-try{
-const p=JSON.parse(localStorage.getItem(POSITION_KEY)||'null');
-if(p&&Number.isFinite(p.left)&&Number.isFinite(p.top))lastPosition=p;
-}catch(e){}
-applyPosition();
-}
-
-function applyPosition(){
-const w=panel.offsetWidth||320;
-const h=panel.offsetHeight||300;
-const left=clamp(Number(lastPosition.left)||6,0,Math.max(0,innerWidth-w));
-const top=clamp(Number(lastPosition.top)||65,0,Math.max(0,innerHeight-Math.min(h,80)));
-panel.style.left=left+'px';
-panel.style.top=top+'px';
-}
-
-function safeSave(){
-if(!lastAsset)return;
-try{
-const memory={
-version:VERSION,
-symbol:lastAsset,
-stats,pending,lastResult,memoryRevision,
-hypotheses:savedHypotheses,
-modelSummary:modelResult?{
-accuracy:modelResult.accuracy,
-coverage:modelResult.coverage,
-correct:modelResult.correct,
-wrong:modelResult.wrong,
-tests:modelResult.tests,
-selected:modelResult.models.map(m=>({
-id:m.id,weight:m.weight,
-accuracy:m.validation.accuracy,
-tests:m.validation.tests
-}))
-}:null,
-savedAt:Date.now()
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const num=v=>Number.isFinite(Number(v))?Number(v):0;
+const median=a=>{
+if(!a.length)return 1;
+const b=a.slice().sort((x,y)=>x-y);
+return b[Math.floor(b.length/2)]||1;
 };
-localStorage.setItem(pairKey(lastAsset),JSON.stringify(memory));
-localStorage.setItem(PREFIX+'SESSION',JSON.stringify(session));
-setText('m711-memory','SAVED');
-}catch(e){
-setText('m711-memory','SAVE ERROR');
-}
-}
+const fmt=(v,d=2)=>Number.isFinite(v)?v.toFixed(d):'--';
+const nowMinute=()=>Math.floor(Date.now()/60000)*60;
 
-function clearPairMemory(symbol){
-try{localStorage.removeItem(pairKey(symbol));}catch(e){}
-}
-
-function resetState(){
-samples=[];
-pending=[];
-processedKeys=new Set();
-stats={win:0,loss:0,draw:0};
-lastForecastKey=null;
-lastResult='RESET';
-lastPrediction=null;
-modelResult=null;
-lastSampleCount=-1;
-lastClosedCount=-1;
-memoryRevision=0;
-savedHypotheses=[];
-lastError='';
-}
-
-function loadPair(symbol){
-resetState();
+function pairName(){
+let candidates=[];
 try{
-const raw=localStorage.getItem(pairKey(symbol));
-if(raw){
-const d=JSON.parse(raw);
-if((d.version===VERSION||d.version===71)&&d.symbol===symbol){
-stats=d.stats||stats;
-pending=Array.isArray(d.pending)?d.pending:[];
-lastResult=d.lastResult||'---';
-memoryRevision=Number(d.memoryRevision)||0;
-savedHypotheses=Array.isArray(d.hypotheses)?d.hypotheses:[];
+const txt=(document.body?.innerText||'').slice(0,12000);
+const m=txt.match(/\b[A-Z]{6}(?:_otc)?\b/g);
+if(m)candidates.push(...m);
+}catch(e){}
+try{
+for(const el of document.querySelectorAll('[class*=symbol],[class*=asset],[data-symbol]')){
+const t=(el.getAttribute('data-symbol')||el.innerText||'').trim().toUpperCase();
+if(/^[A-Z]{6}(?:_OTC)?$/.test(t))candidates.push(t);
+}
+}catch(e){}
+const uniq=[...new Set(candidates)];
+return uniq.find(x=>x.endsWith('_OTC'))||uniq[0]||'UNKNOWN';
+}
+
+function findHistory(){
+const roots=[];
+const graph=document.querySelector('#graph')||document.querySelector('[id*=graph]')||document.body;
+const seen=new Set();
+const queue=[graph];
+let inspected=0;
+
+while(queue.length&&inspected<550){
+const el=queue.shift();
+if(!el||seen.has(el))continue;
+seen.add(el);
+inspected++;
+try{
+for(const k of Object.keys(el)){
+if(k.startsWith('__reactProps$')){
+const p=el[k];
+if(p)roots.push(p);
+}
+if(k.startsWith('__reactFiber$')||k.startsWith('__reactInternalInstance$')){
+let f=el[k],guard=0;
+while(f&&guard++<18){
+if(f.memoizedProps)roots.push(f.memoizedProps);
+if(f.pendingProps)roots.push(f.pendingProps);
+if(f.stateNode)roots.push(f.stateNode);
+f=f.return;
+}
 }
 }
 }catch(e){}
-try{
-const raw=localStorage.getItem(PREFIX+'SESSION');
-if(raw)session={...session,...JSON.parse(raw)};
-}catch(e){}
+if(el.children){
+for(let i=0;i<Math.min(el.children.length,30);i++)queue.push(el.children[i]);
+}
 }
 
-function normalizeTime(t){
-t=Number(t);
-if(!Number.isFinite(t))return NaN;
+let best=null;
+let bestLen=0;
+
+function scan(o,depth,visited){
+if(!o||depth>5||typeof o!=='object'||visited.has(o))return;
+visited.add(o);
+
+if(Array.isArray(o)){
+if(o.length>bestLen&&o.length>=30){
+const p=o.slice(Math.max(0,o.length-4));
+if(p.every(x=>x&&typeof x==='object'&&('time'in x||'timestamp'in x)&&('value'in x||'price'in x||'close'in x))){
+best=o;
+bestLen=o.length;
+}
+}
+return;
+}
+
+for(const k of Object.keys(o).slice(0,100)){
+let v;
+try{v=o[k];}catch(e){continue;}
+if(k==='initialPoints'||k==='historyPoints'||k==='points'||k==='data'){
+scan(v,depth+1,visited);
+}else if(depth<3&&v&&typeof v==='object'){
+scan(v,depth+1,visited);
+}
+}
+}
+
+for(const r of roots)scan(r,0,new Set());
+return best;
+}
+
+function pointTime(p){
+let t=num(p.time??p.timestamp??p.t);
 if(t>1e12)t/=1000;
 return t;
 }
 
-function getReactData(){
-const root=document.querySelector('#graph');
-if(!root)return null;
-
-let best=null;
-let initialPoints=[];
-let initialName='not found';
-let symbol='';
-let storeFound=null;
-
-const elements=[root,...root.querySelectorAll('*')].slice(0,1800);
-
-for(const el of elements){
-for(const k of Object.keys(el)){
-if(!k.startsWith('__reactFiber$')&&!k.startsWith('__reactInternalInstance$'))continue;
-let f=el[k];
-
-for(let depth=0;f&&depth<22;depth++,f=f.return){
-const p=f.memoizedProps||f.pendingProps;
-if(p){
-const candidate=p.symbol||p.asset||p.activeSymbol;
-if(typeof candidate==='string'&&candidate.length>2)symbol=candidate;
-if(Array.isArray(p.historyPoints)){
-if(!best||p.historyPoints.length>best.points.length){
-best={symbol:candidate||symbol,points:p.historyPoints};
-}
-}
+function pointValue(p){
+return num(p.value??p.price??p.close??p.y);
 }
 
-const sn=f.stateNode;
-if(sn?.plot&&Array.isArray(sn.plot.initialPoints)){
-if(sn.plot.initialPoints.length>initialPoints.length){
-initialPoints=sn.plot.initialPoints;
-initialName='plot.initialPoints';
-}
-}
+function makeCandles(points){
+if(!Array.isArray(points)||points.length<20)return [];
 
-for(let h=f.memoizedState;h;h=h.next){
-const stateValue=h.memoizedState;
-const candidate=stateValue?.[1]?.[0];
-if(candidate&&typeof candidate.getState==='function')storeFound=candidate;
-if(stateValue&&typeof stateValue.getState==='function')storeFound=stateValue;
-}
-}
-}
+const rows=[];
+for(const p of points){
+if(!p||typeof p!=='object')continue;
+const t=pointTime(p);
+const v=pointValue(p);
+if(t>0&&v>0)rows.push({t,v});
 }
 
-if(storeFound)store=storeFound;
-if(!best&&symbol)best={symbol,points:[]};
-if(!best||!best.symbol)return null;
+rows.sort((a,b)=>a.t-b.t);
+const map=new Map();
 
-let quote=null;
-if(store){
-try{
-const state=store.getState();
-quote=state?.quotes?.quoteBySymbol?.[best.symbol]||null;
-}catch(e){}
-}
-
-const combined=[];
-const seen=new Set();
-
-function add(arr){
-if(!Array.isArray(arr))return;
-for(const point of arr){
-const t=normalizeTime(point?.time);
-const value=Number(point?.value);
-if(!Number.isFinite(t)||!Number.isFinite(value)||value<=0)continue;
-const key=t.toFixed(4)+'_'+value;
-if(seen.has(key))continue;
-seen.add(key);
-combined.push({time:t,value});
-}
-}
-
-add(initialPoints);
-add(best.points);
-combined.sort((a,b)=>a.time-b.time);
-
-if(quote){
-const qt=normalizeTime(quote.time);
-const qp=Number(quote.price??quote.value);
-if(Number.isFinite(qt)&&Number.isFinite(qp)&&qp>0){
-quote={time:qt,price:qp,live:true};
-}else quote=null;
-}
-
-if(!quote&&combined.length){
-const point=combined[combined.length-1];
-quote={time:point.time,price:point.value,live:false};
-}
-
-return{
-symbol:best.symbol,
-points:combined,
-historyLength:best.points.length,
-initialLength:initialPoints.length,
-source:initialName,
-quote
-};
-}
-
-function addTick(t,value){
-t=normalizeTime(t);
-value=Number(value);
-if(!Number.isFinite(t)||!Number.isFinite(value)||value<=0)return;
-
-const minute=Math.floor(t/60)*60;
-let c=candlesMap.get(minute);
-
+for(const p of rows){
+const start=Math.floor(p.t/60)*60;
+let c=map.get(start);
 if(!c){
-c={time:minute,open:value,high:value,low:value,close:value,firstTime:t,lastTime:t,seen:new Set()};
-candlesMap.set(minute,c);
+c={
+time:start,
+open:p.v,
+high:p.v,
+low:p.v,
+close:p.v,
+ticks:1
+};
+map.set(start,c);
+}else{
+c.high=Math.max(c.high,p.v);
+c.low=Math.min(c.low,p.v);
+c.close=p.v;
+c.ticks++;
+}
 }
 
-const id=t.toFixed(4)+'_'+value;
-if(c.seen.has(id))return;
-c.seen.add(id);
+let out=[...map.values()].sort((a,b)=>a.time-b.time);
+if(out.length>MAX_CANDLES)out=out.slice(-MAX_CANDLES);
 
-if(t<c.firstTime){c.firstTime=t;c.open=value;}
-if(t>=c.lastTime){c.lastTime=t;c.close=value;}
-c.high=Math.max(c.high,value);
-c.low=Math.min(c.low,value);
-}
+// সর্বশেষ চলমান M1 ক্যান্ডেল বাদ
+const current=nowMinute();
+if(out.length&&out[out.length-1].time>=current)out.pop();
 
-function ingest(points,quote){
-for(const point of points)addTick(point.time,point.value);
-if(quote)addTick(quote.time,quote.price);
-}
-
-function getCandles(){
-return [...candlesMap.values()].sort((a,b)=>a.time-b.time);
+return out.filter(c=>
+c.high>=Math.max(c.open,c.close)&&
+c.low<=Math.min(c.open,c.close)&&
+c.high>=c.low
+);
 }
 
-function direction(c){
-const d=c.close-c.open;
-return Math.abs(d)<1e-12?0:d>0?1:-1;
-}
+function candlePower(c,prev){
+const range=Math.max(c.high-c.low,1e-10);
+const body=c.close-c.open;
+const absBody=Math.abs(body);
 
-function makeFeature(cs,start){
-if(start<0||start+5>cs.length)return null;
-const out=[];
-for(let i=0;i<5;i++){
-const c=cs[start+i];
-const range=Math.max(c.high-c.low,Math.abs(c.close-c.open),1e-12);
-const body=(c.close-c.open)/range;
-const closePos=clamp((c.close-c.low)/range,0,1);
-const upper=Math.max(0,c.high-Math.max(c.open,c.close))/range;
-const lower=Math.max(0,Math.min(c.open,c.close)-c.low)/range;
-out.push(body,closePos,clamp(upper,0,1),clamp(lower,0,1));
-}
-return out;
-}
+const bodyRatio=clamp(absBody/range,0,1);
+const upper=clamp((c.high-Math.max(c.open,c.close))/range,0,1);
+const lower=clamp((Math.min(c.open,c.close)-c.low)/range,0,1);
+const closeLoc=clamp((c.close-c.low)/range,0,1);
 
-function getCandleFeature(x,i){
-const n=i*4;
-return{body:x[n],close:x[n+1],upper:x[n+2],lower:x[n+3]};
-}
+const base=prev&&prev.length?
+median(prev.slice(-20).map(x=>Math.max(x.high-x.low,1e-10))):range;
 
-function ruleSignal(strategy,x){
-const p=strategy.parameter;
-const f=Array.from({length:5},(_,i)=>getCandleFeature(x,i));
-const bodies=f.map(c=>c.body);
-const signs=bodies.map(value=>Math.abs(value)<.03?0:value>0?1:-1);
-const total=bodies.reduce((a,b)=>a+b,0);
-const last=f[4];
+const expansion=clamp(range/Math.max(base,1e-10),0,3);
+const direction=body>0?1:body<0?-1:0;
 
-if(strategy.type==='momentum'){
-if(total>=p)return 1;
-if(total<=-p)return -1;
-}
-if(strategy.type==='reversal'){
-if(last.upper-last.lower>=p&&last.close<.55)return -1;
-if(last.lower-last.upper>=p&&last.close>.45)return 1;
-}
-if(strategy.type==='streak'){
-let count=0;
-const d=signs[4];
-if(!d)return 0;
-for(let i=4;i>=0;i--){
-if(signs[i]===d)count++;
-else break;
-}
-if(count>=p)return d;
-}
-if(strategy.type==='breakout'){
-const pressure=(bodies[3]+bodies[4])/2;
-if(pressure>=p)return 1;
-if(pressure<=-p)return -1;
-}
-if(strategy.type==='alternation'){
-let count=0;
-for(let i=1;i<5;i++){
-if(signs[i]&&signs[i-1]&&signs[i]!==signs[i-1])count++;
-}
-if(count>=p&&signs[4])return -signs[4];
-}
-if(strategy.type==='bodypower'){
-const body=Math.abs(total)/5;
-if(body>=p)return total>0?1:-1;
-}
-return 0;
-}
+const directionalClose=
+direction===1?closeLoc:
+direction===-1?1-closeLoc:.5;
 
-function buildSamples(cs){
-const out=[];
-for(let i=5;i<cs.length;i++){
-const y=direction(cs[i]);
-const x=makeFeature(cs,i-5);
-if(!y||!x)continue;
-out.push({x,y,time:cs[i].time});
-}
-return out.slice(-MAX_SAMPLES);
-}
+const power=clamp(
+100*(
+.48*bodyRatio+
+.22*expansion/3+
+.30*Math.abs(directionalClose-.5)*2
+),0,100);
 
-function evaluateStrategy(strategy,data){
-let correct=0,wrong=0,green=0,red=0;
-for(const sample of data){
-const pred=ruleSignal(strategy,sample.x);
-if(!pred)continue;
-if(pred>0)green++;
-else red++;
-if(pred===sample.y)correct++;
-else wrong++;
-}
-const tests=correct+wrong;
 return{
-correct,wrong,tests,green,red,
-accuracy:tests?correct/tests:0,
-coverage:data.length?tests/data.length:0
+direction,
+bodyRatio,
+upper,
+lower,
+closeLoc,
+expansion,
+power,
+signedPower:power*direction,
+range,
+body
 };
 }
 
-function ensemblePrediction(models,sample){
-let up=0,down=0,votes=0;
-for(const model of models){
-const vote=ruleSignal(model,sample.x);
-if(!vote)continue;
-if(vote>0)up+=model.weight;
-else down+=model.weight;
-votes++;
-}
-if(!votes||up===down)return null;
+function features(candles,end){
+if(end<3)return null;
+
+const c0=candles[end];
+const c1=candles[end-1];
+const c2=candles[end-2];
+const c3=candles[end-3];
+
+const p0=candlePower(c0,candles.slice(0,end));
+const p1=candlePower(c1,candles.slice(0,end-1));
+const p2=candlePower(c2,candles.slice(0,end-2));
+const p3=candlePower(c3,candles.slice(0,end-3));
+
+const avgDir=(p0.direction+p1.direction+p2.direction)/3;
+const avgBody=(p0.bodyRatio+p1.bodyRatio+p2.bodyRatio)/3;
+const avgExpansion=(p0.expansion+p1.expansion+p2.expansion)/3;
+const consistency=Math.abs(p0.direction+p1.direction+p2.direction)/3;
+const momentum=(p0.signedPower-p1.signedPower)/100;
+const wickPressure=p0.lower-p0.upper;
+
 return{
-signal:up>down?1:-1,
-votes,
-greenRate:up/(up+down),
-redRate:down/(up+down),
-edge:Math.abs(up-down)/(up+down)
+x:[
+p0.direction*p0.bodyRatio,
+p0.upper,
+p0.lower,
+p0.closeLoc*2-1,
+p0.expansion/3,
+avgDir,
+avgBody,
+avgExpansion/3,
+consistency,
+momentum,
+wickPressure,
+p1.direction*p1.bodyRatio
+],
+power:p0.power,
+dir:p0.direction,
+details:p0
 };
 }
 
-function buildModel(data){
-const n=data.length;
-if(n<MIN_HISTORY-5){
+function buildSamples(candles){
+const samples=[];
+
+for(let target=4;target<candles.length;target++){
+const f=features(candles,target-1);
+if(!f)continue;
+
+const y=
+candles[target].close>candles[target].open?1:
+candles[target].close<candles[target].open?-1:0;
+
+if(y!==0){
+samples.push({
+x:f.x,
+y,
+target:candles[target].time,
+power:f.power
+});
+}
+}
+return samples.slice(-MAX_SAMPLES);
+}
+
+function predict(f,samples,excludeBefore){
+const pool=samples.filter(s=>
+excludeBefore==null||s.target<excludeBefore
+);
+
+if(pool.length<MIN_SAMPLES){
 return{
-ready:false,models:[],accuracy:null,coverage:0,
-correct:0,wrong:0,tests:0,trainingSamples:0,
-validationSamples:0,testSamples:0,totalSamples:n
+signal:'WAIT',
+confidence:0,
+up:0,
+down:0,
+count:pool.length,
+neighbors:[]
 };
 }
 
-const trainEnd=Math.floor(n*.60);
-const validationEnd=Math.floor(n*.80);
-const train=data.slice(0,trainEnd);
-const validation=data.slice(trainEnd,validationEnd);
-const test=data.slice(validationEnd);
-const candidates=[];
+const near=pool.map(s=>{
+let d=0;
+for(let i=0;i<f.x.length;i++){
+const z=f.x[i]-s.x[i];
+d+=z*z;
+}
+d=Math.sqrt(d/f.x.length);
+return{s,d,w:Math.exp(-2.1*d)};
+}).filter(o=>o.d<1.05)
+.sort((a,b)=>a.d-b.d)
+.slice(0,K_NEIGHBORS);
 
-if(train.length<12||validation.length<MIN_VALIDATION||test.length<5){
+if(near.length<MIN_SAMPLES){
 return{
-ready:false,models:[],accuracy:null,coverage:0,
-correct:0,wrong:0,tests:0,trainingSamples:train.length,
-validationSamples:validation.length,testSamples:test.length,
-totalSamples:n,reason:'INSUFFICIENT SPLIT DATA'
+signal:'WAIT',
+confidence:0,
+up:0,
+down:0,
+count:near.length,
+neighbors:near
 };
 }
 
-for(const strategy of STRATEGIES){
-const a=evaluateStrategy(strategy,train);
-const b=evaluateStrategy(strategy,validation);
-if(a.tests<8||b.tests<MIN_VALIDATION)continue;
-if(b.accuracy<MIN_EDGE)continue;
-const weight=Math.max(.01,b.accuracy-.5)*Math.sqrt(b.tests);
-candidates.push({...strategy,train:a,validation:b,weight});
+let up=0,down=0,total=0;
+for(const n of near){
+const w=n.w;
+total+=w;
+if(n.s.y===1)up+=w;
+else down+=w;
 }
 
-candidates.sort((a,b)=>b.weight-a.weight);
-const selected=candidates.slice(0,MAX_MODELS);
+const prob=up/Math.max(total,1e-9);
+const edge=Math.abs(prob-.5)*2;
+const confidence=Math.round(edge*100);
 
-let correct=0,wrong=0,tests=0,skipped=0;
+const signal=
+prob>=.565?'GREEN':
+prob<=.435?'RED':'WAIT';
 
-for(const sample of test){
-const result=ensemblePrediction(selected,sample);
-if(!result||result.edge<.12||result.votes<MIN_VOTES){
-skipped++;
-continue;
+return{
+signal,
+confidence,
+up:Math.round(up/total*100),
+down:Math.round(down/total*100),
+count:near.length,
+neighbors:near
+};
 }
+
+function walkForward(candles,samples){
+const start=Math.max(45,candles.length-75);
+let wins=0,loss=0,tests=0,correct=0,covered=0;
+
+for(let target=start;target<candles.length;target++){
+const f=features(candles,target-1);
+if(!f)continue;
+
+const p=predict(f,samples,candles[target].time);
+if(p.signal==='WAIT')continue;
+
 tests++;
-if(result.signal===sample.y)correct++;
-else wrong++;
-}
+covered++;
 
-const ready=selected.length>0&&tests>=5;
+const actual=
+candles[target].close>candles[target].open?'GREEN':'RED';
 
-return{
-ready,models:selected,
-correct,wrong,tests,skipped,
-accuracy:ready?correct/tests*100:null,
-coverage:test.length?tests/test.length*100:0,
-validationSamples:validation.length,
-trainingSamples:train.length,
-testSamples:test.length,
-totalSamples:n,
-reason:!selected.length?'NO QUALIFIED STRATEGIES':tests<5?'NOT ENOUGH FINAL TEST SIGNALS':'READY'
-};
-}
-
-function marketRegime(cs){
-const last=cs.slice(-10);
-if(last.length<10)return{regime:'COLLECTING',behaviour:'NOT ENOUGH DATA'};
-const ranges=last.map(c=>Math.max(c.high-c.low,1e-12));
-const avgRange=ranges.reduce((a,b)=>a+b,0)/ranges.length;
-const bodies=last.map(c=>(c.close-c.open)/Math.max(c.high-c.low,1e-12));
-const momentum=bodies.reduce((a,b)=>a+b,0)/bodies.length;
-const volatility=avgRange/Math.max(Math.abs(last[9].close),1e-12);
-const up=bodies.filter(v=>v>.15).length;
-const down=bodies.filter(v=>v<-.15).length;
-let regime='SIDEWAYS';
-let behaviour='MIXED CANDLES';
-
-if(Math.abs(momentum)>.25){
-regime='TRENDING';
-behaviour=momentum>0?'BUY PRESSURE':'SELL PRESSURE';
-}else if(up>=4&&down>=4){
-regime='VOLATILE';
-behaviour='HIGH DIRECTION CHANGE';
-}else if(up>=6){
-regime='BULLISH BIAS';
-behaviour='GREEN DOMINANCE';
-}else if(down>=6){
-regime='BEARISH BIAS';
-behaviour='RED DOMINANCE';
-}else if(volatility<.00001){
-regime='LOW VOLATILITY';
-behaviour='NARROW RANGE';
-}
-return{regime,behaviour,momentum,volatility};
-}
-
-function predict(feature,model){
-if(!model||!model.ready||!model.models.length)return null;
-let green=0,red=0,votes=0;
-const active=[];
-
-for(const m of model.models){
-const vote=ruleSignal(m,feature);
-if(!vote)continue;
-if(vote>0)green+=m.weight;
-else red+=m.weight;
-votes++;
-active.push({
-name:m.name,vote:vote>0?'GREEN':'RED',
-accuracy:m.validation.accuracy,
-tests:m.validation.tests
-});
-}
-
-const total=green+red;
-if(!total)return{
-signal:'WAIT',greenRate:0,redRate:0,
-votes:0,active,edge:0
-};
-
-const greenRate=green/total;
-const redRate=red/total;
-const edge=Math.abs(greenRate-redRate);
-let signal='WAIT';
-
-if(votes>=MIN_VOTES&&edge>=.12){
-signal=greenRate>redRate?'GREEN':'RED';
-}
-return{
-signal,greenRate,redRate,votes,active,edge,
-confidence:Math.max(greenRate,redRate)
-};
-}
-
-function rebuildAI(cs){
-if(cs.length<MIN_HISTORY)return;
-const next=buildSamples(cs);
-
-if(next.length===lastSampleCount&&modelResult)return;
-
-samples=next;
-modelResult=buildModel(samples);
-lastSampleCount=samples.length;
-lastClosedCount=cs.length;
-
-savedHypotheses=modelResult.models.map(m=>({
-id:m.id,name:m.name,weight:m.weight,
-accuracy:m.validation.accuracy,
-tests:m.validation.tests,updatedAt:Date.now()
-}));
-
-memoryRevision++;
-safeSave();
-}
-
-function validatePending(c){
-const keep=[];
-for(const p of pending){
-if(p.targetKey!==c.time){
-keep.push(p);
-continue;
-}
-const delta=c.close-p.entryPrice;
-const actual=Math.abs(delta)<1e-12?0:delta>0?1:-1;
-const predicted=p.signal==='GREEN'?1:-1;
-let outcome='DRAW';
-if(actual)outcome=actual===predicted?'WIN':'LOSS';
-
-if(outcome==='WIN'){stats.win++;session.win++;}
-if(outcome==='LOSS'){stats.loss++;session.loss++;}
-if(outcome==='DRAW'){stats.draw++;session.draw++;}
-lastResult=outcome;
-}
-pending=keep;
-safeSave();
-}
-
-function processClosed(cs,currentKey){
-for(const c of cs){
-if(c.time>=currentKey)continue;
-if(!processedKeys.has(c.time)){
-validatePending(c);
-processedKeys.add(c.time);
-}
-}
-}
-
-function showWait(reason){
-setText('m711-signal','WAIT');
-$('m711-signal').className='signal yellow';
-setText('m711-detail',reason);
-}
-
-function forecast(current,closed){
-if(lastForecastKey===current.time)return;
-lastForecastKey=current.time;
-
-const feature=makeFeature(closed,closed.length-5);
-if(!feature||!modelResult||!modelResult.ready){
-showWait('AI MODEL NOT READY: '+(modelResult?.reason||'COLLECTING DATA'));
-return;
-}
-
-const result=predict(feature,modelResult);
-if(!result){
-showWait('NO VALID STRATEGIES');
-return;
-}
-
-lastPrediction={
-...result,time:current.time,
-regime:marketRegime(closed),
-modelCount:modelResult.models.length,
-validationAccuracy:modelResult.accuracy
-};
-
-setText('m711-green',(result.greenRate*100).toFixed(1)+'%');
-setText('m711-red',(result.redRate*100).toFixed(1)+'%');
-setText('m711-votes',result.votes);
-setText('m711-edge',(result.edge*100).toFixed(1)+'%');
-setText('m711-detail',
-'Active hypotheses: '+result.votes+
-' | GREEN '+(result.greenRate*100).toFixed(1)+'%'+
-' | RED '+(result.redRate*100).toFixed(1)+'%'+
-' | Evidence-based decision.');
-
-if(result.signal==='WAIT'){
-showWait('INSUFFICIENT CONSENSUS OR EDGE');
-safeSave();
-return;
-}
-
-if(!pending.some(p=>p.targetKey===current.time)){
-pending.push({
-targetKey:current.time,
-entryPrice:current.open,
-signal:result.signal,
-createdAt:Date.now(),
-votes:result.votes
-});
-}
-
-setText('m711-signal',result.signal+' · NEW AI');
-$('m711-signal').className='signal '+(result.signal==='GREEN'?'green':'red');
-safeSave();
-}
-
-function updateUI(cs,ctx,remaining){
-setText('m711-asset',ctx.symbol);
-setText('m711-price',Number(ctx.quote.price).toFixed(5));
-setText('m711-time','00:'+String(Math.ceil(remaining)).padStart(2,'0'));
-setText('m711-conn',ctx.quote.live?'LIVE':'HISTORY TICK');
-$('m711-conn').style.color=ctx.quote.live?'#00ef9b':'#ffd166';
-
-setText('m711-history',cs.length);
-setText('m711-samples',samples.length);
-setText('m711-win',stats.win);
-setText('m711-loss',stats.loss);
-setText('m711-pending',pending.length);
-
-const settled=stats.win+stats.loss;
-setText('m711-rate',settled?(stats.win/settled*100).toFixed(1)+'%':'--');
-setText('m711-result',lastResult);
-
-if(modelResult){
-setText('m711-accuracy',modelResult.ready?modelResult.accuracy.toFixed(1)+'%':'NOT READY');
-setText('m711-correct',modelResult.correct+' / '+modelResult.wrong);
-setText('m711-tests',modelResult.tests);
-setText('m711-coverage',modelResult.ready?modelResult.coverage.toFixed(1)+'%':'--');
-setText('m711-active',modelResult.models.length);
-setText('m711-training',modelResult.trainingSamples);
-setText('m711-validation',modelResult.validationSamples);
-setText('m711-testsize',modelResult.testSamples);
+if(p.signal===actual){
+wins++;
+correct++;
 }else{
-setText('m711-accuracy','NOT READY');
-setText('m711-active','0');
-}
-
-const regime=marketRegime(cs);
-setText('m711-regime',regime.regime);
-setText('m711-behaviour',regime.behaviour);
-
-if(!lastError){
-setText('m711-engine',modelResult?.ready?'AI MODEL READY':'AI LEARNING');
-$('m711-engine').style.color='#62e6bd';
+loss++;
 }
 }
 
-function makeReport(ctx,cs,now){
 return{
-app:'MIZAN OTC V7.1.1 INDEPENDENT AI ENGINE',
-time:new Date().toISOString(),
-symbol:ctx.symbol,
-price:ctx.quote.price,
-quoteLive:ctx.quote.live,
-historyPoints:ctx.points.length,
-historySource:ctx.source,
-initialPoints:ctx.initialLength,
-propsHistoryPoints:ctx.historyLength,
-totalCandles:cs.length,
-learningSamples:samples.length,
-memoryRevision,
-savedHypotheses,
-marketRegime:marketRegime(cs),
-aiModel:{
-type:'INDEPENDENT STATISTICAL HYPOTHESIS ENGINE',
-strategyCandidates:STRATEGIES.length,
-models:modelResult?.models||[],
-walkForwardTest:modelResult
-},
-liveStats:stats,
-sessionStats:session,
-pending,
-lastResult,
-prediction:lastPrediction,
-engineError:lastError,
-dataTimestamp:now,
-note:'Chronological training, validation and final test segments. Statistical results do not guarantee future accuracy.'
+wins,
+loss,
+tests,
+accuracy:tests?correct/tests*100:0
 };
 }
 
-function update(){
-if(!running)return;
+function storageKey(pair){
+return PREFIX+'PAIR_'+pair;
+}
+
+function readStore(pair){
 try{
-const ctx=getReactData();
-if(!ctx){
-setText('m711-conn','NO CHART DATA');
-return;
-}
-if(!ctx.quote){
-setText('m711-conn','WAITING PRICE');
-return;
-}
-
-if(ctx.symbol!==lastAsset){
-if(lastAsset)safeSave();
-lastAsset=ctx.symbol;
-candlesMap=new Map();
-loadPair(ctx.symbol);
-setText('m711-asset',ctx.symbol);
-showWait('LOADING PAIR MEMORY');
-}
-
-ingest(ctx.points,ctx.quote);
-const cs=getCandles();
-if(!cs.length)return;
-
-const now=normalizeTime(ctx.quote.time);
-const price=Number(ctx.quote.price);
-if(!Number.isFinite(now)||!Number.isFinite(price))return;
-
-const currentKey=Math.floor(now/60)*60;
-const current=candlesMap.get(currentKey);
-if(!current)return;
-
-const remaining=Math.max(0,60-(now%60));
-const closed=cs.filter(c=>c.time<currentKey);
-
-if(closed.length>=MIN_HISTORY){
-if(!modelResult||lastClosedCount!==closed.length){
-rebuildAI(closed);
-}
-processClosed(cs,currentKey);
-if(lastForecastKey!==currentKey)forecast(current,closed);
-}else{
-showWait('COLLECTING HISTORICAL DATA: '+closed.length+'/'+MIN_HISTORY);
-}
-
-updateUI(cs,ctx,remaining);
-lastReport=makeReport(ctx,cs,now);
-}catch(error){
-showEngineError(error);
+return JSON.parse(localStorage.getItem(storageKey(pair))||'{}')||{};
+}catch(e){
+return{};
 }
 }
 
-function startDrag(){
-const drag=$('m711-drag');
-let dragging=false;
-let pointerId=null;
-let dx=0,dy=0;
-
-function clampPosition(x,y){
-const w=panel.offsetWidth;
-const h=panel.offsetHeight;
-return{
-left:clamp(x,0,Math.max(0,innerWidth-w)),
-top:clamp(y,0,Math.max(0,innerHeight-Math.min(h,80)))
-};
-}
-
-drag.addEventListener('pointerdown',e=>{
-if(e.target.closest('button'))return;
-if(e.pointerType==='mouse'&&e.button!==0)return;
-dragging=true;
-pointerId=e.pointerId;
-const r=panel.getBoundingClientRect();
-dx=e.clientX-r.left;
-dy=e.clientY-r.top;
-try{drag.setPointerCapture(pointerId);}catch(err){}
-e.preventDefault();
-});
-
-drag.addEventListener('pointermove',e=>{
-if(!dragging||e.pointerId!==pointerId)return;
-const pos=clampPosition(e.clientX-dx,e.clientY-dy);
-panel.style.left=pos.left+'px';
-panel.style.top=pos.top+'px';
-});
-
-function stopDrag(e){
-if(!dragging)return;
-if(e&&pointerId!==null&&e.pointerId!==pointerId)return;
-dragging=false;
+function writeStore(pair,data){
 try{
-if(pointerId!==null&&drag.hasPointerCapture(pointerId)){
-drag.releasePointerCapture(pointerId);
-}
-}catch(err){}
-pointerId=null;
-savePosition();
-}
-
-drag.addEventListener('pointerup',stopDrag);
-drag.addEventListener('pointercancel',stopDrag);
-drag.addEventListener('lostpointercapture',()=>{
-if(dragging){
-dragging=false;
-pointerId=null;
-savePosition();
-}
-});
-
-window.addEventListener('resize',()=>{
-const r=panel.getBoundingClientRect();
-const pos=clampPosition(r.left,r.top);
-panel.style.left=pos.left+'px';
-panel.style.top=pos.top+'px';
-savePosition();
-});
-}
-
-$('m711-min').onclick=()=>{
-panel.classList.toggle('min');
-requestAnimationFrame(()=>{
-const r=panel.getBoundingClientRect();
-panel.style.left=clamp(r.left,0,Math.max(0,innerWidth-panel.offsetWidth))+'px';
-panel.style.top=clamp(r.top,0,Math.max(0,innerHeight-60))+'px';
-savePosition();
-});
-};
-
-$('m711-close').onclick=()=>{
-running=false;
-clearInterval(timer);
-safeSave();
-savePosition();
-panel.remove();
-document.getElementById(STYLE)?.remove();
-};
-
-$('m711-reset').onclick=()=>{
-if(!lastAsset){
-alert('কোনো Pair শনাক্ত হয়নি।');
-return;
-}
-if(!confirm('শুধু '+lastAsset+' পেয়ারের AI Memory, Win/Loss ও Pending Reset করবেন?'))return;
-clearPairMemory(lastAsset);
-resetState();
-showWait('PAIR AI MEMORY RESET');
-setText('m711-win','0');
-setText('m711-loss','0');
-setText('m711-rate','--');
-setText('m711-pending','0');
-setText('m711-samples','0');
-setText('m711-active','0');
-setText('m711-accuracy','NOT READY');
-setText('m711-correct','0 / 0');
-setText('m711-tests','0');
-setText('m711-coverage','--');
-setText('m711-memory','RESET');
-safeSave();
-};
-
-$('m711-resetall').onclick=()=>{
-if(!confirm('সতর্কতা: V7.1-এর সব পেয়ারের AI Memory, Win/Loss ও Pending মুছে যাবে। নিশ্চিত?'))return;
-try{
-const keys=[];
-for(let i=0;i<localStorage.length;i++){
-const key=localStorage.key(i);
-if(key&&key.startsWith(PREFIX))keys.push(key);
-}
-for(const key of keys)localStorage.removeItem(key);
+localStorage.setItem(storageKey(pair),JSON.stringify(data));
 }catch(e){}
-session={win:0,loss:0,draw:0};
-resetState();
-showWait('ALL AI MEMORY RESET');
-setText('m711-win','0');
-setText('m711-loss','0');
-setText('m711-rate','--');
-setText('m711-pending','0');
-setText('m711-samples','0');
-setText('m711-active','0');
-setText('m711-accuracy','NOT READY');
-setText('m711-correct','0 / 0');
-setText('m711-tests','0');
-setText('m711-coverage','--');
-setText('m711-memory','ALL RESET');
+}
+
+function resolvePending(pair,candles){
+const s=readStore(pair);
+if(!s.pending||!Array.isArray(candles))return s;
+
+const c=candles.find(x=>x.time===s.pending.targetTime);
+if(!c)return s;
+
+const actual=
+c.close>c.open?'GREEN':
+c.close<c.open?'RED':'DRAW';
+
+s.stats=s.stats||{win:0,loss:0,draw:0};
+
+if(actual==='DRAW')s.stats.draw++;
+else if(actual===s.pending.signal)s.stats.win++;
+else s.stats.loss++;
+
+s.lastResult={
+actual,
+predicted:s.pending.signal,
+time:c.time
 };
 
-$('m711-save').onclick=()=>{
-safeSave();
-setText('m711-save','SAVED');
-setTimeout(()=>{
-if($('m711-save'))setText('m711-save','SAVE MEMORY');
-},1200);
+s.pending=null;
+writeStore(pair,s);
+return s;
+}
+
+function savePending(pair,pred,lastTime){
+if(pred.signal==='WAIT')return;
+
+const s=readStore(pair);
+const targetTime=lastTime+60;
+
+if(s.pending&&s.pending.targetTime===targetTime)return;
+
+s.pending={
+signal:pred.signal,
+targetTime,
+created:Date.now(),
+confidence:pred.confidence
 };
 
-$('m711-copy').onclick=()=>{
-const report=JSON.stringify(lastReport,null,2);
-const fallback=()=>{
-const t=document.createElement('textarea');
-t.value=report;
-t.style.position='fixed';
-t.style.opacity='0';
-document.body.appendChild(t);
-t.select();
-try{document.execCommand('copy');}catch(e){}
-t.remove();
-setText('m711-copy','COPIED');
-setTimeout(()=>{
-if($('m711-copy'))setText('m711-copy','COPY REPORT');
-},1500);
+writeStore(pair,s);
+}
+
+function reportText(){
+const s=readStore(currentPair);
+const st=s.stats||{win:0,loss:0,draw:0};
+const total=st.win+st.loss;
+
+return[
+'MIZAN CANDLE POWER AI V1.0',
+'PAIR: '+currentPair,
+'CANDLES: '+lastCandles.length,
+'WIN: '+st.win,
+'LOSS: '+st.loss,
+'DRAW: '+st.draw,
+'WIN RATE: '+(total?(st.win/total*100).toFixed(2):'0.00')+'%',
+'LAST RESULT: '+(s.lastResult?JSON.stringify(s.lastResult):'N/A'),
+'MODE: ADAPTIVE HISTORICAL POWER MATCHING'
+].join('\n');
+}
+
+const style=document.createElement('style');
+style.id=STYLE_ID;
+style.textContent=`
+#${ID}{
+position:fixed;
+z-index:2147483646;
+top:70px;
+right:12px;
+width:310px;
+max-width:calc(100vw - 20px);
+background:rgba(12,18,29,.94);
+color:#eaf1ff;
+border:1px solid rgba(123,158,210,.38);
+border-radius:14px;
+box-shadow:0 12px 40px #0008;
+font:12px/1.4 Arial,sans-serif;
+backdrop-filter:blur(14px);
+overflow:hidden;
+touch-action:pan-y
+}
+#${ID} *{box-sizing:border-box}
+#${ID} .hd{
+display:flex;
+align-items:center;
+justify-content:space-between;
+padding:9px 10px;
+background:linear-gradient(100deg,#162b45,#172033);
+cursor:move;
+user-select:none
+}
+#${ID} .brand{font-weight:800;letter-spacing:.35px;font-size:12px}
+#${ID} .sub{font-size:9px;color:#91a8c8}
+#${ID} button{
+border:1px solid #ffffff24;
+background:#ffffff0d;
+color:#eaf1ff;
+border-radius:7px;
+padding:4px 7px;
+font-size:10px
+}
+#${ID} .body{padding:10px}
+#${ID} .pair{
+display:flex;
+justify-content:space-between;
+color:#9eb2d0;
+margin-bottom:7px
+}
+#${ID} .signal{
+border:1px solid #ffffff20;
+border-radius:10px;
+padding:10px;
+text-align:center;
+margin-bottom:8px;
+background:#ffffff08
+}
+#${ID} .signal strong{
+display:block;
+font-size:22px;
+letter-spacing:1px
+}
+#${ID} .green{color:#32e6a1}
+#${ID} .red{color:#ff637d}
+#${ID} .wait{color:#ffd36b}
+#${ID} .grid{
+display:grid;
+grid-template-columns:1fr 1fr;
+gap:6px
+}
+#${ID} .tile{
+background:#ffffff09;
+border:1px solid #ffffff12;
+border-radius:8px;
+padding:7px
+}
+#${ID} .tile small{
+display:block;
+color:#91a8c8;
+font-size:9px
+}
+#${ID} .tile b{font-size:14px}
+#${ID} .bar{
+height:6px;
+background:#29364b;
+border-radius:8px;
+overflow:hidden;
+margin-top:5px
+}
+#${ID} .bar i{
+display:block;
+height:100%;
+background:linear-gradient(90deg,#2be0a0,#4b9dff)
+}
+#${ID} .stats{
+margin-top:8px;
+padding:7px;
+border-radius:8px;
+background:#ffffff08;
+color:#b7c7df;
+font-size:10px
+}
+#${ID} .actions{
+display:flex;
+gap:5px;
+flex-wrap:wrap;
+margin-top:8px
+}
+#${ID} .foot{
+font-size:9px;
+color:#8296b3;
+margin-top:7px;
+text-align:center
+}
+#${ID}.mini{width:190px}
+#${ID}.mini .body{display:none}
+#${ID} .x{color:#ff9ba9}
+`;
+document.head.appendChild(style);
+
+const panel=document.createElement('div');
+panel.id=ID;
+panel.innerHTML=`
+<div class="hd" id="${ID}-drag">
+<div>
+<div class="brand">MIZAN CANDLE POWER AI</div>
+<div class="sub">ADAPTIVE POWER ENGINE · V${VERSION}</div>
+</div>
+<div>
+<button id="${ID}-min">−</button>
+<button class="x" id="${ID}-close">×</button>
+</div>
+</div>
+<div class="body">
+<div class="pair">
+<span id="${ID}-pair">PAIR: DETECTING</span>
+<span id="${ID}-data">DATA: --</span>
+</div>
+<div class="signal">
+<div class="sub">NEXT CANDLE PREDICTION</div>
+<strong id="${ID}-signal" class="wait">WAIT</strong>
+<span id="${ID}-conf">Confidence: --</span>
+</div>
+<div class="grid">
+<div class="tile">
+<small>LAST CANDLE POWER</small>
+<b id="${ID}-power">--</b>
+<div class="bar"><i id="${ID}-powerbar" style="width:0%"></i></div>
+</div>
+<div class="tile">
+<small>BODY STRENGTH</small>
+<b id="${ID}-body">--</b>
+</div>
+<div class="tile">
+<small>UPPER / LOWER WICK</small>
+<b id="${ID}-wick">--</b>
+</div>
+<div class="tile">
+<small>RANGE EXPANSION</small>
+<b id="${ID}-range">--</b>
+</div>
+<div class="tile">
+<small>HISTORICAL MATCHES</small>
+<b id="${ID}-matches">--</b>
+</div>
+<div class="tile">
+<small>UP / DOWN PROBABILITY</small>
+<b id="${ID}-prob">--</b>
+</div>
+</div>
+<div class="stats" id="${ID}-stats">
+WIN 0 · LOSS 0 · DRAW 0 · WIN RATE 0%
+</div>
+<div class="actions">
+<button id="${ID}-copy">COPY REPORT</button>
+<button id="${ID}-reset">RESET PAIR</button>
+<button id="${ID}-resetall">RESET ALL</button>
+</div>
+<div class="foot" id="${ID}-status">
+Waiting for chart history…
+</div>
+</div>
+`;
+document.body.appendChild(panel);
+
+function renderError(msg){
+$(ID+'-status').textContent=msg;
+}
+
+function render(){
+const pair=pairName();
+
+if(pair!==currentPair){
+currentPair=pair;
+lastSignature='';
+}
+
+const points=findHistory();
+
+if(!points){
+$(ID+'-pair').textContent='PAIR: '+pair;
+renderError('HISTORY NOT FOUND · chart data unavailable');
+return;
+}
+
+const candles=makeCandles(points);
+lastCandles=candles;
+
+$(ID+'-pair').textContent='PAIR: '+pair;
+$(ID+'-data').textContent='DATA: '+candles.length;
+
+if(candles.length<55){
+renderError('Need at least 55 closed M1 candles');
+return;
+}
+
+const signature=
+pair+'|'+candles.length+'|'+
+candles[candles.length-1].time+'|'+
+candles[candles.length-1].close;
+
+if(signature===lastSignature)return;
+lastSignature=signature;
+
+const samples=buildSamples(candles);
+const lastIndex=candles.length-1;
+const f=features(candles,lastIndex);
+
+if(!f){
+renderError('Feature calculation pending');
+return;
+}
+
+const pred=predict(f,samples);
+const stats=resolvePending(pair,candles);
+
+savePending(pair,pred,candles[lastIndex].time);
+
+const sig=$(ID+'-signal');
+sig.textContent=pred.signal;
+sig.className=
+pred.signal==='GREEN'?'green':
+pred.signal==='RED'?'red':'wait';
+
+$(ID+'-conf').textContent='Confidence: '+pred.confidence+'%';
+$(ID+'-power').textContent=fmt(f.power,1)+'/100';
+$(ID+'-powerbar').style.width=clamp(f.power,0,100)+'%';
+$(ID+'-body').textContent=fmt(f.details.bodyRatio*100,1)+'%';
+
+$(ID+'-wick').textContent=
+fmt(f.details.upper*100,0)+'% / '+
+fmt(f.details.lower*100,0)+'%';
+
+$(ID+'-range').textContent=fmt(f.details.expansion,2)+'×';
+$(ID+'-matches').textContent=pred.count+' / '+samples.length;
+$(ID+'-prob').textContent=pred.up+'% / '+pred.down+'%';
+
+const st=stats.stats||{win:0,loss:0,draw:0};
+const total=st.win+st.loss;
+
+$(ID+'-stats').textContent=
+'WIN '+st.win+
+' · LOSS '+st.loss+
+' · DRAW '+st.draw+
+' · WIN RATE '+(total?(st.win/total*100).toFixed(1):'0.0')+'%'+
+(stats.pending?' · PENDING':'');
+
+const wf=walkForward(candles,samples);
+
+$(ID+'-status').textContent=
+'Walk-forward: '+wf.accuracy.toFixed(1)+'%'+
+' · '+wf.tests+' tests'+
+' · Samples '+samples.length+
+' · '+new Date().toLocaleTimeString();
+}
+
+function resetPair(){
+localStorage.removeItem(storageKey(currentPair));
+lastSignature='';
+renderError('Pair memory and stats reset');
+}
+
+function resetAll(){
+for(let i=localStorage.length-1;i>=0;i--){
+const k=localStorage.key(i);
+if(k&&k.startsWith(PREFIX))localStorage.removeItem(k);
+}
+lastSignature='';
+renderError('All MIZAN Candle Power data reset');
+}
+
+$(ID+'-min').onclick=()=>{
+isMin=!isMin;
+panel.classList.toggle('mini',isMin);
+$(ID+'-min').textContent=isMin?'+':'−';
 };
 
+$(ID+'-close').onclick=()=>{
+if(timer)clearInterval(timer);
+panel.remove();
+style.remove();
+};
+
+$(ID+'-copy').onclick=()=>{
+const t=reportText();
 if(navigator.clipboard?.writeText){
-navigator.clipboard.writeText(report).then(()=>{
-setText('m711-copy','COPIED');
-setTimeout(()=>{
-if($('m711-copy'))setText('m711-copy','COPY REPORT');
-},1500);
-}).catch(fallback);
-}else fallback();
+navigator.clipboard.writeText(t)
+.then(()=>renderError('Report copied'))
+.catch(()=>prompt('Copy report',t));
+}else{
+prompt('Copy report',t);
+}
 };
 
-loadPosition();
-startDrag();
+$(ID+'-reset').onclick=()=>{
+if(confirm('Reset memory and statistics for '+currentPair+'?')){
+resetPair();
+}
+};
 
-timer=setInterval(update,700);
-update();
+$(ID+'-resetall').onclick=()=>{
+if(confirm('Reset ALL MIZAN Candle Power pair memories and statistics?')){
+resetAll();
+}
+};
 
-window.addEventListener('pagehide',()=>{
-safeSave();
-savePosition();
+const head=$(ID+'-drag');
+
+head.addEventListener('pointerdown',e=>{
+if(e.target.closest('button'))return;
+const r=panel.getBoundingClientRect();
+drag={x:e.clientX-r.left,y:e.clientY-r.top};
+head.setPointerCapture(e.pointerId);
 });
+
+head.addEventListener('pointermove',e=>{
+if(!drag)return;
+panel.style.left=clamp(e.clientX-drag.x,0,innerWidth-panel.offsetWidth)+'px';
+panel.style.top=clamp(e.clientY-drag.y,0,innerHeight-45)+'px';
+panel.style.right='auto';
+});
+
+head.addEventListener('pointerup',()=>drag=null);
+head.addEventListener('pointercancel',()=>drag=null);
+
+render();
+
+timer=setInterval(()=>{
+try{
+render();
+}catch(e){
+renderError('ENGINE ERROR: '+(e?.message||String(e)));
+}
+},POLL_MS);
 
 })();
