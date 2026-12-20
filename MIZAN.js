@@ -1,1 +1,260 @@
-javascript:(()=>{if(window.QP){QP();return}let%20D=document,N=t=>D.createElement(t),I=i=>D.getElementById(i),n=Math.min,X=Math.max,AB=Math.abs,R=Math.round,P=N('div');P.className='q';P.style.cssText='position:fixed;z-index:999999;left:5px;top:5px;background:black;color:white;font:14px%20arial;padding:7px;border:2px%20solid%20lime;max-width:92vw';P.innerHTML='<style>.q%20button{min-width:44px;height:42px;font-size:17px;margin:3px}</style>Power%20<span%20id=qs>Start</span>%20<button%20id=qx>X</button>';D.body.append(P);let%20S=I('qs'),O=N('canvas'),T,F,C=N('canvas'),A=null,LS=0;O.style.cssText='position:fixed;z-index:999998;pointer-events:none';D.body.append(O);window.QP=()=>{clearInterval(T);P.remove();O.remove();window.QP=0};I('qx').onclick=QP;let%20G=(d,W,H,s)=>{let%20m=new%20Int8Array(W*H),e=new%20Uint8Array(W*H),o=[],i,x,y,p;for(i=0,p=0;i<W*H;i++,p+=4){let%20r=d[p],g=d[p+1],b=d[p+2];if(d[p+3]>49){if(g>70&&g>r+55&&g>b+12)m[i]=1;else%20if(r>70&&r>g+55&&r>b+25)m[i]=2}}for(y=0;y<H;y++){x=0;while(x<W){let%20c=m[y*W+x],f=x;if(!c){x++;continue}while(f<W&&m[y*W+f]==c)f++;if(f-x>70*s)for(i=x;i<f;i++)m[y*W+i]=0;x=f}}for(let%20a=0;a<W*H;a++){if(!m[a]||e[a])continue;let%20c=m[a],st=[a],Q={},t=1e9,bo=-1;e[a]=1;while(st.length){let%20q=st.pop(),qy=~~(q/W),qx=q-qy*W;t=n(t,qy);bo=X(bo,qy);let%20w=Q[qy]||(Q[qy]=[0,qx,qx]);w[0]++;w[1]=n(w[1],qx);w[2]=X(w[2],qx);[1,-1,W,-W,2*W,-2*W,~~(3*s)*W,-~~(3*s)*W].forEach(z=>{z+=q;if(z>=0&&z<W*H&&m[z]==c&&!e[z]){e[z]=1;st.push(z)}})}let%20ys=Object.keys(Q).map(Number),mx=0;ys.forEach(y=>mx=X(mx,Q[y][0]));if(mx<X(2,1.5*s)||mx>42*s)continue;let%20w=ys.filter(y=>Q[y][0]>=mx*.65),bt=n(...w),bb=X(...w);if(w.length<(bb-bt+1)*.5)continue;let%20l=1e9,r=-1;w.forEach(y=>{l=n(l,Q[y][1]);r=X(r,Q[y][2])});if(r-l>47*s)continue;o.push([c,(l+r)/2,t,bo,bt,bb])}o.sort((a,b)=>a[1]-b[1]);return%20o.filter((a,i)=>!i||a[1]-o[i-1][1]>2.5*s)};let%20E=()=>{let%20g=D.getElementById('graph')||D.body,fd=[],sn=new%20WeakSet,sc=(o,d)=>{if(!o||typeof%20o!='object'||d>9||sn.has(o))return;sn.add(o);if(Array.isArray(o)){if(o.length>10&&o.some(x=>x&&typeof%20x=='object'&&'time'%20in%20x&&'value'%20in%20x))fd.push(o);for(let%20i=0;i<n(o.length,5);i++)sc(o[i],d+1);return}Object.keys(o).slice(0,100).forEach(k=>{try{sc(o[k],d+1)}catch(e){}})};[g,...[...g.querySelectorAll('*')].slice(0,300)].forEach(el=>Object.keys(el).forEach(k=>{if(k.startsWith('__reactProps$')||k.startsWith('__reactFiber$'))try{sc(el[k],0)}catch(e){}}));Object.keys(window).forEach(k=>{if(/store|redux/i.test(k))try{let%20x=window[k];sc(x&&typeof%20x.getState=='function'?x.getState():x,0)}catch(e){}});return%20fd.sort((a,b)=>b.length-a.length)[0]};let%20KD=()=>{let%20now=Date.now(),lt=A&&A.length?+A[A.length-1].time:0;lt=lt>1e12?lt/1000:lt;if(!A||now-LS>18000||(now-LS>5000&&lt&&now/1000-lt>15)){let%20a=E();LS=now;if(a)A=a}if(!A)return%20null;let%20m={};A.map(x=>[+x.time,+x.value]).filter(x=>isFinite(x[0])&&isFinite(x[1])).sort((a,b)=>a[0]-b[0]).forEach(x=>{let%20t=Math.floor((x[0]>1e12?x[0]/1000:x[0])/60)*60,p=x[1],c=m[t]||(m[t]=[t,p,p,p,p]);c[2]=X(c[2],p);c[3]=n(c[3],p);c[4]=p});let%20K=Object.values(m).sort((a,b)=>a[0]-b[0]);return%20K.length>4?K:null};let%20MD=a=>a.length?a.slice().sort((x,y)=>x-y)[a.length>>1]:0;let%20AL=(l,K,s)=>{let%20ds=[];for(let%20i=1;i<l.length;i++)ds.push(l[i][1]-l[i-1][1]);let%20pi=MD(ds)||1;pi=MD(ds.map(v=>v/X(1,R(v/pi))))||pi;l.forEach(a=>a[6]=R((a[1]-l[0][1])/pi));let%20B=null,need=X(5,n(l.length,K.length)-4);for(let%20j=-2;j<K.length;j++){let%20ps=[];l.forEach(a=>{let%20k=K[j+a[6]];if(k)ps.push([a,k,0])});if(ps.length<need)continue;let%20rs=ps.filter(q=>{let%20d=AB(q[1][4]-q[1][1]);return%20d&&((q[1][4]>=q[1][1]?1:2)==q[0][0])}),bg=rs.filter(q=>q[0][5]-q[0][4]+1>7*s);if(bg.length>=5)rs=bg;if(rs.length<4)continue;let%20k2=MD(rs.map(q=>(q[0][5]-q[0][4]+1)/AB(q[1][4]-q[1][1]))),sc=0,mt=0;ps.forEach(q=>{let%20a=q[0],k=q[1],h=a[5]-a[4]+1,d=AB(k[4]-k[1]),ok=!d||(k[4]>=k[1]?1:2)==a[0],pr=X(k2*d,s),er=AB(h-pr),gd=ok&&er<=X(7,.28*X(h,pr));q[2]=gd||(ok&&k==K[K.length-1]);if(gd)mt++;sc+=(ok?1:0)+(gd?3:0)-n(1,er/X(h,pr))});if(!B||sc>B[0])B=[sc,ps,mt,j]}return%20B};let%20Q=()=>{try{let%20cs=[...D.querySelectorAll('canvas')].filter(c=>c!=O&&c.clientWidth>180&&c.clientHeight>120&&c.width>99),B=null,er='';cs.forEach(c=>{try{let%20r=c.getBoundingClientRect(),k=n(1,1800/c.width);C.width=c.width*k;C.height=c.height*k;let%20x=C.getContext('2d',{willReadFrequently:true}),s=C.width/r.width;x.fillStyle='rgb(28,31,46)';x.fillRect(0,0,C.width,C.height);x.drawImage(c,0,0,C.width,C.height);let%20l=G(x.getImageData(0,0,C.width,C.height).data,C.width,C.height,s);if(!B||l.length>B[0].length)B=[l,r.left,r.top,r.width,r.height,s]}catch(e){er=e.message}});if(!B||!B[0].length){O.width=1;S.textContent='No%20candle%20cv='+cs.length+(er?'%20'+er:'');return}let[l,lf,tp,wd,ht,s]=B,K=KD();if(!K){O.width=1;S.textContent='Data%20not%20found';return}let%20dc=0;K.forEach(c=>c.slice(1).forEach(p=>{let%20z=(''+R(p*1e6)/1e6).split('.')[1];dc=X(dc,z?z.length:0)}));let%20tk=Math.pow(10,-dc),b=AL(l,K,s);if(!b||b[2]<b[1].length*.65||b[2]<5){O.width=1;if(Date.now()-LS>5000)LS=0;S.textContent='Match%20low%20'+(b?b[2]+'/'+b[1].length:'0')+'%20-%201m%20chart';return}S.textContent=l.length+'%20ACTUAL%20match%20'+b[2]+'/'+b[1].length;O.style.left=lf+'px';O.style.top=tp+'px';O.width=wd;O.height=ht;let%20x=O.getContext('2d');x.font='bold%2011px%20sans-serif';x.textAlign='center';x.lineWidth=3;x.strokeStyle='black';b[1].forEach(q=>{if(!q[2])return;let%20a=q[0],t=R(AB(q[1][4]-q[1][1])/tk)*10,y=a[0]==1?X(11,a[2]/s-3):n(ht-2,a[3]/s+13);x.strokeText(t,a[1]/s,y);x.fillStyle=a[0]==1?'lime':'red';x.fillText(t,a[1]/s,y)})}catch(e){S.textContent='Err:%20'+e.message}};F=()=>requestAnimationFrame(Q);F();T=setInterval(F,1500)})()
+/*
+  MIZAN.js — Candle Power All-in-One প্যানেল
+  --------------------------------------------
+  Quotex-এর পেজের ভেতরে থাকা আসল দামের ডাটা (time/value) থেকে
+  ১ মিনিটের ক্যান্ডেল বানিয়ে আলাদা প্যানেলে আঁকে।
+
+  মোড ৪টা:
+    Body = |Close - Open|                          (বডির পাওয়ার, পয়েন্টে)
+    %    = Body / (High - Low) x 100               (বডি রেঞ্জের কত শতাংশ)
+    Wick = উপরে উপরের উইক, নিচে নিচের উইক       (দুটোই পয়েন্টে)
+    ATR  = Body / আগের ১৪টা ক্যান্ডেলের গড় রেঞ্জ  (যেমন 2.1x)
+
+  এটা শুধু পড়ে আর আঁকে। কোনো ট্রেড করে না, সিগন্যাল দেয় না,
+  কোথাও ডাটা পাঠায় না, পাসওয়ার্ড বা অ্যাকাউন্টের কিছু ছোঁয় না।
+  বুকমার্কটা আবার চালালে প্যানেল বন্ধ হয়ে যাবে।
+*/
+(() => {
+  // আগে থেকে চালু থাকলে বন্ধ করো (টগল)
+  if (window.QP) { window.QP(); return; }
+
+  const MODES = ['Body', '%', 'Wick', 'ATR'];
+  const SIZES = [[94, 58], [94, 80], [72, 44]];   // প্যানেলের মাপ: [চওড়া vw, লম্বা vh]
+  let mode = 0;          // কোন মোডে আছি
+  let count = 22;        // কয়টা ক্যান্ডেল দেখাব
+  let size = 0;          // SIZES-এর কোনটা
+  let points = null;     // পেজ থেকে পাওয়া time/value অ্যারে (ক্যাশ)
+  let nextScan = 0;      // আবার কখন খুঁজব
+  let timer = null;
+
+  // ---------- প্যানেল বানানো ----------
+  const panel = document.createElement('div');
+  panel.className = 'q';
+  panel.style =
+    'position:fixed;z-index:999;left:3vw;top:10vh;width:94vw;height:58vh;' +
+    'background:black;border:2px solid lime;border-radius:10px;' +
+    'display:flex;flex-direction:column;touch-action:none;font-family:arial';
+  panel.innerHTML =
+    '<style>.q button{padding:8px 10px;font-size:14px}</style>' +
+    '<div style="display:flex;gap:3px;padding:4px;align-items:center">' +
+      '<b id="qs" style="flex:1;color:lime"></b>' +
+      '<button id="qd">Hide</button><button id="qx">X</button></div>' +
+    '<div style="display:flex;gap:3px;padding:0 4px 4px">' +
+      '<button id="q0">Body</button><button id="q1">%</button>' +
+      '<button id="q2">Wick</button><button id="q3">ATR</button>' +
+      '<button id="qm">-</button><button id="qn">+</button>' +
+      '<button id="qz">Size</button></div>' +
+    '<div id="qi" style="color:#ccc;font-size:11px;padding:0 6px 3px"></div>';
+
+  const canvas = document.createElement('canvas');
+  canvas.style = 'flex:1;width:100%';
+  panel.append(canvas);
+
+  // Hide করলে এই গোল P বোতামটা থাকে
+  const ball = document.createElement('div');
+  ball.textContent = 'P';
+  ball.style =
+    'position:fixed;z-index:999;left:8px;top:80px;padding:15px;border-radius:50%;' +
+    'background:black;color:lime;border:2px solid lime;display:none;' +
+    'font-size:20px;touch-action:none';
+  document.body.append(panel, ball);
+
+  const $ = id => document.getElementById(id);
+  const status = $('qs'), info = $('qi');
+  const modeButtons = [$('q0'), $('q1'), $('q2'), $('q3')];
+
+  window.QP = () => { clearInterval(timer); panel.remove(); ball.remove(); window.QP = 0; };
+  $('qx').onclick = () => window.QP();
+  $('qd').onclick = () => {
+    ball.style.left = panel.style.left;
+    ball.style.top = panel.style.top;
+    panel.style.display = 'none';
+    ball.style.display = 'block';
+  };
+  $('qm').onclick = () => { count = Math.max(10, count - 6); draw(); };
+  $('qn').onclick = () => { count = Math.min(40, count + 6); draw(); };
+  $('qz').onclick = () => {
+    size = (size + 1) % SIZES.length;
+    panel.style.width = SIZES[size][0] + 'vw';
+    panel.style.height = SIZES[size][1] + 'vh';
+    draw();
+  };
+  modeButtons.forEach((b, i) => b.onclick = () => { mode = i; draw(); });
+
+  // ---------- আঙুল দিয়ে টানা (drag) ----------
+  function draggable(el) {
+    let sx, sy, ox, oy, moved;
+    el.onpointerdown = e => {
+      if (e.target.tagName == 'BUTTON') return;   // বোতামে ট্যাপ মানে টানা নয়
+      sx = e.clientX; sy = e.clientY;
+      ox = el.offsetLeft; oy = el.offsetTop; moved = 0;
+    };
+    el.onpointermove = e => {
+      if (sx == null) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      moved = Math.max(moved, Math.abs(dx), Math.abs(dy));
+      // স্ক্রিনের বাইরে পুরো হারিয়ে যেতে দিও না
+      el.style.left = Math.min(innerWidth - 60, Math.max(0, ox + dx)) + 'px';
+      el.style.top = Math.min(innerHeight - 50, Math.max(0, oy + dy)) + 'px';
+    };
+    el.onpointerup = () => {
+      if (el == ball && moved < 8) {          // P-তে ট্যাপ (টানা নয়) = প্যানেল ফেরত
+        panel.style.display = 'flex';
+        ball.style.display = 'none';
+        draw();
+      }
+      sx = null;
+    };
+  }
+  draggable(panel);
+  draggable(ball);
+
+  // ---------- পেজের ভেতর থেকে আসল ডাটা খোঁজা ----------
+  // তোমার MIZAN স্ক্রিপ্টের পদ্ধতিই: #graph-এর React props/fiber-এর ভেতরে
+  // time/value ওয়ালা সবচেয়ে বড় অ্যারেটা খোঁজা।
+  function findPoints() {
+    const graph = document.getElementById('graph') || document.body;
+    const found = [], seen = new WeakSet();
+    function scan(o, depth) {
+      if (!o || typeof o != 'object' || depth > 9 || seen.has(o)) return;
+      seen.add(o);
+      if (Array.isArray(o)) {
+        if (o[10] && o.some(x => x && x.time && x.value)) found.push(o);
+        o.slice(0, 5).forEach(x => scan(x, depth + 1));
+        return;
+      }
+      Object.keys(o).slice(0, 100).forEach(k => {
+        try { scan(o[k], depth + 1); } catch (e) {}
+      });
+    }
+    [graph, ...graph.querySelectorAll('*')].slice(0, 300).forEach(el =>
+      Object.keys(el).forEach(k => {
+        if (k.startsWith('__r')) { try { scan(el[k], 0); } catch (e) {} }
+      }));
+    return found.sort((a, b) => b.length - a.length)[0];
+  }
+
+  // time/value পয়েন্টগুলোকে ১ মিনিটের ক্যান্ডেলে সাজানো
+  // প্রতিটা ক্যান্ডেল: [সময়, Open, High, Low, Close]
+  function getCandles() {
+    if (!points || Date.now() > nextScan) {
+      points = findPoints() || points;
+      nextScan = Date.now() + 15000;          // প্রতি ১৫ সেকেন্ডে আবার খোঁজা
+    }
+    if (!points) return null;
+    const byMinute = {};
+    [...points].sort((a, b) => a.time - b.time).forEach(x => {
+      const t = Math.floor(x.time / (x.time > 1e12 ? 1000 : 1) / 60) * 60;
+      const p = +x.value;
+      const c = byMinute[t] || (byMinute[t] = [t, p, p, p, p]);
+      c[2] = Math.max(c[2], p);               // High
+      c[3] = Math.min(c[3], p);               // Low
+      c[4] = p;                               // Close (শেষ দাম)
+    });
+    return Object.values(byMinute);
+  }
+
+  // ---------- হিসাব ----------
+  const bodyOf = c => Math.abs(c[4] - c[1]);
+  const rangeOf = c => c[2] - c[3];
+  const upperWick = c => c[2] - Math.max(c[1], c[4]);
+  const lowerWick = c => Math.min(c[1], c[4]) - c[3];
+  // ATR = আগের ১৪টা শেষ হওয়া ক্যান্ডেলের গড় রেঞ্জ (নিজেকে ধরা হয় না,
+  // তাই লাইভ ক্যান্ডেলের ক্ষেত্রেও আগের ১৪টাই)। ১৪টার কম থাকলে যতটা আছে।
+  function atrOf(all, i) {
+    const prev = all.slice(Math.max(0, i - 14), i);
+    if (!prev.length) return rangeOf(all[i]) || 1e-9;
+    return prev.reduce((s, c) => s + rangeOf(c), 0) / prev.length || 1e-9;
+  }
+  // সবচেয়ে ছোট টিক = ১০ পয়েন্ট (AUD/USD-তে 0.00001 = 10, তাই 0.00083 = 830)
+  const tickOf = price => price < 10 ? 1e-5 : price < 1000 ? 1e-3 : 0.01;
+
+  // ---------- আঁকা ----------
+  function draw() {
+    try {
+      const sec = 59 - Math.floor(Date.now() / 1000) % 60;
+      const clock = ' 0:' + (sec < 10 ? '0' : '') + sec;
+      if (panel.style.display == 'none') return;
+
+      const all = getCandles();
+      if (!all || all.length < 3) { status.textContent = 'No data' + clock; return; }
+      const view = all.slice(-count);
+      const offset = all.length - view.length;
+      const tick = tickOf(view[0][1]);
+      const decimals = tick == 1e-5 ? 5 : tick == 1e-3 ? 3 : 2;
+      const pts = v => Math.round(v / tick) * 10;
+      const last = view[view.length - 1];
+
+      status.textContent =
+        MODES[mode] + ' ' + view.length + clock + '  ' + last[4].toFixed(decimals);
+      modeButtons.forEach((b, i) => {
+        b.style.background = i == mode ? 'lime' : '';
+        b.style.color = i == mode ? 'black' : '';
+      });
+
+      // শেষ ক্যান্ডেলের পুরো তথ্য এক লাইনে
+      const li = all.length - 1;
+      info.textContent =
+        'O ' + last[1].toFixed(decimals) + ' H ' + last[2].toFixed(decimals) +
+        ' L ' + last[3].toFixed(decimals) + ' C ' + last[4].toFixed(decimals) +
+        ' | Body ' + pts(bodyOf(last)) +
+        ' ' + Math.round(rangeOf(last) ? bodyOf(last) / rangeOf(last) * 100 : 0) + '%' +
+        ' Wick ' + pts(upperWick(last)) + '/' + pts(lowerWick(last)) +
+        ' ATR ' + (bodyOf(last) / atrOf(all, li)).toFixed(1) + 'x';
+
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      const dpr = Math.min(2, devicePixelRatio || 1);
+      canvas.width = w * dpr; canvas.height = h * dpr;
+      const x = canvas.getContext('2d');
+      x.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const hi = Math.max(...view.map(c => c[2]));
+      const lo = Math.min(...view.map(c => c[3]));
+      const top = 32, bottom = h - 48;         // লেবেল আর সময়ের জন্য জায়গা
+      const Y = p => top + (hi - p) / ((hi - lo) || 1e-9) * (bottom - top);
+      const step = w / view.length;
+
+      x.fillStyle = '#333';                    // চলতি দামের লাইন
+      x.fillRect(0, Y(last[4]), w, 1);
+      x.font = 'bold 10px arial';
+      x.textAlign = 'center';
+
+      view.forEach((c, i) => {
+        const green = c[4] >= c[1];
+        const cx = step * (i + .5);
+        const above = Y(c[2]) - 4 - i % 2 * 9;   // পাশাপাশি লেবেল যেন না লাগে
+        const below = Y(c[3]) + 13 + i % 2 * 9;
+
+        x.fillStyle = green ? 'lime' : 'red';
+        x.fillRect(cx - .5, Y(c[2]), 1, Math.max(1, Y(c[3]) - Y(c[2])));        // উইক
+        x.fillRect(cx - step * .31, Y(Math.max(c[1], c[4])),                    // বডি
+                   Math.max(3, step * .62),
+                   Math.max(2, Math.abs(Y(c[1]) - Y(c[4]))));
+
+        if (mode == 2) {                       // Wick: উপরে উপরেরটা, নিচে নিচেরটা
+          x.fillStyle = '#ff0';
+          x.fillText(pts(upperWick(c)), cx, above);
+          x.fillText(pts(lowerWick(c)), cx, below);
+        } else {
+          const text =
+            mode == 0 ? pts(bodyOf(c)) :
+            mode == 1 ? Math.round(rangeOf(c) ? bodyOf(c) / rangeOf(c) * 100 : 0) + '%' :
+                        (bodyOf(c) / atrOf(all, offset + i)).toFixed(1) + 'x';
+          x.fillStyle = green ? 'lime' : '#f66';
+          x.fillText(text, cx, green ? above : below);
+        }
+
+        if (i % Math.ceil(view.length / 6) == 0) {   // নিচে সময়
+          const d = new Date(c[0] * 1000);
+          x.fillStyle = '#888';
+          x.fillText(d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2), cx, h - 4);
+        }
+      });
+    } catch (e) {
+      status.textContent = 'Err ' + e.message;
+    }
+  }
+
+  draw();
+  timer = setInterval(draw, 1000);            // প্রতি সেকেন্ডে লাইভ আপডেট
+})();
