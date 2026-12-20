@@ -14,6 +14,13 @@
   অতীতে সত্যি কতবার ঠিক হয়েছিল তা দেখায় (নমুনার সংখ্যাসহ)।
   এটা ভবিষ্যদ্বাণী বা সিগন্যাল নয়।
 
+  পুরনো ডাটার জন্য সবার আগে Quotex-এর আসল জায়গাগুলোই দেখে:
+    state.chartSettings.chartById.*.historyPoints   (Redux)
+    stateNode.props.historyPoints                     (React কম্পোনেন্ট)
+    stateNode.plot.initialPoints                      (চার্টের plot)
+  এগুলো না পেলে আগের সাধারণ খোঁজা (time/value অ্যারে) তো আছেই।
+  Test-এর উপরে লিখে দেয় কোন উৎস থেকে কত পয়েন্ট পেয়েছে।
+
   চার্ট পেছনে টেনে পুরনো ক্যান্ডেল লোড করলে সেগুলোও ধরে ফেলে,
   আগেরগুলোর সঙ্গে মিলিয়ে (merge) পেয়ার অনুযায়ী ফোনের
   localStorage-এ জমিয়ে রাখে। তাই একবার পেছনে স্ক্রল করলেই
@@ -43,6 +50,8 @@
   let dirty = false;     // জমানো ডাটা বদলেছে, সেভ করা লাগবে
   let lastSave = 0;
   let saveNote = '';     // localStorage ভরে গেলে সতর্কতা
+  let targets = [];      // আসল জায়গার রেফারেন্স (historyPoints/initialPoints)
+  let srcInfo = { hist: 0, init: 0 };   // কোন উৎস থেকে কত পয়েন্ট (Test-এ দেখাই)
   const MAX_CANDLES = 8000;   // পেয়ারপ্রতি সর্বোচ্চ (localStorage-এর সীমার জন্য)
 
   // ---------- প্যানেল বানানো ----------
@@ -184,14 +193,199 @@
     return vals.length ? vals[vals.length >> 1] : 0;
   }
 
+
+  // ---------- আসল জায়গা থেকে পুরনো ডাটা ----------
+  // Quotex পুরনো ডাটা যেখানে রাখে, সবার আগে সরাসরি সেখানেই দেখি:
+  //   state.chartSettings.chartById.graph.historyPoints  (Redux store)
+  //   stateNode.props.historyPoints                      (React কম্পোনেন্ট)
+  //   stateNode.plot.initialPoints                       (চার্টের plot)
+  // সাধারণ খোঁজা গভীরতা/চাবির সীমায় এগুলো মিস করতে পারে, তাই
+  // এগুলো আলাদা করে, আগে। পাওয়া রেফারেন্স মনে রাখা হয়, তাই পেছনে
+  // স্ক্রল করে historyPoints বাড়লে প্রতি সেকেন্ডের সস্তা পুনঃপাঠেই
+  // নতুন পুরনো ক্যান্ডেল ধরা পড়ে, পুরো পেজ আবার খুঁজতে হয় না।
+
+  // historyPoints/initialPoints নানা আকারের হতে পারে, সবগুলোই
+  // {time, value} পয়েন্টে বদলে নিই:
+  //   [{time,value}], [{x,y}], [{t,p}], [{timestamp,price}],
+  //   [[সময়, দাম], ...], {সময়: দাম, ...}, {সময়: {value}}, 
+  //   [{time, open, high, low, close}], {points:[...]} / {data:[...]}
+  // সময় সেকেন্ড বা মিলিসেকেন্ড, দুটোই চলে।
+  function toPoints(raw) {
+    let items = [];
+    try {
+      if (!raw || typeof raw != 'object') return [];
+      if (!Array.isArray(raw)) {
+        if (Array.isArray(raw.points)) raw = raw.points;
+        else if (Array.isArray(raw.data)) raw = raw.data;
+        else items = Object.entries(raw).map(([k, v]) =>
+          v && typeof v == 'object' ? Object.assign({ time: +k }, v)
+                                     : { time: +k, value: v });
+      }
+      if (Array.isArray(raw)) items = raw;
+    } catch (e) { return []; }
+    const out = [];
+    items.forEach(x => {
+      if (Array.isArray(x)) {                 // [সময়, দাম]
+        if (x.length >= 2) out.push({ time: +x[0], value: +x[1] });
+        return;
+      }
+      if (!x || typeof x != 'object') return;
+      const t = +(x.time ?? x.x ?? x.t ?? x.timestamp);
+      if (x.open != null && x.close != null) {   // OHLC ক্যান্ডেল
+        [x.open, x.high, x.low, x.close].forEach(v => {
+          if (isFinite(+v)) out.push({ time: t, value: +v });
+        });
+        return;
+      }
+      out.push({ time: t, value: +(x.value ?? x.y ?? x.p ?? x.price ?? x.close) });
+    });
+    return out.filter(x => isFinite(x.time) && isFinite(x.value) && x.value > 0 &&
+      secOf(x.time) >= 1577836800 && secOf(x.time) <= Date.now() / 1000 + 86400);
+  }
+
+  // আসল জায়গাগুলোর রেফারেন্স খোঁজা। প্রতিটা রেফারেন্স একটা read()
+  // ফাংশন, যাতে পরে অ্যারেটা বদলে/বেড়ে গেলেও নতুনটাই পাই
+  // (store-এর ক্ষেত্রে প্রতিবার getState() করে সেই পথেই যাই)।
+  function findTargets() {
+    const list = [], rawSeen = new Set(), storesSeen = new Set();
+    function add(kind, read) {
+      let raw;
+      try { raw = read(); } catch (e) {}
+      if (!raw || typeof raw != 'object' || rawSeen.has(raw)) return;
+      if (toPoints(raw).length < 3) return;   // ডাটা নয়, অন্য কিছু
+      rawSeen.add(raw);
+      list.push({ kind, read, sig: '', pts: null });
+    }
+    // Redux: state.chartSettings.chartById-এর সব chart id-ই দেখি
+    // (শুধু graph নয়, তবে graph সবার আগে — ওটাই চলতি চার্ট)।
+    // পাশাপাশি history/points/initialPoints চাবি থাকলে সেগুলোও।
+    function addStore(obj) {
+      if (!obj || typeof obj != 'object' || storesSeen.has(obj)) return;
+      storesSeen.add(obj);
+      const stateOf = () => {
+        try { return typeof obj.getState == 'function' ? obj.getState() : obj; }
+        catch (e) { return null; }
+      };
+      const byIdOf = st => st &&
+        ((st.chartSettings && st.chartSettings.chartById) || st.chartById);
+      const byId = byIdOf(stateOf());
+      if (!byId || typeof byId != 'object') return;
+      Object.keys(byId)
+        .sort((a, b) => (a == 'graph' ? -1 : b == 'graph' ? 1 : 0))
+        .forEach(id => {
+          const chart = () => (byIdOf(stateOf()) || {})[id];
+          ['historyPoints', 'history', 'points'].forEach(k =>
+            add('hist', () => chart() && chart()[k]));
+          add('init', () => chart() && chart().initialPoints);
+        });
+    }
+    try {
+      Object.keys(window).forEach(k => {
+        if (/store|redux/i.test(k)) { try { addStore(window[k]); } catch (e) {} }
+      });
+    } catch (e) {}
+
+    // React fiber গাছ ধরে হাঁটা: #graph থেকে শুরু করে উপরে root পর্যন্ত,
+    // তারপর child/sibling ধরে নিচে। ফোন আটকে না যায় তাই নোডের সীমা।
+    function checkFiber(f) {
+      const sn = f.stateNode;
+      if (sn && typeof sn == 'object' && !sn.nodeType) {
+        add('hist', () => sn.props && sn.props.historyPoints);
+        add('init', () => sn.plot && sn.plot.initialPoints);
+        add('hist', () => sn.plot && sn.plot.historyPoints);
+        add('init', () => sn.props && sn.props.initialPoints);
+        add('hist', () => sn.historyPoints);
+        add('init', () => sn.initialPoints);
+        if (sn.props) addStore(sn.props.store);
+        addStore(sn.store);
+      }
+      add('hist', () => f.memoizedProps && f.memoizedProps.historyPoints);
+      add('init', () => f.memoizedProps && f.memoizedProps.initialPoints);
+      if (f.memoizedProps) { addStore(f.memoizedProps.store); addStore(f.memoizedProps.value); }  // Provider-এর value-তেও store থাকতে পারে
+    }
+    try {
+      const graph = document.getElementById('graph') || document.body;
+      let fiber = null;
+      [graph, ...graph.querySelectorAll('*')].slice(0, 60).some(el => {
+        const k = Object.keys(el).find(k =>
+          k.startsWith('__reactFiber$') || k.startsWith('__reactContainer$'));
+        if (k) { fiber = el[k]; return true; }
+        return false;
+      });
+      if (fiber && fiber.current) fiber = fiber.current;   // container হলে
+      if (fiber) {
+        let root = fiber, guard = 0;
+        while (root.return && guard++ < 200) root = root.return;
+        const seen = new Set(), stack = [root];
+        let nodes = 0;
+        while (stack.length && nodes < 4000) {
+          const f = stack.pop();
+          if (!f || typeof f != 'object' || seen.has(f)) continue;
+          seen.add(f); nodes++;
+          if (f.sibling) stack.push(f.sibling);
+          if (f.child) stack.push(f.child);
+          try { checkFiber(f); } catch (e) {}
+        }
+      }
+    } catch (e) {}
+    return list;
+  }
+
+  // অ্যারেটা বদলেছে কি না সস্তায় বোঝা: লম্বা + প্রথম + শেষ পয়েন্ট।
+  // পেছনে স্ক্রলে সামনে ডাটা যোগ হলে লম্বা/প্রথম বদলায়, লাইভ টিকে
+  // শেষটা বদলায়। না বদলালে আবার হিসাব করার দরকার নেই।
+  function rawSig(raw) {
+    try {
+      if (Array.isArray(raw))
+        return raw.length + ':' + JSON.stringify(raw[0]) + ':' +
+               JSON.stringify(raw[raw.length - 1]);
+      const k = Object.keys(raw);
+      return k.length + ':' + k[0] + ':' + k[k.length - 1];
+    } catch (e) { return 'x' + Date.now(); }
+  }
+
+  // মনে রাখা আসল জায়গাগুলো পড়ে জমানো ডাটায় মেলানো।
+  // এগুলো বিশ্বস্ত উৎস, তাই সাধারণ খোঁজার দশমিক-টিকের পাহারাটা
+  // এখানে নেই (পুরনো ডাটার দশমিক একটু আলাদা হলেও বাদ যাবে না)।
+  // শুধু দামের ঘরের পাহারাটা থাকে, যাতে chartById-তে অন্য পেয়ারের
+  // চার্ট থাকলে সেটা এই পেয়ারে না মেশে। মূল অ্যারে না থাকলে
+  // প্রথম আসল উৎসটাই (graph-এর historyPoints) প্রধান ধরা হয়।
+  function readTargets(mainMed) {
+    const prepared = [];
+    targets.forEach(tg => {
+      let raw;
+      try { raw = tg.read(); } catch (e) {}
+      if (!raw || typeof raw != 'object') return;
+      const sig = rawSig(raw);
+      if (sig != tg.sig) { tg.sig = sig; tg.pts = toPoints(raw); tg.fresh = true; }
+      if (tg.pts && tg.pts.length >= 3) prepared.push(tg);
+    });
+    if (!mainMed && prepared.length) mainMed = medianPrice(prepared[0].pts);
+    const uniq = { hist: new Set(), init: new Set() };
+    prepared.forEach(tg => {
+      const med = medianPrice(tg.pts);
+      if (mainMed && (!med || Math.abs(med - mainMed) / mainMed > .08)) return;
+      tg.pts.forEach(p => uniq[tg.kind].add(secOf(p.time) + '|' + p.value));
+      if (tg.fresh) { tg.fresh = false; candlesFrom(tg.pts).forEach(mergeCandle); }
+    });
+    srcInfo = { hist: uniq.hist.size, init: uniq.init.size };
+  }
+
+  // Test-এর উপরের উৎসের লাইনটা (স্ক্রিনশট দেখলেই বোঝা যাবে পথ মিলেছে কি না)
+  const srcLine = total => 'ডাটার উৎস: ' +
+    (srcInfo.hist ? 'historyPoints: ' + srcInfo.hist + ' পয়েন্ট' : 'historyPoints পাইনি') +
+    ' · ' +
+    (srcInfo.init ? 'initialPoints: ' + srcInfo.init + ' পয়েন্ট' : 'initialPoints পাইনি') +
+    ' · মোট ' + total + ' ক্যান্ডেল';
+
   // সব অ্যারে অন্ধভাবে মেলানো যাবে না: ইন্ডিকেটর (MA ইত্যাদি) বা অন্য
   // পেয়ারের অ্যারেও time/value আকারের হতে পারে। তাই দুটো পাহারা:
   //  (১) দামের মাঝামাঝি মান মূল অ্যারের ৮%-এর মধ্যে থাকতে হবে,
   //  (২) দামগুলো আসল টিকের ঘরে পড়তে হবে (0.64575-এর মতো) —
   //      MA-র হিসাব করা লম্বা দশমিক (0.64581234) এতে আটকে যায়।
-  function priceArrays(found) {
+  function priceArrays(found, mainMed) {
     if (!found.length) return [];
-    const main = medianPrice(found[0]);
+    const main = mainMed || medianPrice(found[0]);
     if (!main) return [];
     const tick = tickOf(main);
     return found.filter(arr => {
@@ -285,7 +479,7 @@
     if (name == pair) return;
     saveStore();
     const carried = pair.startsWith('অজানা') ? store : null;
-    pair = name; points = null;
+    pair = name; points = null; targets = []; srcInfo = { hist: 0, init: 0 };
     loadStore();
     if (carried && !store.size) { store = carried; dirty = true; }
     testKey = '';
@@ -323,24 +517,38 @@
   // চার্ট পেছনে টানলেও ডাটা জমে।
   function collect(force) {
     const now = Date.now();
-    if (force || !points || now > nextScan) {
-      const found = priceArrays(findArrays());
-      const name = detectPair() ||
-        (pair || (found.length
-          ? 'অজানা ~' + medianPrice(found[0]).toPrecision(2) : ''));
-      if (name) setPair(name);
-      if (found.length && pair) {
+    if (force || (!points && !targets.length) || now > nextScan) {
+      const domPair = detectPair();
+      if (domPair) setPair(domPair);          // পেয়ার বদলালে পুরনো রেফারেন্স ফেলা
+      const fresh = findTargets();            // সবার আগে আসল জায়গাগুলো
+      if (fresh.length) targets = fresh;
+      const generic = findArrays();           // তারপর সাধারণ খোঁজা (fallback + লাইভ)
+      let mainMed = generic.length ? medianPrice(generic[0]) : 0;
+      if (!mainMed && targets.length) {
+        try { mainMed = medianPrice(toPoints(targets[0].read())); } catch (e) {}
+      }
+      const found = priceArrays(generic, mainMed);
+      if (!pair && mainMed) {
+        const keep = targets;
+        setPair('অজানা ~' + mainMed.toPrecision(2));
+        targets = keep;
+      }
+      if (pair) {
+        readTargets(mainMed);
         found.forEach(arr => candlesFrom(arr).forEach(mergeCandle));
-        // লাইভ আপডেটের জন্য যে অ্যারেতে সবচেয়ে নতুন টিক আছে সেটা রাখি
-        points = found.slice().sort((a, b) =>
-          Math.max(...b.slice(-5).map(x => secOf(+x.time))) -
-          Math.max(...a.slice(-5).map(x => secOf(+x.time))))[0];
+        if (found.length) {
+          // লাইভ আপডেটের জন্য যে অ্যারেতে সবচেয়ে নতুন টিক আছে সেটা রাখি
+          points = found.slice().sort((a, b) =>
+            Math.max(...b.slice(-5).map(x => secOf(+x.time))) -
+            Math.max(...a.slice(-5).map(x => secOf(+x.time))))[0];
+        }
         trimStore();
       }
       nextScan = now + (testOn ? 4000 : 12000);
       saveStore();
-    } else if (points && pair) {
-      candlesFrom(points).forEach(mergeCandle);
+    } else if (pair) {
+      readTargets(0);       // সস্তা পুনঃপাঠ: historyPoints বাড়লেই ধরা পড়বে
+      if (points) candlesFrom(points).forEach(mergeCandle);
       if (now - lastSave > 10000) saveStore();
     }
   }
@@ -429,6 +637,7 @@
     if (done.length < 10) {
       results.innerHTML = '<b>অতীতের পরীক্ষা</b><br>' + pair +
         ' — মোট জমানো ' + all.length + ' ক্যান্ডেল।<br>' +
+        srcLine(all.length) + '<br>' +
         'এখনো যথেষ্ট ডাটা নেই। চার্টটা পেছনে টেনে পুরনো ক্যান্ডেল লোড করো, ' +
         'তারপর ↻ Data চাপো।';
       return;
@@ -454,6 +663,7 @@
     let html = '<b style="color:lime">অতীতের পরীক্ষা — ভবিষ্যদ্বাণী নয়</b><br>' +
       '<b>' + pair + ' — মোট ' + all.length + ' ক্যান্ডেল</b> ' +
       '<button id="qclear">জমানো ডাটা মুছো</button><br>' +
+      '<span style="font-size:11px;color:#9c9">' + srcLine(all.length) + '</span><br>' +
       '<span style="font-size:11px;color:#9c9">চার্ট পেছনে টেনে পুরনো ক্যান্ডেল ' +
       'লোড করলে এই সংখ্যাটা বাড়বে। প্রতিবার টেনে কয়েক সেকেন্ড অপেক্ষা করো, ' +
       'বা ↻ Data চাপো। প্যানেল Hide করে টানলেও ডাটা জমবে।</span><br>' +
@@ -521,7 +731,8 @@
       if (testOn) {
         status.textContent = 'Test মোট ' + all.length + ' ক্যান্ডেল' + clock;
         // ক্যান্ডেল বাড়লে বা নতুন ক্যান্ডেল শেষ হলে আবার হিসাব
-        const key = pair + ':' + all.length + ':' + Math.floor(Date.now() / 60000);
+        const key = pair + ':' + all.length + ':' + srcInfo.hist + ':' + srcInfo.init +
+          ':' + Math.floor(Date.now() / 60000);
         if (key != testKey) { testKey = key; renderTest(all); }
         return;
       }
