@@ -14,6 +14,12 @@
   অতীতে সত্যি কতবার ঠিক হয়েছিল তা দেখায় (নমুনার সংখ্যাসহ)।
   এটা ভবিষ্যদ্বাণী বা সিগন্যাল নয়।
 
+  চার্ট পেছনে টেনে পুরনো ক্যান্ডেল লোড করলে সেগুলোও ধরে ফেলে,
+  আগেরগুলোর সঙ্গে মিলিয়ে (merge) পেয়ার অনুযায়ী ফোনের
+  localStorage-এ জমিয়ে রাখে। তাই একবার পেছনে স্ক্রল করলেই
+  Test-এর নমুনা বড় হয়ে যায়, দিনের পর দিন বসে থাকতে হয় না।
+  পেজ বন্ধ/রিলোড করলেও জমানো ডাটা থাকে (Test-এ "মুছো" বোতাম আছে)।
+
   এটা শুধু পড়ে আর আঁকে। কোনো ট্রেড করে না, সিগন্যাল দেয় না,
   কোথাও ডাটা পাঠায় না, পাসওয়ার্ড বা অ্যাকাউন্টের কিছু ছোঁয় না।
   বুকমার্কটা আবার চালালে প্যানেল বন্ধ হয়ে যাবে।
@@ -32,6 +38,12 @@
   let timer = null;
   let testOn = false;    // Test ফলাফল দেখাচ্ছি কি না
   let testKey = '';      // ফলাফল আবার হিসাব করা লাগবে কি না বুঝতে
+  let pair = '';         // এখন কোন পেয়ার (যেমন AUD/USD (OTC))
+  let store = new Map(); // মিনিট -> [সময়,O,H,L,C, টিক, প্রথম টিকের সময়, শেষ টিকের সময়]
+  let dirty = false;     // জমানো ডাটা বদলেছে, সেভ করা লাগবে
+  let lastSave = 0;
+  let saveNote = '';     // localStorage ভরে গেলে সতর্কতা
+  const MAX_CANDLES = 8000;   // পেয়ারপ্রতি সর্বোচ্চ (localStorage-এর সীমার জন্য)
 
   // ---------- প্যানেল বানানো ----------
   const panel = document.createElement('div');
@@ -44,6 +56,7 @@
     '<style>.q button{padding:7px 8px;font-size:13px}</style>' +
     '<div style="display:flex;gap:3px;padding:4px;align-items:center">' +
       '<b id="qs" style="flex:1;color:lime"></b>' +
+      '<button id="qf">↻ Data</button>' +
       '<button id="qd">Hide</button><button id="qx">X</button></div>' +
     '<div style="display:flex;gap:3px;padding:0 4px 4px">' +
       '<button id="q0">Body</button><button id="q1">%</button>' +
@@ -99,6 +112,8 @@
     if (on) testKey = '';                 // ঢোকার সময় নতুন করে হিসাব
   }
   $('qe').onclick = () => { setTest(!testOn); draw(); };
+  // ↻ Data: এখনই আবার পুরো পেজ খুঁজে দেখো (পেছনে স্ক্রল করার পর কাজের)
+  $('qf').onclick = () => { collect(true); testKey = ''; draw(); };
 
   // ---------- আঙুল দিয়ে টানা (drag) ----------
   function draggable(el) {
@@ -131,8 +146,12 @@
 
   // ---------- পেজের ভেতর থেকে আসল ডাটা খোঁজা ----------
   // তোমার MIZAN স্ক্রিপ্টের পদ্ধতিই: #graph-এর React props/fiber-এর ভেতরে
-  // time/value ওয়ালা সবচেয়ে বড় অ্যারেটা খোঁজা।
-  function findPoints() {
+  // time/value ওয়ালা অ্যারে খোঁজা। তবে এখন শুধু সবচেয়ে বড়টা নয়,
+  // পাওয়া সবগুলোই দেখা হয় — পেছনে স্ক্রল করলে Quotex পুরনো ডাটা
+  // আলাদা অ্যারেতে আনতে পারে, আবার সাম্প্রতিক ডাটা মেমোরি থেকে
+  // ফেলেও দিতে পারে। তাই যা-ই পাই, আগের জমানো ডাটার সঙ্গে
+  // মিলিয়ে রাখি; একবার দেখা ক্যান্ডেল কখনো হারায় না।
+  function findArrays() {
     const graph = document.getElementById('graph') || document.body;
     const found = [], seen = new WeakSet();
     function scan(o, depth) {
@@ -151,27 +170,185 @@
       Object.keys(el).forEach(k => {
         if (k.startsWith('__r')) { try { scan(el[k], 0); } catch (e) {} }
       }));
-    return found.sort((a, b) => b.length - a.length)[0];
+    return found.sort((a, b) => b.length - a.length).slice(0, 12);
   }
 
-  // time/value পয়েন্টগুলোকে ১ মিনিটের ক্যান্ডেলে সাজানো
-  // প্রতিটা ক্যান্ডেল: [সময়, Open, High, Low, Close]
-  function getCandles() {
-    if (!points || Date.now() > nextScan) {
-      points = findPoints() || points;
-      nextScan = Date.now() + 15000;          // প্রতি ১৫ সেকেন্ডে আবার খোঁজা
+  const secOf = t => t > 1e12 ? t / 1000 : t;   // ms হলে সেকেন্ডে
+  function medianPrice(arr) {
+    const step = Math.max(1, Math.floor(arr.length / 50)), vals = [];
+    for (let i = 0; i < arr.length; i += step) {
+      const p = +arr[i].value;
+      if (isFinite(p) && p > 0) vals.push(p);
     }
-    if (!points) return null;
-    const byMinute = {};
-    [...points].sort((a, b) => a.time - b.time).forEach(x => {
-      const t = Math.floor(x.time / (x.time > 1e12 ? 1000 : 1) / 60) * 60;
-      const p = +x.value;
-      const c = byMinute[t] || (byMinute[t] = [t, p, p, p, p]);
-      c[2] = Math.max(c[2], p);               // High
-      c[3] = Math.min(c[3], p);               // Low
-      c[4] = p;                               // Close (শেষ দাম)
+    vals.sort((a, b) => a - b);
+    return vals.length ? vals[vals.length >> 1] : 0;
+  }
+
+  // সব অ্যারে অন্ধভাবে মেলানো যাবে না: ইন্ডিকেটর (MA ইত্যাদি) বা অন্য
+  // পেয়ারের অ্যারেও time/value আকারের হতে পারে। তাই দুটো পাহারা:
+  //  (১) দামের মাঝামাঝি মান মূল অ্যারের ৮%-এর মধ্যে থাকতে হবে,
+  //  (২) দামগুলো আসল টিকের ঘরে পড়তে হবে (0.64575-এর মতো) —
+  //      MA-র হিসাব করা লম্বা দশমিক (0.64581234) এতে আটকে যায়।
+  function priceArrays(found) {
+    if (!found.length) return [];
+    const main = medianPrice(found[0]);
+    if (!main) return [];
+    const tick = tickOf(main);
+    return found.filter(arr => {
+      const med = medianPrice(arr);
+      if (!med || Math.abs(med - main) / main > .08) return false;
+      let n = 0, ok = 0;
+      const step = Math.max(1, Math.floor(arr.length / 60));
+      for (let i = 0; i < arr.length; i += step) {
+        const p = +arr[i].value, t = secOf(+arr[i].time);
+        if (!isFinite(p) || p <= 0) continue;
+        if (t < 1577836800 || t > Date.now() / 1000 + 86400) continue;
+        n++;
+        if (Math.abs(p / tick - Math.round(p / tick)) < .05) ok++;
+      }
+      return n >= 5 && ok / n >= .9;
     });
-    return Object.values(byMinute);
+  }
+
+  // একটা অ্যারের পয়েন্ট থেকে ১ মিনিটের ক্যান্ডেল
+  // [সময়, O, H, L, C, কয়টা টিক, প্রথম টিকের সময়, শেষ টিকের সময়]
+  // প্রথম/শেষ টিকের সময় রাখা হয় যাতে পরে অন্য অ্যারের সঙ্গে
+  // মেলানোর সময় আসল Open/Close কোনটা তা বোঝা যায়।
+  function candlesFrom(arr) {
+    const byMinute = new Map();
+    [...arr].sort((a, b) => a.time - b.time).forEach(x => {
+      const t = secOf(+x.time), p = +x.value;
+      if (!isFinite(t) || !isFinite(p) || p <= 0) return;
+      if (t < 1577836800 || t > Date.now() / 1000 + 86400) return;
+      const m = Math.floor(t / 60) * 60;
+      let c = byMinute.get(m);
+      if (!c) byMinute.set(m, c = [m, p, p, p, p, 0, t, t]);
+      c[2] = Math.max(c[2], p);
+      c[3] = Math.min(c[3], p);
+      c[4] = p; c[5]++; c[7] = t;
+    });
+    return [...byMinute.values()];
+  }
+
+  // ---------- পেয়ার চেনা ----------
+  // ডাটা পেয়ার অনুযায়ী আলাদা রাখা জরুরি, নইলে AUD/USD আর EUR/USD
+  // মিশে হিসাব নষ্ট হবে। পেজে দেখা যাচ্ছে এমন ছোট লেখা থেকে
+  // AUD/USD জাতীয় নাম খুঁজি; পাশে পেআউটের % থাকলে সেটাই বাছা
+  // পেয়ার হওয়ার সম্ভাবনা বেশি। অনেক পেয়ার একসঙ্গে দেখা গেলে
+  // (ড্রপডাউন খোলা) আগের পেয়ারই ধরে রাখি।
+  function detectPair() {
+    try {
+      const cands = new Map();
+      document.body.querySelectorAll('div,span,button,a').forEach(el => {
+        if (el.children && el.children.length) return;
+        const text = (el.textContent || '').trim();
+        if (!text || text.length > 30) return;
+        const m = text.match(/\b[A-Z]{3}\/[A-Z]{3}\b/) ||
+                  text.match(/^(Gold|Silver|Bitcoin|Ethereum|Brent|WTI)\b/);
+        if (!m) return;
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) return;            // লুকানো জিনিস নয়
+        const name = m[0] + (/OTC/i.test(text) ? ' (OTC)' : '');
+        let score = 1;
+        const near = el.parentElement && el.parentElement.parentElement;
+        if (near && /\d+%/.test(near.textContent || '')) score += 3;  // পেআউটের পাশে
+        if (r.top > innerHeight * .4) score += 2;     // বাছা পেয়ার সাধারণত নিচে
+        cands.set(name, Math.max(cands.get(name) || 0, score));
+      });
+      if (!cands.size || cands.size > 6) return '';   // ড্রপডাউন খোলা হলে অপেক্ষা
+      return [...cands.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    } catch (e) { return ''; }
+  }
+
+  // ---------- জমানো ডাটা (localStorage, পেয়ার অনুযায়ী) ----------
+  const storeKey = () => 'MIZAN1:' + pair;
+  function loadStore() {
+    store = new Map();
+    try {
+      (JSON.parse(localStorage.getItem(storeKey()) || '[]') || [])
+        .forEach(c => { if (c && c[0]) store.set(c[0], c); });
+    } catch (e) {}
+  }
+  function saveStore() {
+    if (!pair || !dirty) return;
+    dirty = false; lastSave = Date.now();
+    try {
+      localStorage.setItem(storeKey(),
+        JSON.stringify([...store.values()].sort((a, b) => a[0] - b[0])));
+      saveNote = '';
+    } catch (e) {
+      // জায়গা ভরে গেলে ক্র্যাশ নয়: ডাটা এই সেশনের মেমোরিতে থাকবে
+      saveNote = '⚠️ ফোনের জমানো জায়গা ভরে গেছে, ডাটা শুধু এখনকার সেশনেই থাকবে।';
+    }
+  }
+  function setPair(name) {
+    if (name == pair) return;
+    saveStore();
+    const carried = pair.startsWith('অজানা') ? store : null;
+    pair = name; points = null;
+    loadStore();
+    if (carried && !store.size) { store = carried; dirty = true; }
+    testKey = '';
+  }
+
+  // একটা ক্যান্ডেল জমানো ডাটায় মেলানো। High/Low সবসময় বড়টা/ছোটটা,
+  // Open আসে সবচেয়ে আগের টিক থেকে, Close সবচেয়ে শেষ টিক থেকে —
+  // তাই আংশিক অ্যারে এলেও ক্যান্ডেল খারাপ হয় না, আর লাইভ ক্যান্ডেল
+  // নতুন টিক এলেই আপডেট হতে থাকে।
+  function mergeCandle(c) {
+    const old = store.get(c[0]);
+    if (!old) { store.set(c[0], c.slice()); dirty = true; return; }
+    const before = old.join(',');
+    old[2] = Math.max(old[2], c[2]);
+    old[3] = Math.min(old[3], c[3]);
+    if (c[6] < old[6] || (c[6] == old[6] && c[5] > old[5])) old[1] = c[1];
+    const live = c[0] >= Math.floor(Date.now() / 60000) * 60;
+    if (c[7] > old[7] || (c[7] == old[7] && (live || c[5] >= old[5]))) old[4] = c[4];
+    old[5] = Math.max(old[5], c[5]);
+    old[6] = Math.min(old[6], c[6]);
+    old[7] = Math.max(old[7], c[7]);
+    if (old.join(',') != before) dirty = true;
+  }
+  function trimStore() {
+    if (store.size <= MAX_CANDLES) return;
+    [...store.keys()].sort((a, b) => a - b)
+      .slice(0, store.size - MAX_CANDLES).forEach(t => store.delete(t));
+    dirty = true;
+  }
+
+  // ডাটা সংগ্রহ: মাঝে মাঝে পুরো পেজ খোঁজা (Test খোলা থাকলে ৪ সেকেন্ডে,
+  // নইলে ১২ সেকেন্ডে — পেছনে স্ক্রল করলে নতুন পুরনো ক্যান্ডেল তাড়াতাড়ি
+  // ধরা পড়ে, কিন্তু ফোনও আটকায় না), আর প্রতি সেকেন্ডে লাইভ অ্যারেটা।
+  // প্যানেল Hide করা থাকলেও সংগ্রহ চলতে থাকে, যাতে প্যানেল লুকিয়ে
+  // চার্ট পেছনে টানলেও ডাটা জমে।
+  function collect(force) {
+    const now = Date.now();
+    if (force || !points || now > nextScan) {
+      const found = priceArrays(findArrays());
+      const name = detectPair() ||
+        (pair || (found.length
+          ? 'অজানা ~' + medianPrice(found[0]).toPrecision(2) : ''));
+      if (name) setPair(name);
+      if (found.length && pair) {
+        found.forEach(arr => candlesFrom(arr).forEach(mergeCandle));
+        // লাইভ আপডেটের জন্য যে অ্যারেতে সবচেয়ে নতুন টিক আছে সেটা রাখি
+        points = found.slice().sort((a, b) =>
+          Math.max(...b.slice(-5).map(x => secOf(+x.time))) -
+          Math.max(...a.slice(-5).map(x => secOf(+x.time))))[0];
+        trimStore();
+      }
+      nextScan = now + (testOn ? 4000 : 12000);
+      saveStore();
+    } else if (points && pair) {
+      candlesFrom(points).forEach(mergeCandle);
+      if (now - lastSave > 10000) saveStore();
+    }
+  }
+
+  function getCandles() {
+    collect(false);
+    const all = [...store.values()].sort((a, b) => a[0] - b[0]);
+    return all.length ? all : null;
   }
 
   // ---------- হিসাব ----------
@@ -250,8 +427,10 @@
     const nowMinute = Math.floor(Date.now() / 60000) * 60;
     const done = all.filter(c => c[0] < nowMinute);   // চলতিটা বাদ
     if (done.length < 10) {
-      results.innerHTML = '<b>অতীতের পরীক্ষা</b><br>এখনো যথেষ্ট ক্যান্ডেলের ডাটা নেই (' +
-        done.length + 'টা)। চার্টটা কিছুক্ষণ খোলা রাখো।';
+      results.innerHTML = '<b>অতীতের পরীক্ষা</b><br>' + pair +
+        ' — মোট জমানো ' + all.length + ' ক্যান্ডেল।<br>' +
+        'এখনো যথেষ্ট ডাটা নেই। চার্টটা পেছনে টেনে পুরনো ক্যান্ডেল লোড করো, ' +
+        'তারপর ↻ Data চাপো।';
       return;
     }
     const green = done.filter(c => colorOf(c) > 0).length;
@@ -270,9 +449,17 @@
       return { rule, n, ok };
     });
 
+    const day = t => { const d = new Date(t * 1000);
+      return d.getDate() + '/' + (d.getMonth() + 1) + ' ' + hhmm(t); };
     let html = '<b style="color:lime">অতীতের পরীক্ষা — ভবিষ্যদ্বাণী নয়</b><br>' +
+      '<b>' + pair + ' — মোট ' + all.length + ' ক্যান্ডেল</b> ' +
+      '<button id="qclear">জমানো ডাটা মুছো</button><br>' +
+      '<span style="font-size:11px;color:#9c9">চার্ট পেছনে টেনে পুরনো ক্যান্ডেল ' +
+      'লোড করলে এই সংখ্যাটা বাড়বে। প্রতিবার টেনে কয়েক সেকেন্ড অপেক্ষা করো, ' +
+      'বা ↻ Data চাপো। প্যানেল Hide করে টানলেও ডাটা জমবে।</span><br>' +
+      (saveNote ? saveNote + '<br>' : '') +
       'মোট ' + done.length + 'টা শেষ হওয়া ক্যান্ডেল, ' +
-      hhmm(done[0][0]) + '–' + hhmm(done[done.length - 1][0]) + '<br>' +
+      day(done[0][0]) + ' – ' + day(done[done.length - 1][0]) + '<br>' +
       'এমনিতেই সবুজ ' + Math.round(green / done.length * 100) + '%, লাল ' +
       Math.round(red / done.length * 100) + '% (তুলনার জন্য)<hr>';
 
@@ -305,11 +492,21 @@
       : 'কোনো নিয়মই মেলেনি।';
 
     html += '<hr><span style="font-size:11px;color:#999">' +
-      '93% পেআউটে লাভে থাকতে প্রায় 52%-এর বেশি জিততে হয়। ' +
+      'পেআউট 80% হলে লাভে থাকতে প্রায় 56%-এর বেশি, 93% হলে প্রায় 52%-এর বেশি জিততে হয়। ' +
+      'পুরনো ক্যান্ডেলের ডাটা Quotex যেভাবে রেখেছে সেভাবেই নেওয়া — উইক একটু কম দেখাতেও পারে। ' +
       '৩০-এর কম নমুনায় শতাংশ বিশ্বাস করা যাবে না। ' +
       'পরের ক্যান্ডেল doji হলে ঠিক ধরা হয়নি, সময়ের ফাঁক থাকলে সেই জোড়া বাদ। ' +
       'অতীতে যা হয়েছে, ভবিষ্যতে তাই হবে এমন নিশ্চয়তা নেই।</span>';
+    const scroll = results.scrollTop;
     results.innerHTML = html;
+    results.scrollTop = scroll;          // সংখ্যা বাড়লেও স্ক্রল লাফ দেবে না
+    const clear = $('qclear');
+    if (clear) clear.onclick = () => {
+      // এই পেয়ারের জমানো ইতিহাস মোছা; পেজে এখন যা আছে তা আবার আসবে
+      store.clear(); dirty = false;
+      try { localStorage.removeItem(storeKey()); } catch (e) {}
+      points = null; testKey = ''; draw();
+    };
   }
 
   // ---------- আঁকা ----------
@@ -317,14 +514,14 @@
     try {
       const sec = 59 - Math.floor(Date.now() / 1000) % 60;
       const clock = ' 0:' + (sec < 10 ? '0' : '') + sec;
+      const all = getCandles();          // Hide থাকলেও ডাটা জমতে থাকুক
       if (panel.style.display == 'none') return;
 
-      const all = getCandles();
       if (!all || all.length < 3) { status.textContent = 'No data' + clock; return; }
       if (testOn) {
-        status.textContent = 'Test' + clock;
-        // নতুন ক্যান্ডেল শেষ হলেই শুধু আবার হিসাব (স্ক্রল যেন লাফ না দেয়)
-        const key = all.length + ':' + Math.floor(Date.now() / 60000);
+        status.textContent = 'Test মোট ' + all.length + ' ক্যান্ডেল' + clock;
+        // ক্যান্ডেল বাড়লে বা নতুন ক্যান্ডেল শেষ হলে আবার হিসাব
+        const key = pair + ':' + all.length + ':' + Math.floor(Date.now() / 60000);
         if (key != testKey) { testKey = key; renderTest(all); }
         return;
       }
@@ -345,7 +542,7 @@
       // শেষ ক্যান্ডেলের পুরো তথ্য এক লাইনে
       const li = all.length - 1;
       info.textContent =
-        'O ' + last[1].toFixed(decimals) + ' H ' + last[2].toFixed(decimals) +
+        pair + ' মোট ' + all.length + ' | O ' + last[1].toFixed(decimals) + ' H ' + last[2].toFixed(decimals) +
         ' L ' + last[3].toFixed(decimals) + ' C ' + last[4].toFixed(decimals) +
         ' | Body ' + pts(bodyOf(last)) +
         ' ' + Math.round(rangeOf(last) ? bodyOf(last) / rangeOf(last) * 100 : 0) + '%' +
