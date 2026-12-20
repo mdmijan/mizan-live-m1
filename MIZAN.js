@@ -1,77 +1,73 @@
 (function(){
 'use strict';
 
-const VERSION='1.0.0';
-const ID='mizan-candle-power-ai';
-const STYLE_ID=ID+'-style';
-const PREFIX='MIZAN_CANDLE_POWER_V1_';
-const MAX_CANDLES=3000;
-const MAX_SAMPLES=2200;
-const MIN_SAMPLES=35;
-const K_NEIGHBORS=45;
-const POLL_MS=2500;
+/* MIZAN POWER MAP AI V1.0 */
 
-const old=document.getElementById(ID);
-if(old)old.remove();
-const oldStyle=document.getElementById(STYLE_ID);
-if(oldStyle)oldStyle.remove();
+const VERSION='1.0';
+const ID='mizan-power-map-v10';
+const PREFIX='MIZAN_POWER_MAP_V10_';
+const MAX_CANDLES=2500;
+const MIN_MATCHES=20;
+const MAX_NEIGHBORS=60;
+const REFRESH=2500;
 
+document.getElementById(ID)?.remove();
+document.getElementById(ID+'-style')?.remove();
+document.getElementById(ID+'-svg')?.remove();
+
+let candles=[];
+let samples=[];
+let pair='UNKNOWN';
+let lastKey='';
 let timer=null;
-let lastSignature='';
-let currentPair='UNKNOWN';
-let isMin=false;
+let minimized=false;
 let drag=null;
-let lastCandles=[];
+let lastPrediction=null;
 
-const $=id=>document.getElementById(id);
+const el=id=>document.getElementById(ID+'-'+id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const num=v=>Number.isFinite(Number(v))?Number(v):0;
+const avg=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:0;
 const median=a=>{
 if(!a.length)return 1;
 const b=a.slice().sort((x,y)=>x-y);
 return b[Math.floor(b.length/2)]||1;
 };
-const fmt=(v,d=2)=>Number.isFinite(v)?v.toFixed(d):'--';
-const nowMinute=()=>Math.floor(Date.now()/60000)*60;
+const fmt=(n,d=2)=>Number.isFinite(n)?n.toFixed(d):'--';
 
-function pairName(){
-let candidates=[];
-try{
-const txt=(document.body?.innerText||'').slice(0,12000);
-const m=txt.match(/\b[A-Z]{6}(?:_otc)?\b/g);
-if(m)candidates.push(...m);
-}catch(e){}
-try{
-for(const el of document.querySelectorAll('[class*=symbol],[class*=asset],[data-symbol]')){
-const t=(el.getAttribute('data-symbol')||el.innerText||'').trim().toUpperCase();
-if(/^[A-Z]{6}(?:_OTC)?$/.test(t))candidates.push(t);
-}
-}catch(e){}
-const uniq=[...new Set(candidates)];
-return uniq.find(x=>x.endsWith('_OTC'))||uniq[0]||'UNKNOWN';
+function getPair(){
+const text=(document.body?.innerText||'').slice(0,10000);
+const found=text.match(/\b[A-Z]{6}(?:_otc)?\b/gi)||[];
+return found.find(x=>x.toLowerCase().endsWith('_otc'))||
+found[0]||'UNKNOWN';
 }
 
 function findHistory(){
-const roots=[];
-const graph=document.querySelector('#graph')||document.querySelector('[id*=graph]')||document.body;
-const seen=new Set();
-const queue=[graph];
-let inspected=0;
+const graph=document.querySelector('#graph')||
+document.querySelector('[id*=graph]');
 
-while(queue.length&&inspected<550){
-const el=queue.shift();
-if(!el||seen.has(el))continue;
-seen.add(el);
-inspected++;
+if(!graph)return null;
+
+const queue=[graph];
+const visited=new Set();
+const roots=[];
+let count=0;
+
+while(queue.length&&count<700){
+const node=queue.shift();
+if(!node||visited.has(node))continue;
+visited.add(node);
+count++;
+
 try{
-for(const k of Object.keys(el)){
-if(k.startsWith('__reactProps$')){
-const p=el[k];
-if(p)roots.push(p);
+for(const key of Object.keys(node)){
+if(key.startsWith('__reactProps$')){
+roots.push(node[key]);
 }
-if(k.startsWith('__reactFiber$')||k.startsWith('__reactInternalInstance$')){
-let f=el[k],guard=0;
-while(f&&guard++<18){
+if(key.startsWith('__reactFiber$')||
+key.startsWith('__reactInternalInstance$')){
+let f=node[key];
+let guard=0;
+while(f&&guard++<20){
 if(f.memoizedProps)roots.push(f.memoizedProps);
 if(f.pendingProps)roots.push(f.pendingProps);
 if(f.stateNode)roots.push(f.stateNode);
@@ -80,81 +76,74 @@ f=f.return;
 }
 }
 }catch(e){}
-if(el.children){
-for(let i=0;i<Math.min(el.children.length,30);i++)queue.push(el.children[i]);
+
+if(node.children){
+for(let i=0;i<Math.min(node.children.length,35);i++){
+queue.push(node.children[i]);
+}
 }
 }
 
 let best=null;
-let bestLen=0;
+let bestLength=0;
+const scanned=new Set();
 
-function scan(o,depth,visited){
-if(!o||depth>5||typeof o!=='object'||visited.has(o))return;
-visited.add(o);
+function scan(obj,depth){
+if(!obj||typeof obj!=='object'||depth>6||scanned.has(obj))return;
+scanned.add(obj);
 
-if(Array.isArray(o)){
-if(o.length>bestLen&&o.length>=30){
-const p=o.slice(Math.max(0,o.length-4));
-if(p.every(x=>x&&typeof x==='object'&&('time'in x||'timestamp'in x)&&('value'in x||'price'in x||'close'in x))){
-best=o;
-bestLen=o.length;
+if(Array.isArray(obj)){
+if(obj.length>bestLength&&obj.length>=30){
+const test=obj.slice(-5);
+const valid=test.every(p=>p&&typeof p==='object'&&
+('time'in p||'timestamp'in p)&&
+('value'in p||'price'in p||'close'in p));
+
+if(valid){
+best=obj;
+bestLength=obj.length;
 }
 }
 return;
 }
 
-for(const k of Object.keys(o).slice(0,100)){
+let keys;
+try{keys=Object.keys(obj).slice(0,120)}catch(e){return}
+
+for(const key of keys){
 let v;
-try{v=o[k];}catch(e){continue;}
-if(k==='initialPoints'||k==='historyPoints'||k==='points'||k==='data'){
-scan(v,depth+1,visited);
-}else if(depth<3&&v&&typeof v==='object'){
-scan(v,depth+1,visited);
-}
+try{v=obj[key]}catch(e){continue}
+if(v&&typeof v==='object')scan(v,depth+1);
 }
 }
 
-for(const r of roots)scan(r,0,new Set());
+roots.forEach(r=>scan(r,0));
 return best;
 }
 
-function pointTime(p){
-let t=num(p.time??p.timestamp??p.t);
-if(t>1e12)t/=1000;
-return t;
-}
-
-function pointValue(p){
-return num(p.value??p.price??p.close??p.y);
-}
-
 function makeCandles(points){
-if(!Array.isArray(points)||points.length<20)return [];
-
 const rows=[];
-for(const p of points){
-if(!p||typeof p!=='object')continue;
-const t=pointTime(p);
-const v=pointValue(p);
-if(t>0&&v>0)rows.push({t,v});
+
+for(const p of points||[]){
+let t=Number(p.time??p.timestamp??p.t);
+let v=Number(p.value??p.price??p.close??p.y);
+
+if(t>1e12)t/=1000;
+if(t>0&&v>0&&Number.isFinite(v)){
+rows.push({t,v});
+}
 }
 
 rows.sort((a,b)=>a.t-b.t);
 const map=new Map();
 
 for(const p of rows){
-const start=Math.floor(p.t/60)*60;
-let c=map.get(start);
+const time=Math.floor(p.t/60)*60;
+let c=map.get(time);
+
 if(!c){
-c={
-time:start,
-open:p.v,
-high:p.v,
-low:p.v,
-close:p.v,
-ticks:1
-};
-map.set(start,c);
+c={time,open:p.v,high:p.v,low:p.v,close:p.v,ticks:1};
+map.set(time,c);
 }else{
 c.high=Math.max(c.high,p.v);
 c.low=Math.min(c.low,p.v);
@@ -164,629 +153,688 @@ c.ticks++;
 }
 
 let out=[...map.values()].sort((a,b)=>a.time-b.time);
-if(out.length>MAX_CANDLES)out=out.slice(-MAX_CANDLES);
+const current=Math.floor(Date.now()/60000)*60;
 
-// সর্বশেষ চলমান M1 ক্যান্ডেল বাদ
-const current=nowMinute();
 if(out.length&&out[out.length-1].time>=current)out.pop();
 
-return out.filter(c=>
-c.high>=Math.max(c.open,c.close)&&
-c.low<=Math.min(c.open,c.close)&&
-c.high>=c.low
+return out.slice(-MAX_CANDLES).filter(c=>
+c.high>=c.low&&c.open>0&&c.close>0
 );
 }
 
-function candlePower(c,prev){
+/* POWER CALCULATION */
+
+function powerOf(c,previous){
 const range=Math.max(c.high-c.low,1e-10);
 const body=c.close-c.open;
-const absBody=Math.abs(body);
-
-const bodyRatio=clamp(absBody/range,0,1);
-const upper=clamp((c.high-Math.max(c.open,c.close))/range,0,1);
-const lower=clamp((Math.min(c.open,c.close)-c.low)/range,0,1);
-const closeLoc=clamp((c.close-c.low)/range,0,1);
-
-const base=prev&&prev.length?
-median(prev.slice(-20).map(x=>Math.max(x.high-x.low,1e-10))):range;
-
-const expansion=clamp(range/Math.max(base,1e-10),0,3);
 const direction=body>0?1:body<0?-1:0;
 
-const directionalClose=
-direction===1?closeLoc:
-direction===-1?1-closeLoc:.5;
+const bodyRatio=Math.abs(body)/range;
+const upper=(c.high-Math.max(c.open,c.close))/range;
+const lower=(Math.min(c.open,c.close)-c.low)/range;
+const closePosition=(c.close-c.low)/range;
 
-const power=clamp(
-100*(
-.48*bodyRatio+
-.22*expansion/3+
-.30*Math.abs(directionalClose-.5)*2
-),0,100);
+const oldRanges=previous.slice(-20).map(x=>x.high-x.low);
+const averageRange=median(oldRanges);
+const expansion=range/Math.max(averageRange,1e-10);
+
+const tickValues=previous.slice(-20).map(x=>x.ticks||1);
+const averageTicks=avg(tickValues)||1;
+const activity=(c.ticks||1)/averageTicks;
+
+const closeStrength=direction===1?
+closePosition:
+direction===-1?1-closePosition:.5;
+
+const bodyPower=bodyRatio*350000;
+const rangePower=clamp(expansion/2,0,1)*200000;
+const closePower=clamp(closeStrength,0,1)*200000;
+const activityPower=clamp(activity/2,0,1)*150000;
+const wickPower=clamp(1-Math.abs(upper-lower),0,1)*100000;
+
+const power=Math.round(clamp(
+bodyPower+rangePower+closePower+activityPower+wickPower,
+0,1000000
+));
 
 return{
+power,
 direction,
 bodyRatio,
 upper,
 lower,
-closeLoc,
+closePosition,
 expansion,
-power,
-signedPower:power*direction,
+activity,
 range,
 body
 };
 }
 
-function features(candles,end){
-if(end<3)return null;
+/* MARKET CONDITION FEATURES */
 
-const c0=candles[end];
-const c1=candles[end-1];
-const c2=candles[end-2];
-const c3=candles[end-3];
+function getFeatures(data,index){
+if(index<4)return null;
 
-const p0=candlePower(c0,candles.slice(0,end));
-const p1=candlePower(c1,candles.slice(0,end-1));
-const p2=candlePower(c2,candles.slice(0,end-2));
-const p3=candlePower(c3,candles.slice(0,end-3));
+const a=powerOf(data[index],data.slice(0,index));
+const b=powerOf(data[index-1],data.slice(0,index-1));
+const c=powerOf(data[index-2],data.slice(0,index-2));
+const d=powerOf(data[index-3],data.slice(0,index-3));
 
-const avgDir=(p0.direction+p1.direction+p2.direction)/3;
-const avgBody=(p0.bodyRatio+p1.bodyRatio+p2.bodyRatio)/3;
-const avgExpansion=(p0.expansion+p1.expansion+p2.expansion)/3;
-const consistency=Math.abs(p0.direction+p1.direction+p2.direction)/3;
-const momentum=(p0.signedPower-p1.signedPower)/100;
-const wickPressure=p0.lower-p0.upper;
+const trend=(a.direction+b.direction+c.direction)/3;
+const powerMomentum=(a.power-b.power)/1000000;
+const powerAverage=(a.power+b.power+c.power)/3000000;
+const wickPressure=a.lower-a.upper;
+const bodyAverage=(a.bodyRatio+b.bodyRatio+c.bodyRatio)/3;
 
 return{
+power:a.power,
+details:a,
 x:[
-p0.direction*p0.bodyRatio,
-p0.upper,
-p0.lower,
-p0.closeLoc*2-1,
-p0.expansion/3,
-avgDir,
-avgBody,
-avgExpansion/3,
-consistency,
-momentum,
+a.power/1000000,
+a.direction,
+a.bodyRatio,
+a.upper,
+a.lower,
+a.closePosition,
+clamp(a.expansion/3,0,1),
+clamp(a.activity/3,0,1),
+b.power/1000000,
+b.direction,
+c.power/1000000,
+c.direction,
+trend,
+powerMomentum,
+powerAverage,
 wickPressure,
-p1.direction*p1.bodyRatio
-],
-power:p0.power,
-dir:p0.direction,
-details:p0
+bodyAverage,
+d.direction
+]
 };
 }
 
-function buildSamples(candles){
-const samples=[];
+/* TRAINING: CONDITION BEFORE TARGET CANDLE */
 
-for(let target=4;target<candles.length;target++){
-const f=features(candles,target-1);
+function buildSamples(data){
+const result=[];
+
+for(let i=4;i<data.length;i++){
+const f=getFeatures(data,i-1);
 if(!f)continue;
 
-const y=
-candles[target].close>candles[target].open?1:
-candles[target].close<candles[target].open?-1:0;
+const target=data[i];
+const outcome=target.close>target.open?1:
+target.close<target.open?-1:0;
 
-if(y!==0){
-samples.push({
+if(!outcome)continue;
+
+result.push({
 x:f.x,
-y,
-target:candles[target].time,
-power:f.power
+power:f.power,
+y:outcome,
+targetTime:target.time
 });
 }
-}
-return samples.slice(-MAX_SAMPLES);
+
+return result;
 }
 
-function predict(f,samples,excludeBefore){
-const pool=samples.filter(s=>
-excludeBefore==null||s.target<excludeBefore
+/* HISTORICAL SIMILARITY SEARCH */
+
+function predict(feature,history,excludeTarget){
+const pool=history.filter(s=>
+excludeTarget==null||s.targetTime<excludeTarget
 );
 
-if(pool.length<MIN_SAMPLES){
+if(pool.length<MIN_MATCHES){
 return{
-signal:'WAIT',
-confidence:0,
-up:0,
-down:0,
-count:pool.length,
-neighbors:[]
+signal:'WAIT',confidence:0,
+up:0,down:0,count:pool.length
 };
 }
 
-const near=pool.map(s=>{
-let d=0;
-for(let i=0;i<f.x.length;i++){
-const z=f.x[i]-s.x[i];
-d+=z*z;
-}
-d=Math.sqrt(d/f.x.length);
-return{s,d,w:Math.exp(-2.1*d)};
-}).filter(o=>o.d<1.05)
-.sort((a,b)=>a.d-b.d)
-.slice(0,K_NEIGHBORS);
+const distances=pool.map(s=>{
+let distance=0;
 
-if(near.length<MIN_SAMPLES){
+for(let i=0;i<feature.x.length;i++){
+let weight=1;
+
+if(i===0||i===8||i===10)weight=1.5;
+if(i===1||i===9||i===11||i===17)weight=1.3;
+if(i===2||i===3||i===4||i===5)weight=1.2;
+
+const diff=feature.x[i]-s.x[i];
+distance+=diff*diff*weight;
+}
+
+return{s,d:Math.sqrt(distance/feature.x.length)};
+}).sort((a,b)=>a.d-b.d).slice(0,MAX_NEIGHBORS);
+
+const matches=distances.filter(x=>x.d<0.85);
+if(matches.length<MIN_MATCHES){
 return{
-signal:'WAIT',
-confidence:0,
-up:0,
-down:0,
-count:near.length,
-neighbors:near
+signal:'WAIT',confidence:0,
+up:0,down:0,count:matches.length
 };
 }
 
 let up=0,down=0,total=0;
-for(const n of near){
-const w=n.w;
-total+=w;
-if(n.s.y===1)up+=w;
-else down+=w;
+
+for(const item of matches){
+const weight=Math.exp(-2.5*item.d);
+total+=weight;
+if(item.s.y===1)up+=weight;
+else down+=weight;
 }
 
-const prob=up/Math.max(total,1e-9);
-const edge=Math.abs(prob-.5)*2;
-const confidence=Math.round(edge*100);
+const upPercent=up/total*100;
+const downPercent=down/total*100;
+const confidence=Math.round(Math.abs(upPercent-downPercent));
 
-const signal=
-prob>=.565?'GREEN':
-prob<=.435?'RED':'WAIT';
+let signal='WAIT';
+if(upPercent>=58)signal='GREEN';
+if(downPercent>=58)signal='RED';
 
 return{
 signal,
 confidence,
-up:Math.round(up/total*100),
-down:Math.round(down/total*100),
-count:near.length,
-neighbors:near
+up:Math.round(upPercent),
+down:Math.round(downPercent),
+count:matches.length
 };
 }
 
-function walkForward(candles,samples){
-const start=Math.max(45,candles.length-75);
-let wins=0,loss=0,tests=0,correct=0,covered=0;
+/* WALK-FORWARD VALIDATION */
 
-for(let target=start;target<candles.length;target++){
-const f=features(candles,target-1);
+function validate(data){
+let win=0,loss=0,test=0;
+
+const start=Math.max(65,data.length-100);
+
+for(let i=start;i<data.length;i++){
+const f=getFeatures(data,i-1);
 if(!f)continue;
 
-const p=predict(f,samples,candles[target].time);
+const training=buildSamples(data.slice(0,i));
+const p=predict(f,training,data[i].time);
+
 if(p.signal==='WAIT')continue;
 
-tests++;
-covered++;
+const actual=data[i].close>data[i].open?'GREEN':'RED';
+test++;
 
-const actual=
-candles[target].close>candles[target].open?'GREEN':'RED';
-
-if(p.signal===actual){
-wins++;
-correct++;
-}else{
-loss++;
-}
+if(p.signal===actual)win++;
+else loss++;
 }
 
 return{
-wins,
-loss,
-tests,
-accuracy:tests?correct/tests*100:0
+win,loss,test,
+accuracy:test?win/test*100:0
 };
 }
 
-function storageKey(pair){
-return PREFIX+'PAIR_'+pair;
+/* SESSION STATISTICS */
+
+function key(){
+return PREFIX+pair;
 }
 
-function readStore(pair){
+function readStats(){
 try{
-return JSON.parse(localStorage.getItem(storageKey(pair))||'{}')||{};
-}catch(e){
-return{};
-}
-}
-
-function writeStore(pair,data){
-try{
-localStorage.setItem(storageKey(pair),JSON.stringify(data));
-}catch(e){}
+return JSON.parse(localStorage.getItem(key())||'{}')||
+{};
+}catch(e){return{}}
 }
 
-function resolvePending(pair,candles){
-const s=readStore(pair);
-if(!s.pending||!Array.isArray(candles))return s;
+function writeStats(s){
+try{localStorage.setItem(key(),JSON.stringify(s))}catch(e){}
+}
 
-const c=candles.find(x=>x.time===s.pending.targetTime);
-if(!c)return s;
+function resolvePending(){
+const s=readStats();
+if(!s.pending)return s;
 
-const actual=
-c.close>c.open?'GREEN':
-c.close<c.open?'RED':'DRAW';
+const target=candles.find(c=>c.time===s.pending.time);
+if(!target)return s;
 
 s.stats=s.stats||{win:0,loss:0,draw:0};
+
+const actual=target.close>target.open?'GREEN':
+target.close<target.open?'RED':'DRAW';
 
 if(actual==='DRAW')s.stats.draw++;
 else if(actual===s.pending.signal)s.stats.win++;
 else s.stats.loss++;
 
 s.lastResult={
+prediction:s.pending.signal,
 actual,
-predicted:s.pending.signal,
-time:c.time
+time:target.time
 };
 
 s.pending=null;
-writeStore(pair,s);
+writeStats(s);
 return s;
 }
 
-function savePending(pair,pred,lastTime){
-if(pred.signal==='WAIT')return;
+function savePending(p){
+if(p.signal==='WAIT'||!candles.length)return;
 
-const s=readStore(pair);
-const targetTime=lastTime+60;
+const s=readStats();
+const targetTime=candles[candles.length-1].time+60;
 
-if(s.pending&&s.pending.targetTime===targetTime)return;
+if(s.pending&&s.pending.time===targetTime)return;
 
 s.pending={
-signal:pred.signal,
-targetTime,
-created:Date.now(),
-confidence:pred.confidence
+signal:p.signal,
+time:targetTime,
+confidence:p.confidence
 };
 
-writeStore(pair,s);
+writeStats(s);
 }
 
-function reportText(){
-const s=readStore(currentPair);
-const st=s.stats||{win:0,loss:0,draw:0};
-const total=st.win+st.loss;
+/* CHART VISUALIZATION */
 
-return[
-'MIZAN CANDLE POWER AI V1.0',
-'PAIR: '+currentPair,
-'CANDLES: '+lastCandles.length,
-'WIN: '+st.win,
-'LOSS: '+st.loss,
-'DRAW: '+st.draw,
-'WIN RATE: '+(total?(st.win/total*100).toFixed(2):'0.00')+'%',
-'LAST RESULT: '+(s.lastResult?JSON.stringify(s.lastResult):'N/A'),
-'MODE: ADAPTIVE HISTORICAL POWER MATCHING'
-].join('\n');
+function getChartRoot(){
+const graph=document.querySelector('#graph')||
+document.querySelector('[id*=graph]');
+
+if(!graph)return null;
+return graph.tagName==='CANVAS'?graph.parentElement:graph;
 }
+
+function drawChart(){
+const root=getChartRoot();
+if(!root||candles.length<5)return;
+
+let svg=document.getElementById(ID+'-svg');
+
+if(!svg){
+svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+svg.id=ID+'-svg';
+svg.style.cssText=
+'position:absolute;inset:0;width:100%;height:100%;' +
+'pointer-events:none;z-index:20;overflow:hidden;';
+root.style.position=root.style.position==='static'?'relative':root.style.position;
+root.appendChild(svg);
+}
+
+const width=root.clientWidth||600;
+const height=root.clientHeight||400;
+svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
+svg.setAttribute('width',width);
+svg.setAttribute('height',height);
+svg.innerHTML='';
+
+const visible=candles.slice(-48);
+const highs=visible.map(c=>c.high);
+const lows=visible.map(c=>c.low);
+const max=Math.max(...highs);
+const min=Math.min(...lows);
+const spread=Math.max(max-min,1e-10);
+
+const left=12;
+const right=width-12;
+const top=24;
+const bottom=height-35;
+const xStep=(right-left)/Math.max(visible.length-1,1);
+
+const y=value=>bottom-(value-min)/spread*(bottom-top);
+const make=(tag,attrs,text)=>{
+const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
+Object.entries(attrs||{}).forEach(([k,v])=>node.setAttribute(k,v));
+if(text!==undefined)node.textContent=text;
+svg.appendChild(node);
+return node;
+};
+
+const ribbon=[];
+const powers=[];
+
+visible.forEach((c,i)=>{
+const index=candles.length-visible.length+i;
+const f=getFeatures(candles,index);
+if(!f)return;
+
+const x=left+i*xStep;
+const py=y(c.high)-9;
+const color=f.details.direction===1?'#19e879':
+f.details.direction===-1?'#ff4d65':'#e6c85c';
+
+powers.push(f.power);
+
+make('circle',{
+cx:x,cy:py,r:2.7,
+fill:color,
+opacity:.9
+});
+
+if(i%2===0){
+make('text',{
+x:x,
+y:clamp(py-8,12,height-12),
+fill:color,
+'font-size':Math.max(8,Math.min(10,width/65)),
+'text-anchor':'middle',
+'font-weight':'bold',
+opacity:.95
+},String(f.power));
+}
+
+ribbon.push(`${x},${y(c.close)-12}`);
+});
+
+if(ribbon.length>1){
+make('polyline',{
+points:ribbon.join(' '),
+fill:'none',
+stroke:'#47e88b',
+'stroke-width':2,
+'stroke-opacity':.65
+});
+}
+
+/* SUPPORT AND RESISTANCE */
+
+const support=median(lows.slice(-20));
+const resistance=median(highs.slice(-20));
+
+make('line',{
+x1:left,y1:y(support),x2:right,y2:y(support),
+stroke:'#269bff','stroke-width':1.5,
+'stroke-dasharray':'5 4','stroke-opacity':.85
+});
+
+make('line',{
+x1:left,y1:y(resistance),x2:right,y2:y(resistance),
+stroke:'#ff7777','stroke-width':1.5,
+'stroke-dasharray':'5 4','stroke-opacity':.85
+});
+
+make('text',{
+x:width-8,y:y(resistance)-5,
+fill:'#ff9999','font-size':9,
+'text-anchor':'end'
+},'RESISTANCE');
+
+make('text',{
+x:width-8,y:y(support)-5,
+fill:'#55adff','font-size':9,
+'text-anchor':'end'
+},'SUPPORT');
+}
+
+/* PANEL */
 
 const style=document.createElement('style');
-style.id=STYLE_ID;
+style.id=ID+'-style';
 style.textContent=`
 #${ID}{
-position:fixed;
-z-index:2147483646;
-top:70px;
-right:12px;
-width:310px;
+position:fixed;z-index:2147483646;
+top:65px;right:10px;width:300px;
 max-width:calc(100vw - 20px);
-background:rgba(12,18,29,.94);
-color:#eaf1ff;
-border:1px solid rgba(123,158,210,.38);
-border-radius:14px;
-box-shadow:0 12px 40px #0008;
-font:12px/1.4 Arial,sans-serif;
-backdrop-filter:blur(14px);
-overflow:hidden;
-touch-action:pan-y
+color:#eaf4ff;background:rgba(8,15,25,.95);
+border:1px solid #41617d;border-radius:13px;
+box-shadow:0 10px 35px #0009;
+font:12px Arial,sans-serif;
+backdrop-filter:blur(12px);overflow:hidden
 }
 #${ID} *{box-sizing:border-box}
-#${ID} .hd{
-display:flex;
-align-items:center;
-justify-content:space-between;
-padding:9px 10px;
-background:linear-gradient(100deg,#162b45,#172033);
-cursor:move;
-user-select:none
+#${ID} .head{
+display:flex;justify-content:space-between;
+align-items:center;padding:9px;
+background:linear-gradient(100deg,#153b2b,#172b43);
+cursor:move;user-select:none
 }
-#${ID} .brand{font-weight:800;letter-spacing:.35px;font-size:12px}
-#${ID} .sub{font-size:9px;color:#91a8c8}
+#${ID} .name{font-weight:bold;font-size:12px}
+#${ID} .small{font-size:9px;color:#9db6ca}
 #${ID} button{
-border:1px solid #ffffff24;
-background:#ffffff0d;
-color:#eaf1ff;
-border-radius:7px;
-padding:4px 7px;
-font-size:10px
+background:#ffffff12;color:#eaf4ff;
+border:1px solid #ffffff2a;border-radius:6px;
+padding:5px 7px;font-size:10px
 }
-#${ID} .body{padding:10px}
-#${ID} .pair{
-display:flex;
-justify-content:space-between;
-color:#9eb2d0;
-margin-bottom:7px
-}
+#${ID} .body{padding:9px}
 #${ID} .signal{
-border:1px solid #ffffff20;
-border-radius:10px;
-padding:10px;
-text-align:center;
-margin-bottom:8px;
-background:#ffffff08
+text-align:center;padding:9px;
+border-radius:9px;background:#ffffff09;
+margin-bottom:8px
 }
 #${ID} .signal strong{
-display:block;
-font-size:22px;
-letter-spacing:1px
+display:block;font-size:23px;margin:3px
 }
-#${ID} .green{color:#32e6a1}
-#${ID} .red{color:#ff637d}
+#${ID} .green{color:#25e993}
+#${ID} .red{color:#ff647d}
 #${ID} .wait{color:#ffd36b}
 #${ID} .grid{
-display:grid;
-grid-template-columns:1fr 1fr;
-gap:6px
+display:grid;grid-template-columns:1fr 1fr;gap:6px
 }
 #${ID} .tile{
-background:#ffffff09;
-border:1px solid #ffffff12;
-border-radius:8px;
-padding:7px
+padding:7px;border:1px solid #ffffff15;
+border-radius:7px;background:#ffffff08
 }
 #${ID} .tile small{
-display:block;
-color:#91a8c8;
-font-size:9px
+display:block;color:#91abc2;font-size:9px
 }
 #${ID} .tile b{font-size:14px}
-#${ID} .bar{
-height:6px;
-background:#29364b;
-border-radius:8px;
-overflow:hidden;
-margin-top:5px
-}
-#${ID} .bar i{
-display:block;
-height:100%;
-background:linear-gradient(90deg,#2be0a0,#4b9dff)
-}
 #${ID} .stats{
-margin-top:8px;
-padding:7px;
-border-radius:8px;
-background:#ffffff08;
-color:#b7c7df;
-font-size:10px
+margin-top:8px;padding:7px;
+background:#ffffff09;border-radius:7px;
+font-size:10px;color:#b7cce0
 }
 #${ID} .actions{
-display:flex;
-gap:5px;
-flex-wrap:wrap;
-margin-top:8px
+display:flex;gap:5px;flex-wrap:wrap;margin-top:8px
 }
 #${ID} .foot{
-font-size:9px;
-color:#8296b3;
-margin-top:7px;
-text-align:center
+margin-top:7px;color:#91abc2;
+font-size:9px;text-align:center
 }
 #${ID}.mini{width:190px}
 #${ID}.mini .body{display:none}
-#${ID} .x{color:#ff9ba9}
 `;
 document.head.appendChild(style);
 
 const panel=document.createElement('div');
 panel.id=ID;
 panel.innerHTML=`
-<div class="hd" id="${ID}-drag">
+<div class="head" id="${ID}-head">
 <div>
-<div class="brand">MIZAN CANDLE POWER AI</div>
-<div class="sub">ADAPTIVE POWER ENGINE · V${VERSION}</div>
+<div class="name">MIZAN POWER MAP AI</div>
+<div class="small">POWER CONDITION LEARNING · V${VERSION}</div>
 </div>
 <div>
 <button id="${ID}-min">−</button>
-<button class="x" id="${ID}-close">×</button>
+<button id="${ID}-close">×</button>
 </div>
 </div>
 <div class="body">
-<div class="pair">
-<span id="${ID}-pair">PAIR: DETECTING</span>
-<span id="${ID}-data">DATA: --</span>
-</div>
+<div class="small" id="${ID}-pair">PAIR: --</div>
 <div class="signal">
-<div class="sub">NEXT CANDLE PREDICTION</div>
+<div class="small">NEXT CANDLE</div>
 <strong id="${ID}-signal" class="wait">WAIT</strong>
-<span id="${ID}-conf">Confidence: --</span>
+<div id="${ID}-confidence">Confidence: --</div>
 </div>
 <div class="grid">
 <div class="tile">
-<small>LAST CANDLE POWER</small>
+<small>CANDLE POWER</small>
 <b id="${ID}-power">--</b>
-<div class="bar"><i id="${ID}-powerbar" style="width:0%"></i></div>
 </div>
 <div class="tile">
-<small>BODY STRENGTH</small>
+<small>POWER DIRECTION</small>
+<b id="${ID}-direction">--</b>
+</div>
+<div class="tile">
+<small>BODY POWER</small>
 <b id="${ID}-body">--</b>
 </div>
 <div class="tile">
-<small>UPPER / LOWER WICK</small>
+<small>WICK PRESSURE</small>
 <b id="${ID}-wick">--</b>
 </div>
 <div class="tile">
-<small>RANGE EXPANSION</small>
-<b id="${ID}-range">--</b>
-</div>
-<div class="tile">
-<small>HISTORICAL MATCHES</small>
+<small>HISTORICAL MATCH</small>
 <b id="${ID}-matches">--</b>
 </div>
 <div class="tile">
-<small>UP / DOWN PROBABILITY</small>
+<small>GREEN / RED</small>
 <b id="${ID}-prob">--</b>
 </div>
 </div>
-<div class="stats" id="${ID}-stats">
-WIN 0 · LOSS 0 · DRAW 0 · WIN RATE 0%
-</div>
+<div class="stats" id="${ID}-stats">WIN 0 · LOSS 0 · DRAW 0</div>
 <div class="actions">
 <button id="${ID}-copy">COPY REPORT</button>
 <button id="${ID}-reset">RESET PAIR</button>
-<button id="${ID}-resetall">RESET ALL</button>
+<button id="${ID}-all">RESET ALL</button>
 </div>
-<div class="foot" id="${ID}-status">
-Waiting for chart history…
-</div>
+<div class="foot" id="${ID}-status">Waiting for chart history…</div>
 </div>
 `;
 document.body.appendChild(panel);
 
-function renderError(msg){
-$(ID+'-status').textContent=msg;
-}
+/* REPORT */
 
-function render(){
-const pair=pairName();
-
-if(pair!==currentPair){
-currentPair=pair;
-lastSignature='';
-}
-
-const points=findHistory();
-
-if(!points){
-$(ID+'-pair').textContent='PAIR: '+pair;
-renderError('HISTORY NOT FOUND · chart data unavailable');
-return;
-}
-
-const candles=makeCandles(points);
-lastCandles=candles;
-
-$(ID+'-pair').textContent='PAIR: '+pair;
-$(ID+'-data').textContent='DATA: '+candles.length;
-
-if(candles.length<55){
-renderError('Need at least 55 closed M1 candles');
-return;
-}
-
-const signature=
-pair+'|'+candles.length+'|'+
-candles[candles.length-1].time+'|'+
-candles[candles.length-1].close;
-
-if(signature===lastSignature)return;
-lastSignature=signature;
-
-const samples=buildSamples(candles);
-const lastIndex=candles.length-1;
-const f=features(candles,lastIndex);
-
-if(!f){
-renderError('Feature calculation pending');
-return;
-}
-
-const pred=predict(f,samples);
-const stats=resolvePending(pair,candles);
-
-savePending(pair,pred,candles[lastIndex].time);
-
-const sig=$(ID+'-signal');
-sig.textContent=pred.signal;
-sig.className=
-pred.signal==='GREEN'?'green':
-pred.signal==='RED'?'red':'wait';
-
-$(ID+'-conf').textContent='Confidence: '+pred.confidence+'%';
-$(ID+'-power').textContent=fmt(f.power,1)+'/100';
-$(ID+'-powerbar').style.width=clamp(f.power,0,100)+'%';
-$(ID+'-body').textContent=fmt(f.details.bodyRatio*100,1)+'%';
-
-$(ID+'-wick').textContent=
-fmt(f.details.upper*100,0)+'% / '+
-fmt(f.details.lower*100,0)+'%';
-
-$(ID+'-range').textContent=fmt(f.details.expansion,2)+'×';
-$(ID+'-matches').textContent=pred.count+' / '+samples.length;
-$(ID+'-prob').textContent=pred.up+'% / '+pred.down+'%';
-
-const st=stats.stats||{win:0,loss:0,draw:0};
+function makeReport(){
+const s=readStats();
+const st=s.stats||{win:0,loss:0,draw:0};
 const total=st.win+st.loss;
 
-$(ID+'-stats').textContent=
-'WIN '+st.win+
-' · LOSS '+st.loss+
-' · DRAW '+st.draw+
-' · WIN RATE '+(total?(st.win/total*100).toFixed(1):'0.0')+'%'+
-(stats.pending?' · PENDING':'');
-
-const wf=walkForward(candles,samples);
-
-$(ID+'-status').textContent=
-'Walk-forward: '+wf.accuracy.toFixed(1)+'%'+
-' · '+wf.tests+' tests'+
-' · Samples '+samples.length+
-' · '+new Date().toLocaleTimeString();
+return[
+'MIZAN POWER MAP AI V1.0',
+'PAIR: '+pair,
+'CANDLES: '+candles.length,
+'TRAINING SAMPLES: '+samples.length,
+'POWER: '+(lastPrediction?.power??'--'),
+'SIGNAL: '+(lastPrediction?.signal??'WAIT'),
+'CONFIDENCE: '+(lastPrediction?.confidence??0)+'%',
+'WIN: '+st.win,
+'LOSS: '+st.loss,
+'DRAW: '+st.draw,
+'WIN RATE: '+(total?fmt(st.win/total*100,2):'0')+'%',
+'LAST RESULT: '+JSON.stringify(s.lastResult||null)
+].join('\n');
 }
 
-function resetPair(){
-localStorage.removeItem(storageKey(currentPair));
-lastSignature='';
-renderError('Pair memory and stats reset');
+async function copyReport(){
+const text=makeReport();
+try{
+await navigator.clipboard.writeText(text);
+el('status').textContent='Report copied';
+}catch(e){
+prompt('Copy report:',text);
+}
 }
 
-function resetAll(){
-for(let i=localStorage.length-1;i>=0;i--){
-const k=localStorage.key(i);
-if(k&&k.startsWith(PREFIX))localStorage.removeItem(k);
-}
-lastSignature='';
-renderError('All MIZAN Candle Power data reset');
+/* MAIN ENGINE */
+
+function run(){
+const detected=getPair();
+
+if(detected!==pair){
+pair=detected;
+lastKey='';
 }
 
-$(ID+'-min').onclick=()=>{
-isMin=!isMin;
-panel.classList.toggle('mini',isMin);
-$(ID+'-min').textContent=isMin?'+':'−';
+el('pair').textContent='PAIR: '+pair;
+
+const points=findHistory();
+if(!points){
+el('status').textContent='Chart history not found';
+return;
+}
+
+candles=makeCandles(points);
+
+if(candles.length<55){
+el('status').textContent='Waiting for 55 closed candles · '+candles.length;
+return;
+}
+
+const last=candles[candles.length-1];
+const signature=pair+'|'+last.time+'|'+last.close+'|'+candles.length;
+
+if(signature===lastKey)return;
+lastKey=signature;
+
+samples=buildSamples(candles);
+
+const f=getFeatures(candles,candles.length-1);
+if(!f)return;
+
+const prediction=predict(f,samples);
+lastPrediction={...prediction,power:f.power};
+
+const st=resolvePending();
+savePending(prediction);
+
+const signal=el('signal');
+signal.textContent=prediction.signal;
+signal.className=
+prediction.signal==='GREEN'?'green':
+prediction.signal==='RED'?'red':'wait';
+
+el('confidence').textContent='Confidence: '+prediction.confidence+'%';
+el('power').textContent=f.power.toLocaleString('en-US');
+el('direction').textContent=
+f.details.direction===1?'BULLISH':
+f.details.direction===-1?'BEARISH':'NEUTRAL';
+
+el('body').textContent=fmt(f.details.bodyRatio*100,1)+'%';
+el('wick').textContent=
+fmt(f.details.upper*100,0)+'% / '+fmt(f.details.lower*100,0)+'%';
+
+el('matches').textContent=prediction.count+' / '+samples.length;
+el('prob').textContent=prediction.up+'% / '+prediction.down+'%';
+
+const stats=st.stats||{win:0,loss:0,draw:0};
+const total=stats.win+stats.loss;
+
+el('stats').textContent=
+'WIN '+stats.win+' · LOSS '+stats.loss+
+' · DRAW '+stats.draw+
+' · RATE '+(total?fmt(stats.win/total*100,1):'0.0')+'%';
+
+const validation=validate(candles);
+
+el('status').textContent=
+'Walk-forward '+fmt(validation.accuracy,1)+'% · '+
+validation.test+' tests · '+candles.length+' candles';
+
+drawChart();
+}
+
+el('min').onclick=()=>{
+minimized=!minimized;
+panel.classList.toggle('mini',minimized);
+el('min').textContent=minimized?'+':'−';
 };
 
-$(ID+'-close').onclick=()=>{
+el('close').onclick=()=>{
 if(timer)clearInterval(timer);
+document.getElementById(ID+'-svg')?.remove();
 panel.remove();
 style.remove();
 };
 
-$(ID+'-copy').onclick=()=>{
-const t=reportText();
-if(navigator.clipboard?.writeText){
-navigator.clipboard.writeText(t)
-.then(()=>renderError('Report copied'))
-.catch(()=>prompt('Copy report',t));
-}else{
-prompt('Copy report',t);
-}
+el('copy').onclick=copyReport;
+
+el('reset').onclick=()=>{
+if(!confirm('Reset this pair memory and statistics?'))return;
+localStorage.removeItem(key());
+lastKey='';
+el('status').textContent='Pair data reset';
 };
 
-$(ID+'-reset').onclick=()=>{
-if(confirm('Reset memory and statistics for '+currentPair+'?')){
-resetPair();
+el('all').onclick=()=>{
+if(!confirm('Reset all MIZAN Power Map data?'))return;
+for(let i=localStorage.length-1;i>=0;i--){
+const k=localStorage.key(i);
+if(k&&k.startsWith(PREFIX))localStorage.removeItem(k);
 }
+lastKey='';
+el('status').textContent='All pair data reset';
 };
 
-$(ID+'-resetall').onclick=()=>{
-if(confirm('Reset ALL MIZAN Candle Power pair memories and statistics?')){
-resetAll();
-}
-};
-
-const head=$(ID+'-drag');
+const head=el('head');
 
 head.addEventListener('pointerdown',e=>{
 if(e.target.closest('button'))return;
@@ -798,21 +846,21 @@ head.setPointerCapture(e.pointerId);
 head.addEventListener('pointermove',e=>{
 if(!drag)return;
 panel.style.left=clamp(e.clientX-drag.x,0,innerWidth-panel.offsetWidth)+'px';
-panel.style.top=clamp(e.clientY-drag.y,0,innerHeight-45)+'px';
+panel.style.top=clamp(e.clientY-drag.y,0,innerHeight-40)+'px';
 panel.style.right='auto';
 });
 
 head.addEventListener('pointerup',()=>drag=null);
 head.addEventListener('pointercancel',()=>drag=null);
 
-render();
+try{run()}catch(e){
+el('status').textContent='ENGINE ERROR: '+e.message;
+}
 
 timer=setInterval(()=>{
-try{
-render();
-}catch(e){
-renderError('ENGINE ERROR: '+(e?.message||String(e)));
+try{run()}catch(e){
+el('status').textContent='ENGINE ERROR: '+e.message;
 }
-},POLL_MS);
+},REFRESH);
 
 })();
