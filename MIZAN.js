@@ -1,36 +1,35 @@
 javascript:(()=>{
 'use strict';
 
-const ID='mizan-server-v15';
+const ID='mizan-server-v151';
 document.getElementById(ID)?.remove();
 
-const VERSION='1.5';
-const PREFIX='MIZAN_SERVER_V15_';
+const VERSION='1.5.1';
+const PREFIX='MIZAN_SERVER_V151_';
 const GLOBAL_KEY=PREFIX+'GLOBAL';
-const MAX_LOG=1000;
-const MAX_TICKS=3000;
-const MAX_SAMPLES=1500;
-const MODEL_WINDOW=120;
+const MAX_LOG=700;
+const MAX_TICKS=2000;
+const MAX_SAMPLES=1800;
+const MAX_PAIR_GLOBAL=220;
+const MODEL_WINDOW=140;
 const MIN_CANDLES=60;
-const MIN_GLOBAL_TESTS=100;
 const MIN_PAIR_TESTS=40;
-const MIN_BIN_TESTS=25;
-
+const MIN_GLOBAL_TESTS=100;
+const MIN_BIN_TESTS=30;
 const MODEL_NAMES=['pattern2','pattern3','momentum','alternate','regime'];
 
 const S={
 running:true,pair:'UNKNOWN',store:false,eventDriven:false,
 ws:0,msg:0,fetch:0,xhr:0,
-points:0,closedCandles:0,goodPointCount:0,
-lastPrice:null,lastTime:null,lastInterval:null,
-lastSpeed:null,lastAcceleration:null,
-ticks:[],candles:[],analysis:null,
-logs:[],socketUrls:[],resources:[],
-profiles:{},global:null,
-lastQuoteKey:'',lastSignature:'',
+points:0,closedCandles:0,lastPrice:null,lastTime:null,
+lastInterval:null,lastSpeed:null,lastAcceleration:null,
+ticks:[],candles:[],analysis:null,logs:[],
+socketUrls:[],resources:[],profiles:{},global:null,
+lastQuoteKey:'',lastSignature:'',lastPredictionTarget:null,
 unsubscribe:null,subscribedStore:null,
 scanQueued:false,timer:null,uiTimer:null,resourceTimer:null,
-dataStatus:'WAITING',gapCount:0
+dataStatus:'WAITING',gapCount:0,gapUntil:0,
+historyReset:false
 };
 
 const NativeWS=window.WebSocket;
@@ -39,8 +38,9 @@ const NativeOpen=XMLHttpRequest.prototype.open;
 const NativeSend=XMLHttpRequest.prototype.send;
 
 const now=()=>new Date().toISOString();
-const safe=(v,n=150)=>String(v??'').slice(0,n);
+const safe=(v,n=180)=>String(v??'').slice(0,n);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const pct=v=>Number.isFinite(v)?v.toFixed(2)+'%':'--';
 
 function log(type,data){
 if(!S.running)return;
@@ -63,14 +63,16 @@ return o;
 
 function blankProfile(pair){
 return {
-pair,version:VERSION,seeded:false,
-lastClosedTime:null,
+pair,version:VERSION,seeded:false,lastClosedTime:null,
 samples:[],models:blankModelStats(),
-correct:0,wrong:0,
-lastPrediction:null,lastResult:null,
-regime:'INITIAL',lastRegime:'',
-modelEpoch:1
+correct:0,wrong:0,lastPrediction:null,lastResult:null,
+regime:'INITIAL',lastRegime:'',modelEpoch:1,
+processed:0
 };
+}
+
+function blankGlobal(){
+return {version:VERSION,samples:[],models:blankModelStats(),correct:0,wrong:0};
 }
 
 function loadJSON(key,fallback){
@@ -81,31 +83,38 @@ return x&&typeof x==='object'?x:fallback;
 }
 
 function saveJSON(key,value){
-try{localStorage.setItem(key,JSON.stringify(value));}catch(e){
-log('STORAGE ERROR',safe(e));
-}
+try{
+localStorage.setItem(key,JSON.stringify(value));
+}catch(e){log('STORAGE ERROR',safe(e));}
 }
 
 function loadMemory(){
-S.global=loadJSON(GLOBAL_KEY,{
-samples:[],models:blankModelStats(),correct:0,wrong:0
-});
+S.global=loadJSON(GLOBAL_KEY,blankGlobal());
 if(!Array.isArray(S.global.samples))S.global.samples=[];
 if(!S.global.models)S.global.models=blankModelStats();
+for(const n of MODEL_NAMES){
+if(!S.global.models[n])S.global.models[n]={correct:0,wrong:0};
+}
 }
 
 function profileFor(pair){
+const key=PREFIX+'PAIR_'+encodeURIComponent(pair);
 if(!S.profiles[pair]){
-const p=loadJSON(PREFIX+'PAIR_'+pair,blankProfile(pair));
-if(!p.models)p.models=blankModelStats();
+const p=loadJSON(key,blankProfile(pair));
 if(!Array.isArray(p.samples))p.samples=[];
+if(!p.models)p.models=blankModelStats();
+for(const n of MODEL_NAMES){
+if(!p.models[n])p.models[n]={correct:0,wrong:0};
+}
+if(!Number.isFinite(p.correct))p.correct=0;
+if(!Number.isFinite(p.wrong))p.wrong=0;
 S.profiles[pair]=p;
 }
 return S.profiles[pair];
 }
 
 function saveProfile(p){
-saveJSON(PREFIX+'PAIR_'+p.pair,p);
+saveJSON(PREFIX+'PAIR_'+encodeURIComponent(p.pair),p);
 saveJSON(GLOBAL_KEY,S.global);
 }
 
@@ -177,12 +186,12 @@ throw e;
 try{window.fetch=fetchHook;}catch(e){}
 
 function openHook(method,url,...rest){
-this.__mizan15={method:safe(method),url:cleanUrl(url),start:Date.now()};
+this.__mizan151={method:safe(method),url:cleanUrl(url),start:Date.now()};
 return NativeOpen.call(this,method,url,...rest);
 }
 
 function sendHook(...args){
-const info=this.__mizan15;
+const info=this.__mizan151;
 if(info){
 this.addEventListener('loadend',()=>{
 S.xhr++;
@@ -298,11 +307,7 @@ const lastTime=all.length?all[all.length-1].t:null;
 const quoteTime=q?getTime(q.time):null;
 const activeTime=quoteTime??lastTime;
 const activeMinute=activeTime===null?null:Math.floor(activeTime/60)*60;
-
-const closed=activeMinute===null?
-candles.slice(0,-1):
-candles.filter(c=>c.t<activeMinute);
-
+const closed=activeMinute===null?candles.slice(0,-1):candles.filter(c=>c.t<activeMinute);
 return {points:all,candles,closed,activeMinute};
 }
 
@@ -313,21 +318,40 @@ return 'D';
 }
 
 function validRecords(candles){
-return candles.filter(c=>c.n>=2&&direction(c)!=='D')
-.map(c=>({t:c.t,dir:direction(c),candle:c}));
+const out=[];
+for(let i=0;i<candles.length;i++){
+const c=candles[i];
+const prev=out[out.length-1];
+const gap=!prev||c.t-prev.t>90;
+out.push({
+t:c.t,dir:direction(c),candle:c,
+reliable:c.n>=2,gapBefore:gap||c.n<2
+});
+}
+return out;
+}
+
+function segmentBefore(records,end){
+let start=0;
+for(let i=end-1;i>=0;i--){
+if(records[i].gapBefore){start=i;break;}
+}
+return records.slice(start,end);
 }
 
 function countNext(seq,keyLength,windowSize){
 const counts={G:0,R:0};
+if(seq.length<=keyLength)return counts;
 const key=seq.slice(-keyLength).join('');
 const start=Math.max(keyLength,seq.length-windowSize);
 for(let i=start;i<seq.length;i++){
-if(seq.slice(i-keyLength,i).join('')===key)counts[seq[i]]++;
+if(seq.slice(i-keyLength,i).join('')===key&&
+(seq[i]==='G'||seq[i]==='R'))counts[seq[i]]++;
 }
 return counts;
 }
 
-function probabilityPrediction(counts,prior=1){
+function probabilityPrediction(counts,prior=2){
 const total=counts.G+counts.R;
 if(!total)return null;
 const g=(counts.G+prior)/(total+prior*2);
@@ -340,7 +364,7 @@ samples:total
 }
 
 function majority(seq,n){
-const a=seq.slice(-n);
+const a=seq.slice(-n).filter(x=>x==='G'||x==='R');
 const g=a.filter(x=>x==='G').length;
 const r=a.filter(x=>x==='R').length;
 if(!a.length||g===r)return null;
@@ -351,44 +375,43 @@ function modelPredictions(seq){
 const out={};
 if(seq.length<30)return out;
 
-const c2=countNext(seq,2,MODEL_WINDOW);
-const p2=probabilityPrediction(c2,1);
+const p2=probabilityPrediction(countNext(seq,2,MODEL_WINDOW));
 if(p2)out.pattern2=p2;
 
-const c3=countNext(seq,3,MODEL_WINDOW);
-const p3=probabilityPrediction(c3,1);
+const p3=probabilityPrediction(countNext(seq,3,MODEL_WINDOW));
 if(p3)out.pattern3=p3;
 
 const m=majority(seq,5);
 if(m)out.momentum={...m,confidence:50+(m.confidence-50)*.8};
 
-const last=seq.slice(-9);
+const last=seq.slice(-9).filter(x=>x==='G'||x==='R');
 let changes=0;
 for(let i=1;i<last.length;i++)if(last[i]!==last[i-1])changes++;
 const altRate=last.length>1?changes/(last.length-1):0;
+
 if(last.length>=5){
-if(altRate>=.65){
+if(altRate>=.70){
 out.alternate={
 direction:last[last.length-1]==='G'?'R':'G',
-confidence:50+Math.abs(altRate-.5)*65,
+confidence:50+(altRate-.5)*70,
 samples:last.length-1
 };
 }else if(m){
-out.alternate={...m,confidence:50+Math.abs(altRate-.5)*45};
+out.alternate={...m,confidence:50+Math.abs(altRate-.5)*40};
 }
 }
 
-const recent=seq.slice(-20);
+const recent=seq.slice(-20).filter(x=>x==='G'||x==='R');
 if(recent.length>=10){
 const g=recent.filter(x=>x==='G').length/recent.length;
 if(g>=.60||g<=.40){
 out.regime={
 direction:g>=.60?'G':'R',
-confidence:50+Math.abs(g-.5)*100,
+confidence:50+Math.abs(g-.5)*90,
 samples:recent.length
 };
 }else if(m){
-out.regime={...m,confidence:50+Math.abs(g-.5)*60};
+out.regime={...m,confidence:50+Math.abs(g-.5)*50};
 }
 }
 return out;
@@ -414,25 +437,31 @@ const votes=[];
 for(const name of names){
 const m=models[name];
 const reliability=modelAccuracy(p.models,name,global.models);
-const weight=clamp(reliability,.35,.75)*clamp(.65+m.confidence/250,.75,1.05);
+const weight=clamp(reliability,.30,.80)*
+clamp(.70+m.confidence/300,.75,1.05);
 if(m.direction==='G')g+=weight;
 else r+=weight;
 total+=weight;
-votes.push({name,direction:m.direction,confidence:+m.confidence.toFixed(1),reliability:+(reliability*100).toFixed(1),weight:+weight.toFixed(3)});
+votes.push({
+name,direction:m.direction,
+confidence:+m.confidence.toFixed(1),
+reliability:+(reliability*100).toFixed(1),
+weight:+weight.toFixed(3)
+});
 }
 if(!total)return null;
+
 const share=Math.max(g,r)/total;
 const dir=g>=r?'G':'R';
 return {
 direction:dir,
-rawConfidence:+(50+(share-.5)*100).toFixed(2),
+rawConfidence:+(share*100).toFixed(2),
 agreement:+(share*100).toFixed(2),
 votes:votes.filter(v=>v.direction===dir).length,
-modelCount:votes.length,
-models:votes,
+modelCount:votes.length,models:votes,
+modelPredictions:models,
 pattern:seq.slice(-3).join(''),
-greenWeight:+g.toFixed(3),
-redWeight:+r.toFixed(3)
+greenWeight:+g.toFixed(3),redWeight:+r.toFixed(3)
 };
 }
 
@@ -441,20 +470,39 @@ target.samples.push(sample);
 if(target.samples.length>MAX_SAMPLES)target.samples.shift();
 }
 
+function addGlobalSample(sample){
+S.global.samples.push(sample);
+if(S.global.samples.length>MAX_SAMPLES)S.global.samples.shift();
+
+const same=S.global.samples.filter(x=>x.pair===sample.pair);
+if(same.length>MAX_PAIR_GLOBAL){
+const remove=same.length-MAX_PAIR_GLOBAL;
+let removed=0;
+S.global.samples=S.global.samples.filter(x=>{
+if(x.pair===sample.pair&&removed<remove){removed++;return false;}
+return true;
+});
+}
+}
+
 function calibration(target,raw){
-if(!target||!Array.isArray(target.samples)||target.samples.length<MIN_BIN_TESTS)return null;
-const near=target.samples.filter(s=>Math.abs(s.raw-raw)<=5);
+if(!target||!Array.isArray(target.samples))return null;
+const near=target.samples.filter(s=>Number.isFinite(s.raw)&&Math.abs(s.raw-raw)<=4);
 if(near.length<MIN_BIN_TESTS)return null;
 const correct=near.filter(s=>s.correct).length;
-const prior=12;
+const prior=15;
 const value=(correct+raw/100*prior)/(near.length+prior)*100;
-return {value:+value.toFixed(2),samples:near.length,accuracy:+(correct/near.length*100).toFixed(2)};
+return {
+value:+value.toFixed(2),
+samples:near.length,
+accuracy:+(correct/near.length*100).toFixed(2)
+};
 }
 
 function calibratedConfidence(raw,p,global){
 const pc=calibration(p,raw);
 const gc=calibration(global,raw);
-let value=raw,source='RAW ONLY';
+let value=0,source='NOT READY';
 if(pc&&gc){
 value=pc.value*.65+gc.value*.35;
 source='PAIR + GLOBAL';
@@ -466,16 +514,14 @@ value=gc.value;
 source='GLOBAL';
 }
 return {
-value:+value.toFixed(2),
-source,
-pair:pc,
-global:gc,
-ready:!!(pc||gc)
+value:+value.toFixed(2),source,
+pair:pc,global:gc,ready:!!(pc||gc)
 };
 }
 
 function updateModelStats(target,predictions,actual){
-for(const name of Object.keys(predictions)){
+if(!target.models)target.models=blankModelStats();
+for(const name of Object.keys(predictions||{})){
 const m=predictions[name];
 if(!target.models[name])target.models[name]={correct:0,wrong:0};
 if(m.direction===actual)target.models[name].correct++;
@@ -484,39 +530,44 @@ else target.models[name].wrong++;
 }
 
 function recordOutcome(p,global,pred,actual,time,regime){
+if(actual!=='G'&&actual!=='R')return;
 const correct=pred.direction===actual;
 const sample={
-raw:pred.rawConfidence,
-correct,
-pair:p.pair,
-time,
-regime:regime||'UNKNOWN'
+raw:pred.rawConfidence,correct,
+pair:p.pair,time,
+regime:regime||'UNKNOWN',
+direction:pred.direction,actual
 };
 addSample(p,sample);
-addSample(global,sample);
+addGlobalSample(sample);
+
 if(correct){p.correct++;global.correct++;}
 else{p.wrong++;global.wrong++;}
+
 p.lastResult={predicted:pred.direction,actual,correct,time};
-updateModelStats(p,pred.modelPredictions||{},actual);
+updateModelStats(p,pred.modelPredictions,actual);
+updateModelStats(global,pred.modelPredictions,actual);
+p.processed=(p.processed||0)+1;
+
 log('PREDICTION RESULT',{
 pair:p.pair,predicted:pred.direction,actual,correct,
-rawConfidence:pred.rawConfidence,
-calibratedConfidence:pred.calibratedConfidence,
-targetTime:time
+rawAgreement:pred.rawConfidence,targetTime:time
 });
 }
 
 function getRegime(seq){
-if(seq.length<40)return 'INSUFFICIENT DATA';
-const split=seq.length-20;
-const old=seq.slice(Math.max(0,split-20),split);
-const recent=seq.slice(split);
+const a=seq.filter(x=>x==='G'||x==='R');
+if(a.length<40)return 'INSUFFICIENT DATA';
+const split=a.length-20;
+const old=a.slice(Math.max(0,split-20),split);
+const recent=a.slice(split);
 if(old.length<15||recent.length<15)return 'INSUFFICIENT DATA';
-function metrics(a){
-const green=a.filter(x=>x==='G').length/a.length;
+
+function metrics(x){
+const green=x.filter(v=>v==='G').length/x.length;
 let alt=0;
-for(let i=1;i<a.length;i++)if(a[i]!==a[i-1])alt++;
-return {green,alt:a.length>1?alt/(a.length-1):0};
+for(let i=1;i<x.length;i++)if(x[i]!==x[i-1])alt++;
+return {green,alt:x.length>1?alt/(x.length-1):0};
 }
 const x=metrics(old),y=metrics(recent);
 const gd=y.green-x.green,ad=y.alt-x.alt;
@@ -529,22 +580,31 @@ return 'STABLE';
 
 function seedHistory(records,p,global){
 if(p.seeded)return;
-const seq=records.map(x=>x.dir);
-for(let i=40;i<seq.length;i++){
-const prefix=seq.slice(0,i);
-const raw=predictEnsemble(prefix,p,global);
-if(!raw)continue;
-const models=modelPredictions(prefix);
-raw.modelPredictions=models;
-const actual=seq[i];
-const regime=getRegime(prefix);
-recordOutcome(p,global,raw,actual,records[i].t,regime);
+if(records.length<MIN_CANDLES)return;
+
+let trained=0;
+for(let i=40;i<records.length;i++){
+if(!records[i].reliable||records[i].gapBefore)continue;
+const prefixRecords=segmentBefore(records,i);
+if(prefixRecords.length<40)continue;
+if(prefixRecords.some(x=>!x.reliable))continue;
+
+const seq=prefixRecords.map(x=>x.dir);
+const pred=predictEnsemble(seq,p,global);
+if(!pred)continue;
+
+const actual=records[i].dir;
+if(actual!=='G'&&actual!=='R')continue;
+const regime=getRegime(seq);
+recordOutcome(p,global,pred,actual,records[i].t,regime);
+trained++;
 }
 p.seeded=true;
 p.lastClosedTime=records.length?records[records.length-1].t:null;
-log('HISTORICAL TRAINING',{
-pair:p.pair,samples:p.samples.length,
-correct:p.correct,wrong:p.wrong
+log('WALK FORWARD SEED',{
+pair:p.pair,trained,
+pairSamples:p.samples.length,
+globalSamples:global.samples.length
 });
 saveProfile(p);
 }
@@ -554,31 +614,47 @@ if(!p.seeded){
 seedHistory(records,p,global);
 return;
 }
-let start=0;
-if(p.lastClosedTime!==null){
-start=records.findIndex(x=>x.t>p.lastClosedTime);
-if(start<0)return;
+if(!records.length)return;
+
+if(p.lastClosedTime!==null&&records[records.length-1].t<p.lastClosedTime){
+S.historyReset=true;
+S.dataStatus='HISTORY RESET';
+log('HISTORY RESET BLOCKED',{
+pair:p.pair,last:p.lastClosedTime,
+current:records[records.length-1].t
+});
+return;
 }
-const seq=records.map(x=>x.dir);
-for(let i=start;i<records.length;i++){
-if(i<40)continue;
-const prefix=seq.slice(0,i);
-const pred=predictEnsemble(prefix,p,global);
-if(!pred)continue;
-pred.modelPredictions=modelPredictions(prefix);
-const regime=getRegime(prefix);
-const cal=calibratedConfidence(pred.rawConfidence,p,global);
-pred.calibratedConfidence=cal.value;
-recordOutcome(p,global,pred,seq[i],records[i].t,regime);
+
+const newItems=records.filter(x=>p.lastClosedTime===null||x.t>p.lastClosedTime);
+if(!newItems.length)return;
+
+for(const item of newItems){
+const index=records.findIndex(x=>x.t===item.t);
+if(index<0)continue;
+
+const prefixRecords=segmentBefore(records,index);
+if(prefixRecords.length>=40&&item.reliable&&!item.gapBefore&&
+prefixRecords.every(x=>x.reliable)){
+const seq=prefixRecords.map(x=>x.dir);
+const pred=predictEnsemble(seq,p,global);
+if(pred){
+const regime=getRegime(seq);
+pred.targetTime=item.t;
+recordOutcome(p,global,pred,item.dir,item.t,regime);
 }
-p.lastClosedTime=records.length?records[records.length-1].t:p.lastClosedTime;
+}
+p.lastClosedTime=item.t;
+}
 saveProfile(p);
 }
 
 function tickAnalysis(ticks){
 const a=ticks.slice(-MAX_TICKS);
 let up=0,down=0,flat=0,reversals=0,totalMove=0,maxMove=0;
-let intervals=[],speeds=[],previousDirection=0,previousSpeed=null,lastAcceleration=null;
+const intervals=[],speeds=[];
+let previousDirection=0,previousSpeed=null,lastAcceleration=null;
+
 for(let i=1;i<a.length;i++){
 const delta=a[i].price-a[i-1].price;
 const dt=a[i].time-a[i-1].time;
@@ -597,6 +673,7 @@ if(previousSpeed!==null)lastAcceleration=(speed-previousSpeed)/dt;
 previousSpeed=speed;
 }
 }
+
 const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
 return {
 samples:a.length,up,down,flat,reversals,
@@ -611,29 +688,36 @@ lastAcceleration
 };
 }
 
-function candleAnalysis(records,p,global){
-const seq=records.map(x=>x.dir);
-const prediction=predictEnsemble(seq,p,global);
-const regime=getRegime(seq);
+function candleAnalysis(records,p,global,activeMinute){
+const regime=getRegime(records.slice(-50).map(x=>x.dir));
 if(regime!=='INSUFFICIENT DATA'&&regime!==p.lastRegime){
 if(p.lastRegime){
 p.modelEpoch++;
-log('REGIME CHANGE',{pair:p.pair,old:p.lastRegime,new:regime,epoch:p.modelEpoch});
+log('REGIME CHANGE',{
+pair:p.pair,old:p.lastRegime,new:regime,epoch:p.modelEpoch
+});
 }
 p.lastRegime=regime;
 }
 p.regime=regime;
 
 let predictionView=null;
-if(prediction){
-const cal=calibratedConfidence(prediction.rawConfidence,p,global);
-const total=p.samples.length;
-const accuracy=total?(p.correct/total*100):null;
-const globalN=global.samples.length;
+const prefixRecords=segmentBefore(records,records.length);
+const contextReady=prefixRecords.length>=MIN_CANDLES&&
+prefixRecords.every(x=>x.reliable);
+
+if(contextReady&&activeMinute!==null){
+const seq=prefixRecords.map(x=>x.dir);
+const pred=predictEnsemble(seq,p,global);
+if(pred){
+const cal=calibratedConfidence(pred.rawConfidence,p,global);
+const pairTests=p.samples.length;
+const globalTests=global.samples.length;
+const agreementReady=pred.modelCount>=4&&pred.agreement>=70;
 const enough=records.length>=MIN_CANDLES&&
-total>=MIN_PAIR_TESTS&&globalN>=MIN_GLOBAL_TESTS&&
-prediction.modelCount>=4&&prediction.agreement>=70&&
-cal.ready;
+pairTests>=MIN_PAIR_TESTS&&
+globalTests>=MIN_GLOBAL_TESTS&&
+agreementReady&&cal.ready;
 
 let status='NO TRADE';
 if(enough&&cal.value>=80)status='STRONG SIGNAL';
@@ -641,30 +725,39 @@ else if(enough&&cal.value>=75)status='SIGNAL';
 else if(enough&&cal.value>=70)status='WATCH';
 
 predictionView={
-...prediction,
+...pred,
+modelPredictions:undefined,
+targetTime:activeMinute,
 calibratedConfidence:cal.value,
 calibrationSource:cal.source,
 pairCalibration:cal.pair,
 globalCalibration:cal.global,
-pairTests:total,
-globalTests:globalN,
-pairAccuracy:accuracy===null?null:+accuracy.toFixed(2),
-status,
-ready:enough
+pairTests,globalTests,
+pairAccuracy:pairTests?
++(p.correct/pairTests*100).toFixed(2):null,
+status,ready:enough,
+reason:!contextReady?'DATA QUALITY':
+!cal.ready?'CALIBRATION NOT READY':
+!agreementReady?'LOW AGREEMENT':
+!enough?'INSUFFICIENT TESTS':'READY'
 };
 }
+}
+
 return {
 sample:records.length,
-green:seq.filter(x=>x==='G').length,
-red:seq.filter(x=>x==='R').length,
-latestSequence:seq.slice(-20).join(''),
+green:records.filter(x=>x.dir==='G').length,
+red:records.filter(x=>x.dir==='R').length,
+doji:records.filter(x=>x.dir==='D').length,
+latestSequence:records.slice(-20).map(x=>x.dir).join(''),
 prediction:predictionView,
-regime,
-modelEpoch:p.modelEpoch,
+regime,modelEpoch:p.modelEpoch,
 pairTests:p.samples.length,
 globalTests:global.samples.length,
-pairAccuracy:p.samples.length?+(p.correct/p.samples.length*100).toFixed(2):null,
-globalAccuracy:global.samples.length?+(global.correct/global.samples.length*100).toFixed(2):null
+pairAccuracy:p.samples.length?
++(p.correct/p.samples.length*100).toFixed(2):null,
+globalAccuracy:global.samples.length?
++(global.correct/global.samples.length*100).toFixed(2):null
 };
 }
 
@@ -674,6 +767,7 @@ try{
 const store=findStore();
 if(!store)return;
 attachStore(store);
+
 const st=store.getState();
 const graph=st?.chartSettings?.chartById?.graph;
 if(!graph)return;
@@ -684,13 +778,14 @@ if(pair&&pair!==S.pair){
 S.pair=pair;
 S.lastQuoteKey='';
 S.lastSignature='';
+S.lastPredictionTarget=null;
 S.lastTime=null;
 S.lastPrice=null;
 S.lastInterval=null;
 S.lastSpeed=null;
 S.lastAcceleration=null;
 S.ticks=[];
-S.goodPointCount=0;
+S.historyReset=false;
 S.dataStatus='PAIR CHANGED';
 log('PAIR CHANGE',pair);
 }
@@ -699,22 +794,21 @@ const p=profileFor(S.pair);
 const q=st?.quotes?.quoteBySymbol?.[S.pair];
 const data=makeCandles(graph,q);
 S.points=data.points.length;
+S.closedCandles=data.closed.length;
+S.candles=data.closed;
 
-if(S.goodPointCount>100&&S.points<Math.max(30,S.goodPointCount*.5)){
-S.dataStatus='RESET SUSPECT';
-log('HISTORY RESET BLOCKED',{
-pair:S.pair,previous:S.goodPointCount,current:S.points
-});
+if(!data.points.length){
+S.dataStatus='NO PRICE DATA';
 updateUI();
 return;
 }
 
-if(S.points>S.goodPointCount)S.goodPointCount=S.points;
-S.dataStatus='DATA OK';
-
-S.closedCandles=data.closed.length;
 const records=validRecords(data.closed);
-S.candles=data.closed;
+if(S.historyReset&&records.length&&
+records[records.length-1].t>=p.lastClosedTime){
+S.historyReset=false;
+S.dataStatus='DATA RECOVERED';
+}
 
 if(q&&q.price!==undefined){
 const key=String(q.time)+'_'+String(q.price);
@@ -733,6 +827,7 @@ S.lastSpeed=speed;
 }
 }else if(interval>=3){
 S.gapCount++;
+S.gapUntil=Date.now()+10000;
 S.dataStatus='TICK GAP';
 log('TICK GAP',{seconds:interval,count:S.gapCount});
 }
@@ -750,24 +845,47 @@ S.lastQuoteKey=key;
 
 processNewCandles(records,p,S.global);
 
+if(Date.now()>S.gapUntil&&!S.historyReset&&
+S.dataStatus==='TICK GAP')S.dataStatus='DATA OK';
+
 const signature=[
-S.pair,data.points.length,records.length,
+S.pair,records.length,
 records[records.length-1]?.t,
 records[records.length-1]?.dir,
-S.lastQuoteKey,p.samples.length,S.global.samples.length
+data.activeMinute,p.samples.length,
+S.global.samples.length
 ].join('|');
 
 if(signature!==S.lastSignature){
 S.lastSignature=signature;
 S.analysis={
-candle:candleAnalysis(records,p,S.global),
+candle:candleAnalysis(records,p,S.global,data.activeMinute),
 tick:tickAnalysis(S.ticks)
 };
+const prediction=S.analysis.candle.prediction;
+if(prediction&&prediction.targetTime!==S.lastPredictionTarget){
+S.lastPredictionTarget=prediction.targetTime;
+p.lastPrediction={
+targetTime:prediction.targetTime,
+direction:prediction.direction,
+rawAgreement:prediction.agreement,
+calibratedConfidence:prediction.calibratedConfidence,
+status:prediction.status
+};
+log('NEW CANDLE PREDICTION',{
+pair:S.pair,targetTime:prediction.targetTime,
+direction:prediction.direction,
+rawAgreement:prediction.agreement,
+calibratedConfidence:prediction.calibratedConfidence,
+status:prediction.status
+});
+saveProfile(p);
+}
 log('INTELLIGENCE UPDATE',{
 pair:S.pair,status:S.dataStatus,
 historyPoints:S.points,
 closedCandles:S.closedCandles,
-prediction:S.analysis.candle.prediction
+prediction
 });
 }else if(S.analysis){
 S.analysis.tick=tickAnalysis(S.ticks);
@@ -787,7 +905,7 @@ const u=cleanUrl(e.name);
 if(!urls.includes(u))urls.push(u);
 }
 }
-S.resources=urls.slice(-100);
+S.resources=urls.slice(-80);
 }catch(e){}
 }
 
@@ -797,7 +915,7 @@ const panel=document.createElement('div');
 panel.id=ID;
 panel.innerHTML=`
 <div id="mh">
-<b>MIZAN INTELLIGENCE <small>V1.5</small></b>
+<b>MIZAN INTELLIGENCE <small>V1.5.1</small></b>
 <span id="min">−</span><span id="close">×</span>
 </div>
 <div id="body">
@@ -819,10 +937,10 @@ panel.innerHTML=`
 <div class="line"><span>MARKET REGIME</span><b id="regime">--</b></div>
 <div class="line"><span>MODEL EPOCH</span><b id="epoch">--</b></div>
 <div class="line"><span>LAST PATTERN</span><b id="pattern">--</b></div>
-<div class="line"><span>RAW CONFIDENCE</span><b id="raw">--</b></div>
-<div class="line"><span>CALIBRATED CONF.</span><b id="confidence">--</b></div>
-<div class="line"><span>MODEL AGREEMENT</span><b id="agreement">--</b></div>
+<div class="line"><span>RAW AGREEMENT</span><b id="raw">--</b></div>
+<div class="line"><span>CALIBRATED ACCURACY</span><b id="confidence">--</b></div>
 <div class="line"><span>MODEL VOTES</span><b id="votes">--</b></div>
+<div class="line"><span>TARGET CANDLE</span><b id="target">--</b></div>
 <div class="line"><span>PREDICTION</span><b id="prediction">--</b></div>
 <div class="line"><span>PAIR ACCURACY</span><b id="pairAccuracy">--</b></div>
 <div class="line"><span>GLOBAL ACCURACY</span><b id="globalAccuracy">--</b></div>
@@ -835,15 +953,15 @@ panel.innerHTML=`
 <button id="pause">PAUSE</button>
 <button id="clear">CLEAR LOG</button>
 </div>
-<div class="note">Self-learning · Pair + Global · Read-only</div>
+<div class="note">Walk-forward learning · Pair + Global · Read-only</div>
 </div>`;
 
 const style=document.createElement('style');
 style.textContent=`
 #${ID}{
 position:fixed;z-index:2147483647;top:65px;left:7px;
-width:300px;max-width:92vw;max-height:82vh;overflow:auto;
-background:rgba(10,19,30,.94);color:#eaf2ff;
+width:300px;max-width:92vw;max-height:78vh;overflow:auto;
+background:rgba(10,19,30,.93);color:#eaf2ff;
 border:1px solid #526b85;border-radius:12px;
 box-shadow:0 5px 25px #0009;font:12px Arial,sans-serif;
 backdrop-filter:blur(12px)
@@ -873,10 +991,8 @@ padding:5px 2px;border-bottom:1px solid #ffffff18
 background:#29445e;color:white;border:1px solid #57738e;
 border-radius:6px;padding:8px 2px;font-size:9px
 }
-#${ID} .note{text-align:center;color:#91a4b9;font-size:9px;margin-top:8px
-}
+#${ID} .note{text-align:center;color:#91a4b9;font-size:9px;margin-top:8px}
 `;
-
 document.head.appendChild(style);
 document.body.appendChild(panel);
 
@@ -910,6 +1026,7 @@ $('close').onclick=shutdown;
 $('pause').onclick=()=>{
 S.running=!S.running;
 $('pause').textContent=S.running?'PAUSE':'RESUME';
+if(S.running)scan();
 };
 
 $('clear').onclick=()=>{
@@ -918,6 +1035,7 @@ log('LOG CLEARED','User cleared logs');
 };
 
 function report(){
+const p=S.profiles[S.pair]||null;
 return JSON.stringify({
 app:'MIZAN SERVER BEHAVIOUR INTELLIGENCE',
 version:VERSION,time:now(),pair:S.pair,
@@ -928,14 +1046,13 @@ webSocketConnections:S.ws,webSocketMessages:S.msg,
 fetchRequests:S.fetch,xhrRequests:S.xhr,
 lastPrice:S.lastPrice,lastInterval:S.lastInterval,
 dataStatus:S.dataStatus,gapCount:S.gapCount,
-resources:S.resources
+resources:S.resources,historyReset:S.historyReset
 },
-pairProfile:S.profiles[S.pair]||null,
-globalProfile:S.global,
+pairProfile:p,globalProfile:S.global,
 candleAnalysis:S.analysis?.candle,
 tickAnalysis:S.analysis?.tick,
 closedCandleHistory:S.candles.slice(-200),
-recentTicks:S.ticks.slice(-1000),
+recentTicks:S.ticks.slice(-800),
 logs:S.logs
 },null,2);
 }
@@ -989,10 +1106,12 @@ $('reversals').textContent=t?t.reversals:'--';
 $('regime').textContent=a?.regime||'--';
 $('epoch').textContent=a?.modelEpoch??'--';
 $('pattern').textContent=p?.pattern||'--';
-$('raw').textContent=p?p.rawConfidence+'%':'--';
-$('confidence').textContent=p?p.calibratedConfidence+'%':'--';
-$('agreement').textContent=p?p.agreement+'%':'--';
+$('raw').textContent=p?p.agreement+'%':'--';
+$('confidence').textContent=p&&p.calibrationSource!=='NOT READY'?
+pct(p.calibratedConfidence):'NOT READY';
 $('votes').textContent=p?p.votes+'/'+p.modelCount:'--';
+$('target').textContent=p?.targetTime?
+new Date(p.targetTime*1000).toLocaleTimeString():'--';
 $('prediction').textContent=p?
 (p.direction==='G'?'GREEN':'RED')+' · '+p.status:'NO TRADE';
 $('pairAccuracy').textContent=a?.pairAccuracy==null?'--':a.pairAccuracy+'%';
@@ -1004,7 +1123,8 @@ $('source').textContent=S.eventDriven?'EVENT + POLLING':'POLLING FALLBACK';
 }
 
 log('ANALYZER STARTED',{
-version:VERSION,page:location.hostname,mode:'READ ONLY',
+version:VERSION,page:location.hostname,
+mode:'READ ONLY',learning:'PREQUENTIAL WALK FORWARD',
 calibration:'PAIR + GLOBAL'
 });
 
