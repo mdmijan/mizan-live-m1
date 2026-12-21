@@ -1,257 +1,188 @@
 javascript:(()=>{
 'use strict';
-const ID='mizan-store-discovery-v1';
+const ID='mizan-live-data-probe-v2';
 document.getElementById(ID)?.remove();
-const VERSION='1.0';
-const started=Date.now();
-const samples=[];
-let timer=null,closed=false,minimized=false;
+let samples=[],timer=null,closed=false,min=false;
+const start=Date.now();
 const root=document.createElement('div');
 root.id=ID;
-root.style.cssText='position:fixed;z-index:2147483647;top:55px;left:8px;width:min(350px,94vw);max-height:78vh;background:rgba(12,18,30,.96);color:#e8f1ff;border:1px solid #3985a8;border-radius:12px;box-shadow:0 5px 25px #0009;font:12px Arial;overflow:hidden;backdrop-filter:blur(12px)';
+root.style.cssText='position:fixed;z-index:2147483647;top:60px;left:7px;width:min(355px,95vw);max-height:78vh;background:rgba(10,18,30,.97);color:#e9f5ff;border:1px solid #28a9d1;border-radius:12px;box-shadow:0 5px 25px #0009;font:12px Arial;overflow:hidden';
 root.innerHTML=`
-<div id="msd-head" style="padding:10px;background:#142b40;display:flex;justify-content:space-between;align-items:center;touch-action:none">
-<b style="color:#58d5ff">MIZAN STORE DISCOVERY V1</b>
-<span>
-<button id="msd-min">−</button>
-<button id="msd-close">×</button>
-</span>
+<div id="head" style="padding:10px;background:#142d43;display:flex;justify-content:space-between;touch-action:none">
+<b style="color:#50d5ff">MIZAN LIVE DATA PROBE V2</b>
+<span><button id="min">−</button><button id="close">×</button></span>
 </div>
-<div id="msd-body" style="padding:10px;overflow:auto;max-height:65vh">
-<div id="msd-status" style="color:#ffd166">INITIALIZING...</div>
-<div style="margin-top:8px;line-height:1.8">
-<div>GRAPH: <b id="msd-graph">--</b></div>
-<div>CANVAS: <b id="msd-canvas">--</b></div>
-<div>REACT NODES: <b id="msd-react">0</b></div>
-<div>DATA CANDIDATES: <b id="msd-candidates">0</b></div>
-<div>CHANGED SAMPLES: <b id="msd-changes">0</b></div>
-<div>ELAPSED: <b id="msd-time">0s</b></div>
+<div id="body" style="padding:10px;overflow:auto;max-height:65vh">
+<div id="status" style="color:#ffd166">SCANNING...</div>
+<div style="line-height:1.9;margin-top:8px">
+<div>PAIR: <b id="pair">--</b></div>
+<div>HISTORY: <b id="history">0</b></div>
+<div>LAST VALUE: <b id="value">--</b></div>
+<div>LAST TIME: <b id="time">--</b></div>
+<div>LAST TICK: <b id="tick">--</b></div>
+<div>NEW POINTS: <b id="new">0</b></div>
+<div>CHANGED VALUE: <b id="changed">0</b></div>
+<div>LOADED HISTORY: <b id="loaded">--</b></div>
+<div>STATE NODE: <b id="state">--</b></div>
+<div>WS METHODS: <b id="methods">--</b></div>
+<div>ELAPSED: <b id="elapsed">0s</b></div>
 </div>
-<div style="margin-top:10px;color:#9bbbd0">২০ সেকেন্ড চার্ট পর্যবেক্ষণ চলছে...</div>
-<div style="height:5px;background:#26384b;border-radius:5px;margin-top:8px;overflow:hidden">
-<div id="msd-progress" style="height:100%;width:0%;background:#35c9ff"></div>
+<div style="height:5px;background:#293b4d;border-radius:5px;margin:8px 0">
+<div id="progress" style="height:100%;width:0;background:#29c6ed"></div>
 </div>
-<div style="display:flex;gap:6px;margin-top:12px">
-<button id="msd-copy" style="flex:1;background:#087d9e;color:white">COPY REPORT</button>
-<button id="msd-rescan" style="flex:1;background:#34465c;color:white">RESCAN</button>
+<div style="display:flex;gap:6px">
+<button id="copy" style="flex:1;background:#087d9e;color:white">COPY REPORT</button>
+<button id="again" style="flex:1;background:#34465c;color:white">RESCAN</button>
 </div>
-<div id="msd-message" style="margin-top:8px;color:#9bbbd0"></div>
+<div id="message" style="margin-top:8px;color:#9bbbd0">২০ সেকেন্ড পর্যবেক্ষণ চলছে...</div>
 </div>`;
 document.body.appendChild(root);
-const $=id=>root.querySelector('#msd-'+id);
-root.querySelectorAll('button').forEach(b=>b.style.cssText+='border:0;border-radius:5px;padding:6px 9px;color:white;font-weight:bold');
-function safeName(k){
-return /history|initial|point|candle|quote|price|tick|chart|series|symbol|store|graph|time|ohlc|data/i.test(k);
-}
-function cleanUrl(url){
-try{
-const u=new URL(url,location.href);
-return u.origin+u.pathname;
-}catch(e){return String(url).split('?')[0].slice(0,180)}
-}
-function inspect(){
+const $=id=>root.querySelector('#'+id);
+root.querySelectorAll('button').forEach(b=>b.style.cssText+=';border:0;border-radius:5px;padding:7px;color:white;font-weight:bold');
+function findFiber(){
 const graph=document.querySelector('#graph');
-const canvases=graph?graph.querySelectorAll('canvas'):[];
-const reactElements=[];
-const candidateMap=new Map();
-let nodeCount=0;
-function inspectObject(obj,path,depth,seen){
-if(!obj||typeof obj!=='object'||depth>8||seen.has(obj)||nodeCount>2500)return;
-seen.add(obj);
-nodeCount++;
-let keys=[];
-try{keys=Object.keys(obj).slice(0,100)}catch(e){}
-const interesting=keys.filter(safeName);
-if(interesting.length){
-const key=path+' ['+interesting.slice(0,20).join(', ')+']';
-if(!candidateMap.has(key))candidateMap.set(key,{path,keys:interesting.slice(0,30)});
-}
-if(Array.isArray(obj)&&obj.length>=5){
-let good=0,example=null;
-for(let i=Math.max(0,obj.length-5);i<obj.length;i++){
-const item=obj[i];
-if(item&&typeof item==='object'){
-const ik=Object.keys(item).slice(0,30);
-if(ik.some(k=>/time|price|value|open|close|high|low|timestamp|date|x|y/i.test(k))){
-good++;
-example=ik;
-}
-}
-}
-if(good>=2){
-candidateMap.set(path,{path,arrayLength:obj.length,itemKeys:example||[]});
-}
-}
-for(const k of keys){
-if(!safeName(k)&&!Array.isArray(obj[k]))continue;
-let value;
-try{value=obj[k]}catch(e){continue}
-if(value&&typeof value==='object'){
-inspectObject(value,path+'.'+k,depth+1,seen);
-}
-}
-if(Array.isArray(obj)){
-for(let i=Math.max(0,obj.length-5);i<obj.length;i++){
-const v=obj[i];
-if(v&&typeof v==='object')inspectObject(v,path+'['+i+']',depth+1,seen);
-}
-}
-}
-if(graph){
-const elements=[graph,...graph.querySelectorAll('*')].slice(0,500);
-for(const el of elements){
+if(!graph)return null;
+const els=[graph,...graph.querySelectorAll('*')].slice(0,500);
+for(const el of els){
 let keys=[];
 try{keys=Object.keys(el)}catch(e){}
-const rk=keys.find(k=>k.startsWith('__reactFiber$')||k.startsWith('__reactInternalInstance$')||k.startsWith('__reactProps$'));
-if(!rk)continue;
-reactElements.push(el);
-let fiber;
-try{fiber=el[rk]}catch(e){}
-let depth=0;
-while(fiber&&depth<35){
-const base='ReactFiber'+reactElements.length+'.'+depth;
-try{
-inspectObject(fiber.memoizedProps,base+'.props',0,new WeakSet());
-inspectObject(fiber.memoizedState,base+'.state',0,new WeakSet());
-inspectObject(fiber.pendingProps,base+'.pending',0,new WeakSet());
-if(fiber.stateNode&&typeof fiber.stateNode==='object'){
-inspectObject(fiber.stateNode,base+'.stateNode',0,new WeakSet());
-}
-}catch(e){}
-fiber=fiber.return;
+const k=keys.find(x=>x.startsWith('__reactFiber$'));
+if(k){
+let f=el[k],depth=0;
+while(f&&depth<40){
+const p=f.memoizedProps||f.pendingProps;
+if(p&&Array.isArray(p.historyPoints))return {fiber:f,props:p,depth};
+f=f.return;
 depth++;
 }
 }
 }
-let globalCandidates=[];
-try{
-globalCandidates=Object.keys(window).filter(k=>safeName(k)).slice(0,100);
-}catch(e){}
-let resources=[];
-try{
-resources=performance.getEntriesByType('resource')
-.filter(x=>/chart|quote|history|candle|price|market|socket|feed|tick|graph/i.test(x.name))
-.slice(-60)
-.map(x=>cleanUrl(x.name));
-}catch(e){}
-const canvasInfo=[];
-for(const c of canvases){
-const r=c.getBoundingClientRect();
-canvasInfo.push({
-width:c.width,height:c.height,
-cssWidth:Math.round(r.width),cssHeight:Math.round(r.height)
-});
+return null;
 }
-const result={
-time:new Date().toISOString(),
-pair:document.body.innerText.match(/\b[A-Z]{3,8}_otc\b/i)?.[0]||null,
-graphFound:!!graph,
-graphTag:graph?.tagName||null,
-graphClass:graph?.className?.toString().slice(0,120)||null,
-graphChildren:graph?.children.length||0,
-canvasCount:canvases.length,
-canvas:canvasInfo,
-reactElements:reactElements.length,
-reactNodes:nodeCount,
-candidates:[...candidateMap.values()].slice(0,100),
-globalCandidates,
-resources:[...new Set(resources)]
+function safeValue(v){
+if(v===null||v===undefined)return null;
+if(typeof v==='number'||typeof v==='string'||typeof v==='boolean')return v;
+return '[object]';
+}
+function inspect(){
+const found=findFiber();
+if(!found)return {found:false};
+const p=found.props;
+const f=found.fiber;
+const arr=p.historyPoints||[];
+const last=arr[arr.length-1]||null;
+const previous=arr[arr.length-2]||null;
+const sn=f.stateNode;
+const state=f.memoizedState;
+const loaded=state?.loadedHistory??null;
+const methods={};
+for(const k of ['wsUpdateQuotes','wsUpdateHistory','wsLoadHistory','wsLoadHistoryArr']){
+methods[k]=!!(sn&&typeof sn[k]==='function');
+}
+const points=arr.slice(-10).map(x=>({
+value:safeValue(x?.value),
+time:safeValue(x?.time),
+tick:safeValue(x?.tick)
+}));
+return {
+found:true,
+pair:safeValue(p.symbol),
+chartId:safeValue(p.chartId),
+chartType:safeValue(p.chartType),
+chartPeriod:safeValue(p.chartPeriod),
+historyLength:arr.length,
+last:last?{value:safeValue(last.value),time:safeValue(last.time),tick:safeValue(last.tick)}:null,
+previous:previous?{value:safeValue(previous.value),time:safeValue(previous.time),tick:safeValue(previous.tick)}:null,
+loadedHistory:typeof loaded==='object'?Object.keys(loaded).slice(0,30):safeValue(loaded),
+stateNode:!!sn,
+methods,
+last10:points
 };
-return result;
 }
-function runSample(){
+function run(){
 if(closed)return;
-const data=inspect();
-const fingerprint=JSON.stringify({
-graph:data.graphFound,
-canvas:data.canvas,
-candidates:data.candidates,
-globals:data.globalCandidates,
-resources:data.resources
-});
-const changed=!samples.length||samples[samples.length-1].fingerprint!==fingerprint;
-samples.push({time:data.time,fingerprint,data});
-if(samples.length>25)samples.shift();
-$('graph').textContent=data.graphFound?'FOUND':'NOT FOUND';
-$('canvas').textContent=data.canvasCount+' ('+data.canvas.map(x=>x.width+'×'+x.height).join(', ')+')';
-$('react').textContent=data.reactElements+'/'+data.reactNodes;
-$('candidates').textContent=data.candidates.length;
-$('changes').textContent=samples.filter((s,i)=>i>0&&s.fingerprint!==samples[i-1].fingerprint).length;
-const elapsed=Math.round((Date.now()-started)/1000);
-$('time').textContent=elapsed+'s';
-$('progress').style.width=Math.min(100,elapsed/20*100)+'%';
-$('status').textContent=data.candidates.length?'STRUCTURE DETECTED':'SEARCHING CHART DATA...';
-if(elapsed>=20){
+const d=inspect();
+const prev=samples[samples.length-1]?.data;
+let added=0,changed=false;
+if(d.found&&prev?.found){
+added=Math.max(0,d.historyLength-prev.historyLength);
+changed=JSON.stringify(d.last)!==JSON.stringify(prev.last);
+}
+samples.push({time:new Date().toISOString(),data:d,added,changed});
+if(samples.length>30)samples.shift();
+$('status').textContent=!d.found?'REACT HISTORY NOT FOUND':d.historyLength?'LIVE HISTORY FOUND':'HISTORY EMPTY';
+$('pair').textContent=d.pair??'--';
+$('history').textContent=d.historyLength??0;
+$('value').textContent=d.last?.value??'--';
+$('time').textContent=d.last?.time??'--';
+$('tick').textContent=d.last?.tick??'--';
+$('new').textContent=samples.reduce((a,x)=>a+x.added,0);
+$('changed').textContent=samples.filter(x=>x.changed).length;
+$('loaded').textContent=JSON.stringify(d.loadedHistory??'--').slice(0,100);
+$('state').textContent=d.stateNode?'FOUND':'NOT FOUND';
+$('methods').textContent=d.methods?Object.entries(d.methods).filter(x=>x[1]).map(x=>x[0]).join(', ')||'NONE':'--';
+const sec=Math.round((Date.now()-start)/1000);
+$('elapsed').textContent=sec+'s';
+$('progress').style.width=Math.min(100,sec/20*100)+'%';
+if(sec>=20){
 clearInterval(timer);
-$('status').textContent='SCAN COMPLETE';
-$('message').textContent='রিপোর্ট কপি করে আমাকে পাঠান।';
+$('status').textContent='PROBE COMPLETE';
+$('message').textContent='COPY REPORT চাপুন এবং সম্পূর্ণ রিপোর্ট পাঠান।';
 }
 }
-function buildReport(){
-const last=samples[samples.length-1]?.data;
-const changes=[];
-for(let i=1;i<samples.length;i++){
-if(samples[i].fingerprint!==samples[i-1].fingerprint){
-changes.push({
-time:samples[i].time,
-candidates:samples[i].data.candidates,
-canvas:samples[i].data.canvas,
-reactElements:samples[i].data.reactElements
-});
-}
-}
+function report(){
 return JSON.stringify({
-diagnostic:'MIZAN STORE DISCOVERY V1',
-version:VERSION,
+diagnostic:'MIZAN LIVE DATA PROBE V2',
+version:'2.0',
 page:location.origin+location.pathname,
-durationSeconds:Math.round((Date.now()-started)/1000),
+durationSeconds:Math.round((Date.now()-start)/1000),
 sampleCount:samples.length,
-final:last||null,
-changes,
-note:'Read-only passive inspection. No credentials, cookies, query strings or account balances collected. Existing WebSocket connections are not intercepted.'
+summary:{
+historyFound:samples.some(x=>x.data.found),
+pairs:[...new Set(samples.map(x=>x.data.pair).filter(Boolean))],
+historyLengths:samples.map(x=>x.data.historyLength??0),
+newPoints:samples.reduce((a,x)=>a+x.added,0),
+changedLastValueCount:samples.filter(x=>x.changed).length
+},
+samples,
+note:'Read-only inspection. No chart methods invoked. No trading, requests, storage writes or reloads.'
 },null,2);
 }
-function start(){
+function scan(){
 clearInterval(timer);
-samples.length=0;
-$('message').textContent='নতুন পর্যবেক্ষণ শুরু হয়েছে...';
-runSample();
-timer=setInterval(runSample,1000);
+samples=[];
+$('message').textContent='নতুন স্ক্যান চলছে...';
+run();
+timer=setInterval(run,1000);
 }
 $('copy').onclick=async()=>{
+const s=report();
 try{
-await navigator.clipboard.writeText(buildReport());
+await navigator.clipboard.writeText(s);
 $('message').textContent='রিপোর্ট কপি হয়েছে। এখানে পেস্ট করুন।';
 }catch(e){
 const t=document.createElement('textarea');
-t.value=buildReport();
-root.appendChild(t);t.select();
+t.value=s;root.appendChild(t);t.select();
 try{document.execCommand('copy');$('message').textContent='রিপোর্ট কপি হয়েছে।'}
-catch(err){$('message').textContent='Copy ব্যর্থ।'}
+catch(x){$('message').textContent='Copy ব্যর্থ হয়েছে।'}
 t.remove();
 }
 };
-$('rescan').onclick=start;
-$('close').onclick=()=>{
-closed=true;clearInterval(timer);root.remove();
-};
-$('min').onclick=()=>{
-minimized=!minimized;
-$('body').style.display=minimized?'none':'block';
-};
+$('again').onclick=scan;
+$('close').onclick=()=>{closed=true;clearInterval(timer);root.remove()};
+$('min').onclick=()=>{min=!min;$('body').style.display=min?'none':'block'};
 let drag=null;
-const head=$('head');
-head.addEventListener('pointerdown',e=>{
+$('head').addEventListener('pointerdown',e=>{
 if(e.target.closest('button'))return;
 drag={x:e.clientX-root.offsetLeft,y:e.clientY-root.offsetTop};
-head.setPointerCapture(e.pointerId);
+$('head').setPointerCapture(e.pointerId);
 });
-head.addEventListener('pointermove',e=>{
+$('head').addEventListener('pointermove',e=>{
 if(!drag)return;
 root.style.left=Math.max(0,Math.min(innerWidth-root.offsetWidth,e.clientX-drag.x))+'px';
 root.style.top=Math.max(0,Math.min(innerHeight-40,e.clientY-drag.y))+'px';
 });
-head.addEventListener('pointerup',()=>drag=null);
-head.addEventListener('pointercancel',()=>drag=null);
-start();
+$('head').addEventListener('pointerup',()=>drag=null);
+$('head').addEventListener('pointercancel',()=>drag=null);
+scan();
 })();
