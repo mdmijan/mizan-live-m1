@@ -1,11 +1,11 @@
 javascript:(()=>{
 'use strict';
 
-const ID='mizan-server-v151';
+const ID='mizan-server-v152';
 document.getElementById(ID)?.remove();
 
-const VERSION='1.5.1';
-const PREFIX='MIZAN_SERVER_V151_';
+const VERSION='1.5.2';
+const PREFIX='MIZAN_SERVER_V152_';
 const GLOBAL_KEY=PREFIX+'GLOBAL';
 const MAX_LOG=700;
 const MAX_TICKS=2000;
@@ -13,6 +13,7 @@ const MAX_SAMPLES=1800;
 const MAX_PAIR_GLOBAL=220;
 const MODEL_WINDOW=140;
 const MIN_CANDLES=60;
+const MIN_PREDICTION_CANDLES=5;
 const MIN_PAIR_TESTS=40;
 const MIN_GLOBAL_TESTS=100;
 const MIN_BIN_TESTS=30;
@@ -46,13 +47,6 @@ function log(type,data){
 if(!S.running)return;
 S.logs.push({time:now(),type,data});
 if(S.logs.length>MAX_LOG)S.logs.shift();
-}
-
-function cleanUrl(u){
-try{
-const x=new URL(u,location.href);
-return x.origin+x.pathname;
-}catch(e){return safe(u,200);}
 }
 
 function blankModelStats(){
@@ -186,12 +180,12 @@ throw e;
 try{window.fetch=fetchHook;}catch(e){}
 
 function openHook(method,url,...rest){
-this.__mizan151={method:safe(method),url:cleanUrl(url),start:Date.now()};
+this.__mizan152={method:safe(method),url:cleanUrl(url),start:Date.now()};
 return NativeOpen.call(this,method,url,...rest);
 }
 
 function sendHook(...args){
-const info=this.__mizan151;
+const info=this.__mizan152;
 if(info){
 this.addEventListener('loadend',()=>{
 S.xhr++;
@@ -205,6 +199,13 @@ try{
 XMLHttpRequest.prototype.open=openHook;
 XMLHttpRequest.prototype.send=sendHook;
 }catch(e){}
+
+function cleanUrl(u){
+try{
+const x=new URL(u,location.href);
+return x.origin+x.pathname;
+}catch(e){return safe(u,200);}
+}
 
 function findStore(){
 const root=document.querySelector('#graph');
@@ -368,7 +369,11 @@ const a=seq.slice(-n).filter(x=>x==='G'||x==='R');
 const g=a.filter(x=>x==='G').length;
 const r=a.filter(x=>x==='R').length;
 if(!a.length||g===r)return null;
-return {direction:g>r?'G':'R',confidence:Math.max(g,r)/a.length*100,samples:a.length};
+return {
+direction:g>r?'G':'R',
+confidence:Math.max(g,r)/a.length*100,
+samples:a.length
+};
 }
 
 function modelPredictions(seq){
@@ -462,6 +467,22 @@ modelCount:votes.length,models:votes,
 modelPredictions:models,
 pattern:seq.slice(-3).join(''),
 greenWeight:+g.toFixed(3),redWeight:+r.toFixed(3)
+};
+}
+
+function fallbackPrediction(seq){
+const m=majority(seq,Math.min(9,seq.length));
+if(!m)return null;
+return {
+direction:m.direction,
+rawConfidence:+m.confidence.toFixed(2),
+agreement:+m.confidence.toFixed(2),
+votes:0,modelCount:0,models:[],
+modelPredictions:{},
+pattern:seq.slice(-3).join(''),
+greenWeight:0,redWeight:0,
+fallback:true,
+fallbackSamples:m.samples
 };
 }
 
@@ -703,26 +724,31 @@ p.regime=regime;
 
 let predictionView=null;
 const prefixRecords=segmentBefore(records,records.length);
-const contextReady=prefixRecords.length>=MIN_CANDLES&&
-prefixRecords.every(x=>x.reliable);
-
-if(contextReady&&activeMinute!==null){
 const seq=prefixRecords.map(x=>x.dir);
-const pred=predictEnsemble(seq,p,global);
+const reliableContext=prefixRecords.every(x=>x.reliable);
+const enoughData=seq.length>=MIN_CANDLES;
+const minimumContext=seq.length>=MIN_PREDICTION_CANDLES&&reliableContext;
+
+if(minimumContext&&activeMinute!==null){
+let pred=predictEnsemble(seq,p,global);
+if(!pred)pred=fallbackPrediction(seq);
+
 if(pred){
 const cal=calibratedConfidence(pred.rawConfidence,p,global);
 const pairTests=p.samples.length;
 const globalTests=global.samples.length;
-const agreementReady=pred.modelCount>=4&&pred.agreement>=70;
-const enough=records.length>=MIN_CANDLES&&
-pairTests>=MIN_PAIR_TESTS&&
-globalTests>=MIN_GLOBAL_TESTS&&
-agreementReady&&cal.ready;
 
-let status='NO TRADE';
-if(enough&&cal.value>=80)status='STRONG SIGNAL';
-else if(enough&&cal.value>=75)status='SIGNAL';
-else if(enough&&cal.value>=70)status='WATCH';
+let confidenceLabel='LOW CONFIDENCE';
+if(!enoughData)confidenceLabel='LOW DATA';
+else if(!cal.ready)confidenceLabel='LOW CONFIDENCE';
+else if(cal.value>=80)confidenceLabel='HIGH CONFIDENCE';
+else if(cal.value>=70)confidenceLabel='MODERATE CONFIDENCE';
+
+let reason='CALIBRATION NOT READY';
+if(!enoughData)reason='SHORT HISTORY';
+else if(!cal.ready)reason='CALIBRATION NOT READY';
+else if(cal.value<70)reason='LOW CALIBRATED CONFIDENCE';
+else reason='PREDICTION AVAILABLE';
 
 predictionView={
 ...pred,
@@ -735,11 +761,11 @@ globalCalibration:cal.global,
 pairTests,globalTests,
 pairAccuracy:pairTests?
 +(p.correct/pairTests*100).toFixed(2):null,
-status,ready:enough,
-reason:!contextReady?'DATA QUALITY':
-!cal.ready?'CALIBRATION NOT READY':
-!agreementReady?'LOW AGREEMENT':
-!enough?'INSUFFICIENT TESTS':'READY'
+status:confidenceLabel,
+confidenceLabel,
+ready:enoughData&&cal.ready&&cal.value>=70,
+reason,
+predictionType:pred.fallback?'FALLBACK':'ENSEMBLE'
 };
 }
 }
@@ -870,6 +896,7 @@ targetTime:prediction.targetTime,
 direction:prediction.direction,
 rawAgreement:prediction.agreement,
 calibratedConfidence:prediction.calibratedConfidence,
+confidenceLabel:prediction.confidenceLabel,
 status:prediction.status
 };
 log('NEW CANDLE PREDICTION',{
@@ -877,7 +904,8 @@ pair:S.pair,targetTime:prediction.targetTime,
 direction:prediction.direction,
 rawAgreement:prediction.agreement,
 calibratedConfidence:prediction.calibratedConfidence,
-status:prediction.status
+confidenceLabel:prediction.confidenceLabel,
+predictionType:prediction.predictionType
 });
 saveProfile(p);
 }
@@ -915,7 +943,7 @@ const panel=document.createElement('div');
 panel.id=ID;
 panel.innerHTML=`
 <div id="mh">
-<b>MIZAN INTELLIGENCE <small>V1.5.1</small></b>
+<b>MIZAN INTELLIGENCE <small>V1.5.2</small></b>
 <span id="min">−</span><span id="close">×</span>
 </div>
 <div id="body">
@@ -939,9 +967,10 @@ panel.innerHTML=`
 <div class="line"><span>LAST PATTERN</span><b id="pattern">--</b></div>
 <div class="line"><span>RAW AGREEMENT</span><b id="raw">--</b></div>
 <div class="line"><span>CALIBRATED ACCURACY</span><b id="confidence">--</b></div>
+<div class="line"><span>CONFIDENCE STATUS</span><b id="confidenceStatus">--</b></div>
 <div class="line"><span>MODEL VOTES</span><b id="votes">--</b></div>
 <div class="line"><span>TARGET CANDLE</span><b id="target">--</b></div>
-<div class="line"><span>PREDICTION</span><b id="prediction">--</b></div>
+<div class="line"><span>PREDICTION</span><b id="prediction">WAITING</b></div>
 <div class="line"><span>PAIR ACCURACY</span><b id="pairAccuracy">--</b></div>
 <div class="line"><span>GLOBAL ACCURACY</span><b id="globalAccuracy">--</b></div>
 <div class="line"><span>PAIR / GLOBAL TESTS</span><b id="tests">--</b></div>
@@ -953,7 +982,7 @@ panel.innerHTML=`
 <button id="pause">PAUSE</button>
 <button id="clear">CLEAR LOG</button>
 </div>
-<div class="note">Walk-forward learning · Pair + Global · Read-only</div>
+<div class="note">Mandatory Prediction · Pair + Global Learning · Read-only</div>
 </div>`;
 
 const style=document.createElement('style');
@@ -1108,12 +1137,13 @@ $('epoch').textContent=a?.modelEpoch??'--';
 $('pattern').textContent=p?.pattern||'--';
 $('raw').textContent=p?p.agreement+'%':'--';
 $('confidence').textContent=p&&p.calibrationSource!=='NOT READY'?
-pct(p.calibratedConfidence):'NOT READY';
+pct(p.calibratedConfidence):p?'NOT CALIBRATED':'--';
+$('confidenceStatus').textContent=p?p.confidenceLabel:'WAITING FOR DATA';
 $('votes').textContent=p?p.votes+'/'+p.modelCount:'--';
-$('target').textContent=p?.targetTime?
+$('target').textContent=p?.targetTime!==undefined?
 new Date(p.targetTime*1000).toLocaleTimeString():'--';
 $('prediction').textContent=p?
-(p.direction==='G'?'GREEN':'RED')+' · '+p.status:'NO TRADE';
+(p.direction==='G'?'GREEN':'RED')+' · '+p.status:'WAITING FOR DATA';
 $('pairAccuracy').textContent=a?.pairAccuracy==null?'--':a.pairAccuracy+'%';
 $('globalAccuracy').textContent=a?.globalAccuracy==null?'--':a.globalAccuracy+'%';
 $('tests').textContent=p?p.pairTests+' / '+p.globalTests:'--';
@@ -1125,6 +1155,7 @@ $('source').textContent=S.eventDriven?'EVENT + POLLING':'POLLING FALLBACK';
 log('ANALYZER STARTED',{
 version:VERSION,page:location.hostname,
 mode:'READ ONLY',learning:'PREQUENTIAL WALK FORWARD',
+prediction:'MANDATORY GREEN OR RED',
 calibration:'PAIR + GLOBAL'
 });
 
