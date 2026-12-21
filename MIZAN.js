@@ -26,6 +26,11 @@
   তাই Quotex-এর সময় আর ফোনের সময়ে ফারাক থাকলেও ভোট ঠিক মিনিটে
   পড়ে। ডাটা পুরনো হয়ে গেলে প্যানেলেই সতর্ক করে লিখে দেয়।
 
+  গবেষণা বোতামে জমানো ডাটার ওপর জটিল সূত্র (লজিস্টিক, শত শত নিয়ম,
+  kNN আকার মেলানো, ভোট) চালানো হয়, কিন্তু সৎ পরীক্ষায়: প্রথম ৭০%
+  দিয়ে শেখা, শেষ ৩০% দিয়ে পরীক্ষা। কেউ কড়া শর্তে পাস না করলে
+  সিগন্যাল দেওয়া হয় না, সোজা লিখে দেওয়া হয়।
+
   এটা শুধু পড়ে আর দেখায়। ট্রেড করে না, কোথাও ডাটা পাঠায় না,
   পাসওয়ার্ড বা অ্যাকাউন্টের কিছু ছোঁয় না। আবার চালালে বন্ধ।
 */
@@ -42,6 +47,7 @@
   let clockOffset = null, lastSeenTick = 0;   // Quotex-এর সময় - ফোনের সময়
   let btCache = { key: '', val: null };
   let view = 'vote', curTickKey = '';
+  let resCache = null, resVer = 0;   // গবেষণার ফল ক্যাশে, প্রতি সেকেন্ডে হিসাব নয়
   // এই সেশনে প্রতি মিনিটে পাওয়া আলাদা পয়েন্টের চাবি (সময়|দাম)।
   // localStorage-এ শুধু সংখ্যাটা থাকে, হাজার হাজার চাবি নয়।
   let tickSets = new Map();
@@ -68,7 +74,7 @@
       'border-bottom:2px solid lime;text-align:center">✥&nbsp; এখানে ধরে ৪ দিকে টানো &nbsp;← ↑ ↓ →</div>' +
     '<div style="display:flex;gap:3px;padding:5px;align-items:center;flex-wrap:wrap">' +
       '<b id="qs" style="flex:1;color:lime;font-size:15px">ভোট</b>' +
-      '<button id="qtick">টিক</button><button id="qf">↻ Data</button><button id="qreset">Reset</button>' +
+      '<button id="qtick">টিক</button><button id="qres">গবেষণা</button><button id="qf">↻ Data</button><button id="qreset">Reset</button>' +
       '<button id="qd">Hide</button><button id="qx">X</button></div>' +
     '<div id="qr" style="flex:1;overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;' +
       'color:#eee;font-size:15px;line-height:1.6;padding:6px 12px">ডাটা খুঁজছি…</div>';
@@ -91,11 +97,14 @@
   };
   $('qf').onclick = () => { collect(true); testKey = ''; draw(); };
   $('qreset').onclick = () => resetPair();
-  $('qtick').onclick = () => {
-    view = view == 'vote' ? 'ticks' : 'vote';
-    $('qtick').textContent = view == 'vote' ? 'টিক' : 'ভোট';
+  function setView(v) {
+    view = view == v ? 'vote' : v;
+    $('qtick').textContent = view == 'ticks' ? 'ভোট' : 'টিক';
+    $('qres').textContent = view == 'research' ? 'ভোট' : 'গবেষণা';
     testKey = ''; curTickKey = ''; results.scrollTop = 0; draw();
-  };
+  }
+  $('qtick').onclick = () => setView('ticks');
+  $('qres').onclick = () => setView('research');
 
   // ---------- আঙুল দিয়ে ৪ দিকে টানা (drag) ----------
   // আগের ভুল: প্যানেল ৯৪vw চওড়া, বাঁ/উপরের সীমা ছিল ০ — তাই
@@ -916,6 +925,422 @@
     if (cb) cb.onclick = () => copyTicks(all);
   }
 
+  // ---------- গবেষণা: জটিল সূত্র, কিন্তু সৎ পরীক্ষা ----------
+  // অতীতের ডাটায় অনেক সূত্র চালালে কয়েকটা কাকতালীয়ভাবেই ভালো
+  // দেখাবে — এটাই সবচেয়ে বড় ফাঁদ (overfitting)। তাই এখানে নিয়ম কড়া:
+  //  - সময় অনুযায়ী প্রথম ৭০% দিয়ে শেখা, শেষ ৩০% দিয়ে পরীক্ষা।
+  //    পরীক্ষার ডাটা শেখার সময় একবারও দেখা হয় না। বিচার শুধু পরীক্ষায়।
+  //  - ক্যান্ডেল t-এর সব হিসাব শুধু t পর্যন্ত ডাটা দিয়ে, ফল হলো t+1-এর
+  //    রঙ। ভবিষ্যৎ উঁকি দেওয়া (lookahead) কোথাও নেই।
+  //  - পরের ক্যান্ডেল ঠিক পরের মিনিটে না হলে (ফাঁক) বাদ, ফল doji হলে বাদ।
+  //  - টিক সংখ্যা ব্যবহার করা হয়নি: পুরনো ক্যান্ডেলে Quotex কয়েকটা
+  //    sampled পয়েন্টই রাখে, ওই সংখ্যা দিয়ে শেখালে মিথ্যা শেখা হতো।
+  //  - পাসের শর্ত: পরীক্ষায় কমপক্ষে ২০০ ভবিষ্যদ্বাণী, 80% পেআউটের
+  //    ব্রেক-ইভেন 55.6%-এর বেশি, সবচেয়ে ভালো সরল নিয়মের (baseline)
+  //    চেয়েও ভালো, আর কাকতালীয় হওয়ার সম্ভাবনা কম (z >= 1.96)।
+  //    কেউ পাস না করলে সিগন্যাল দেওয়া হয় না — সোজা লিখে দেওয়া হয়।
+  const RES_NAMES = ['শেষ ক্যান্ডেলের বডি/রেঞ্জ', 'ক্লোজ কোথায় (উপরে/নিচে)',
+    'উপরের উইক', 'নিচের উইক', 'রেঞ্জ বড় না ছোট (ATR-এর তুলনায়)',
+    '১ মিনিটের ওঠানামা', '৩ মিনিটের ওঠানামা', '৫ মিনিটের ওঠানামা',
+    '১০ মিনিটের ওঠানামা', 'EMA5 - EMA13 (ট্রেন্ড)', 'RSI 14',
+    'একই রঙের ধারা (streak)', '২০ মিনিটের রেঞ্জে অবস্থান',
+    'অস্থিরতা বদল (৫ বনাম ১৪)', 'আগের ক্যান্ডেলের বডি',
+    'তার আগের ক্যান্ডেলের বডি', '৩ ক্যান্ডেলের গড় বডি',
+    'EMA13 থেকে দূরত্ব', 'দিনের সময় (sin)', 'দিনের সময় (cos)'];
+
+  // ক্যান্ডেল i পর্যন্ত ডাটা দিয়ে সব হিসাব। শেষ ২৫টা ক্যান্ডেল একটানা
+  // (ফাঁক ছাড়া) না হলে null — ফাঁক পেরিয়ে EMA/RSI বানানো হয় না।
+  function resFeatures(done, i) {
+    if (i < 24 || done[i][0] - done[i - 24][0] != 24 * 60) return null;
+    const c = done[i], range = (c[2] - c[3]) || 1e-12;
+    const rng = k => done[k][2] - done[k][3];
+    const mean = (a, b, f) => { let s = 0; for (let k = a; k <= b; k++) s += f(k);
+      return s / (b - a + 1); };
+    const atr = mean(i - 13, i, rng) || 1e-12;
+    const ema = p => { const k = 2 / (p + 1); let v = done[i - 24][4];
+      for (let j = i - 23; j <= i; j++) v = done[j][4] * k + v * (1 - k);
+      return v; };
+    const e5 = ema(5), e13 = ema(13);
+    let up = 0, dn = 0;
+    for (let j = i - 13; j <= i; j++) { const d = done[j][4] - done[j - 1][4];
+      if (d > 0) up += d; else dn -= d; }
+    const rsi = dn ? 100 - 100 / (1 + up / dn) : up ? 100 : 50;
+    let streak = 0; const col = colorOf(c);
+    if (col) for (let j = i; j > i - 10 && colorOf(done[j]) == col; j--) streak++;
+    streak *= col;
+    let hi = -Infinity, lo = Infinity;
+    for (let j = i - 19; j <= i; j++) { hi = Math.max(hi, done[j][2]);
+      lo = Math.min(lo, done[j][3]); }
+    const br = k => (done[k][4] - done[k][1]) / ((done[k][2] - done[k][3]) || 1e-12);
+    const pos = hi > lo ? (c[4] - lo) / (hi - lo) : .5;
+    const d = new Date(c[0] * 1000);
+    const ang = (d.getHours() * 60 + d.getMinutes()) / 1440 * 2 * Math.PI;
+    const aux = { br: br(i), uw: (c[2] - Math.max(c[1], c[4])) / range,
+      lw: (Math.min(c[1], c[4]) - c[3]) / range, rsi, streak, pos,
+      emaD: (e5 - e13) / atr, rangeAtr: range / atr,
+      ret5: (c[4] - done[i - 5][4]) / atr, closeLoc: (c[4] - c[3]) / range };
+    const x = [aux.br, aux.closeLoc - .5, aux.uw, aux.lw, aux.rangeAtr - 1,
+      (c[4] - done[i - 1][4]) / atr, (c[4] - done[i - 3][4]) / atr, aux.ret5,
+      (c[4] - done[i - 10][4]) / atr, aux.emaD, (rsi - 50) / 50,
+      Math.max(-6, Math.min(6, streak)) / 3, pos - .5,
+      mean(i - 4, i, rng) / atr - 1, br(i - 1), br(i - 2),
+      mean(i - 2, i, k => Math.abs(br(k))), (c[4] - e13) / atr,
+      Math.sin(ang), Math.cos(ang)];
+    // শেষ ৩ ক্যান্ডেলের আকার (kNN-এর জন্য): বডি, দুই উইক, মাপ
+    const shape = [];
+    for (let j = i - 2; j <= i; j++) { const k = done[j],
+      r = (k[2] - k[3]) || 1e-12;
+      shape.push(br(j), (k[2] - Math.max(k[1], k[4])) / r,
+        (Math.min(k[1], k[4]) - k[3]) / r, r / atr); }
+    return { x, aux, shape, lastColor: col };
+  }
+
+  const RES_CONDS = [
+    ['শক্ত সবুজ', s => s.aux.br > .6], ['শক্ত লাল', s => s.aux.br < -.6],
+    ['সবুজ', s => s.lastColor > 0], ['লাল', s => s.lastColor < 0],
+    ['doji-মতো', s => Math.abs(s.aux.br) < .15],
+    ['বড় উপরের উইক', s => s.aux.uw > .4], ['বড় নিচের উইক', s => s.aux.lw > .4],
+    ['RSI 65+', s => s.aux.rsi > 65], ['RSI 35-', s => s.aux.rsi < 35],
+    ['RSI 55+', s => s.aux.rsi > 55], ['RSI 45-', s => s.aux.rsi < 45],
+    ['EMA ট্রেন্ড উপরে', s => s.aux.emaD > 0], ['EMA ট্রেন্ড নিচে', s => s.aux.emaD < 0],
+    ['৩+ সবুজ ধারা', s => s.aux.streak >= 3], ['৩+ লাল ধারা', s => s.aux.streak <= -3],
+    ['২+ সবুজ ধারা', s => s.aux.streak >= 2], ['২+ লাল ধারা', s => s.aux.streak <= -2],
+    ['২০ মিনিটের চূড়ায়', s => s.aux.pos > .8], ['২০ মিনিটের তলায়', s => s.aux.pos < .2],
+    ['বড় রেঞ্জ', s => s.aux.rangeAtr > 1.4], ['ছোট রেঞ্জ', s => s.aux.rangeAtr < .7],
+    ['৫ মিনিটে জোরে উঠেছে', s => s.aux.ret5 > 1],
+    ['৫ মিনিটে জোরে নেমেছে', s => s.aux.ret5 < -1],
+    ['ক্লোজ চূড়ার কাছে', s => s.aux.closeLoc > .8],
+    ['ক্লোজ তলার কাছে', s => s.aux.closeLoc < .2]];
+
+  function runResearch(all, ts) {
+    const t0 = Date.now();
+    const done = all.filter(c => c[0] < ts.current);
+    const map = new Map(done.map(c => [c[0], c]));
+    const pct = a => a && a.n ? (a.ok / a.n * 100).toFixed(1) + '%' : '—';
+    const fmt = t => dateOf(t) + ' ' + hhmm(t);
+    if (done.length < 500)
+      return { small: true, html: '<b style="color:#fc3">ডাটা কম: মাত্র ' +
+        done.length + ' শেষ-হওয়া ক্যান্ডেল।</b><br>গবেষণার জন্য কমপক্ষে ৫০০, ' +
+        'ভালো হয় ৩০০০+ ক্যান্ডেল লাগবে। প্যানেল Hide করে চার্ট পেছনে টেনে ' +
+        'পুরনো ডাটা লোড করো, তারপর আবার গবেষণা চালাও।<br>' +
+        '<button id="qresagain">↻ আবার হিসাব করো</button>',
+        text: pair + ' গবেষণা: ডাটা কম (' + done.length + ' ক্যান্ডেল)' };
+
+    // নমুনা: t পর্যন্ত হিসাব, ফল t+1। ফাঁক আর doji ফল বাদ, গোনা থাকে।
+    const samples = []; let gapSkip = 0, dojiSkip = 0;
+    for (let i = 24; i < done.length - 1; i++) {
+      if (done[i + 1][0] - done[i][0] != 60) { gapSkip++; continue; }
+      const f = resFeatures(done, i);
+      if (!f) { gapSkip++; continue; }
+      const y = colorOf(done[i + 1]);
+      if (!y) { dojiSkip++; continue; }
+      samples.push(Object.assign(f, { t: done[i][0], labelT: done[i + 1][0], y }));
+    }
+    if (samples.length < 400)
+      return { small: true, html: '<b style="color:#fc3">ব্যবহারের মতো নমুনা কম: ' +
+        samples.length + '।</b><br>ডাটায় ফাঁক বেশি হলে এমন হয় (ফাঁকে বাদ ' + gapSkip +
+        ')। চার্ট পেছনে টেনে একটানা আরও ডাটা লোড করো।<br>' +
+        '<button id="qresagain">↻ আবার হিসাব করো</button>',
+        text: pair + ' গবেষণা: নমুনা কম (' + samples.length + ')' };
+
+    const cut = Math.floor(samples.length * .7);
+    const train = samples.slice(0, cut), test = samples.slice(cut);
+    const score = (list, pred) => { let n = 0, ok = 0;
+      list.forEach(s => { const p = pred(s); if (!p) return;
+        n++; if (p == s.y) ok++; });
+      return { n, ok, acc: n ? ok / n : 0 }; };
+
+    // সরল নিয়ম (baseline): জটিল সূত্রকে অন্তত এদের হারাতে হবে
+    const baselines = [
+      ['সবসময় সবুজ', score(test, () => 1)],
+      ['সবসময় লাল', score(test, () => -1)],
+      ['আগের রঙই চলবে', score(test, s => s.lastColor)],
+      ['আগের রঙ উল্টাবে', score(test, s => -s.lastColor)]];
+    const bestBase = baselines.reduce((a, b) => b[1].acc > a[1].acc ? b : a);
+
+    // --- ১) লজিস্টিক রিগ্রেশন: ২০টা হিসাব একসঙ্গে, ওজন শুধু train থেকে
+    const D = RES_NAMES.length, mu = [], sd = [];
+    for (let j = 0; j < D; j++) {
+      mu[j] = train.reduce((a, s) => a + s.x[j], 0) / train.length;
+      sd[j] = Math.sqrt(train.reduce((a, s) => a + (s.x[j] - mu[j]) ** 2, 0) /
+        train.length) || 1;
+    }
+    const zx = s => s.x.map((v, j) => (v - mu[j]) / sd[j]);
+    const trZ = train.map(zx);
+    let w = new Array(D).fill(0), bias = 0;
+    for (let it = 0; it < 200; it++) {
+      const g = new Array(D).fill(0); let gb = 0;
+      trZ.forEach((z, k) => {
+        let v = bias; for (let j = 0; j < D; j++) v += w[j] * z[j];
+        const e = 1 / (1 + Math.exp(-v)) - (train[k].y > 0 ? 1 : 0);
+        gb += e; for (let j = 0; j < D; j++) g[j] += e * z[j];
+      });
+      // L2 শাস্তি: ওজন বড় হয়ে train মুখস্থ করা আটকায়
+      for (let j = 0; j < D; j++) w[j] -= .6 * (g[j] / train.length + .02 * w[j]);
+      bias -= .6 * gb / train.length;
+    }
+    const logPred = s => { const z = zx(s); let v = bias;
+      for (let j = 0; j < D; j++) v += w[j] * z[j];
+      return v >= 0 ? 1 : -1; };
+    const topFeat = w.map((v, j) => [Math.abs(v), RES_NAMES[j], v])
+      .sort((a, b) => b[0] - a[0]).slice(0, 6);
+
+    // --- ২) নিয়ম খোঁজা: একক + জোড়া শর্ত, দুই দিকই। বাছা শুধু train-এ,
+    // নমুনা-সহ শক্তি (Wilson নিচের সীমা) দিয়ে, যাতে ৮০ বারের কাকতালীয়
+    // ৬৫% বড় নমুনার আসল নিয়মকে হারাতে না পারে। ফল দেখা test-এ।
+    const condMatrix = s => RES_CONDS.map(c => !!c[1](s));
+    train.forEach(s => s.cm = condMatrix(s));
+    const combos = [];
+    for (let a = 0; a < RES_CONDS.length; a++) {
+      combos.push([a]);
+      for (let b = a + 1; b < RES_CONDS.length; b++) combos.push([a, b]);
+    }
+    let bestRule = null;
+    combos.forEach(combo => {
+      let n = 0, green = 0;
+      train.forEach(s => { if (combo.every(k => s.cm[k])) {
+        n++; if (s.y > 0) green++; } });
+      if (n < 80) return;
+      const dir = green * 2 >= n ? 1 : -1, ok = dir > 0 ? green : n - green;
+      const p = ok / n, z = 1.96;
+      const lb = (p + z * z / (2 * n) -
+        z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / (1 + z * z / n);
+      if (!bestRule || lb > bestRule.lb)
+        bestRule = { combo, dir, lb, trainScore: { n, ok, acc: p } };
+    });
+    const rulesTried = combos.length * 2;
+    const rulePred = s => bestRule &&
+      bestRule.combo.every(k => RES_CONDS[k][1](s)) ? bestRule.dir : 0;
+    const ruleName = bestRule
+      ? bestRule.combo.map(k => RES_CONDS[k][0]).join(' + ') +
+        ' → ' + (bestRule.dir > 0 ? 'সবুজ' : 'লাল')
+      : 'কোনো নিয়মই train-এ ৮০ বার হয়নি';
+
+    // --- ৩) kNN: শেষ ৩ ক্যান্ডেলের আকার মিলিয়ে train-এর সবচেয়ে কাছের
+    // ৫১টা মুহূর্ত, তাদের পরের ক্যান্ডেল যা বেশি হয়েছিল তাই। test-এর
+    // মুহূর্ত শুধু train-এর সঙ্গেই মেলানো হয়, নিজের সময়ের সঙ্গে নয়।
+    const shapeSd = [];
+    for (let j = 0; j < 12; j++) {
+      const m = train.reduce((a, s) => a + s.shape[j], 0) / train.length;
+      shapeSd[j] = Math.sqrt(train.reduce((a, s) =>
+        a + (s.shape[j] - m) ** 2, 0) / train.length) || 1;
+    }
+    const trShape = train.map(s => s.shape.map((v, j) => v / shapeSd[j]));
+    const knnPred = s => {
+      const q = s.shape.map((v, j) => v / shapeSd[j]);
+      const best = []; let worst = Infinity;
+      trShape.forEach((z, k) => {
+        let d = 0;
+        for (let j = 0; j < 12; j++) { const e = z[j] - q[j]; d += e * e;
+          if (best.length >= 51 && d > worst) break; }
+        if (best.length < 51 || d < worst) {
+          best.push([d, train[k].y]);
+          if (best.length > 51) {
+            let mi = 0; best.forEach((b, i) => { if (b[0] > best[mi][0]) mi = i; });
+            best.splice(mi, 1);
+          }
+          worst = Math.max(...best.map(b => b[0]));
+        }
+      });
+      return best.reduce((a, b) => a + b[1], 0) >= 0 ? 1 : -1;
+    };
+
+    // --- ৪) ৫ দিনের ভোট, একই পরীক্ষার সময়ে (শুধু আগের দিন, ভবিষ্যৎ নয়)
+    const votePred = s => { const v = tally(votesFor(map, s.labelT));
+      return v.n >= 2 ? v.dir : 0; };
+
+    // এখনকার মুহূর্ত: শেষ শেষ-হওয়া ক্যান্ডেল পর্যন্ত হিসাব, লক্ষ্য তার
+    // পরের মিনিট। চলতি অর্ধেক ক্যান্ডেল দিয়ে হিসাব হয় না, কারণ
+    // শেখা হয়েছে পুরো ক্যান্ডেল দিয়ে।
+    const lastI = done.length - 1;
+    const curF = resFeatures(done, lastI);
+    const cur = curF ? Object.assign(curF,
+      { t: done[lastI][0], labelT: done[lastI][0] + 60, y: 0 }) : null;
+
+    const methods = [
+      { name: 'লজিস্টিক সূত্র (২০ হিসাব)', train: score(train, logPred),
+        test: score(test, logPred), current: cur ? logPred(cur) : 0,
+        note: 'EMA, RSI, উইক, বডি, ট্রেন্ড, অস্থিরতা, সময় — সব একসঙ্গে ওজন দিয়ে' },
+      { name: 'সেরা নিয়ম (train-এ বাছা)', train: bestRule ? bestRule.trainScore : null,
+        test: score(test, rulePred), current: cur ? rulePred(cur) : 0,
+        note: ruleName },
+      { name: 'আকার মেলানো kNN (৫১ কাছের)', train: null,
+        test: score(test, knnPred), current: cur ? knnPred(cur) : 0,
+        note: 'শেষ ৩ ক্যান্ডেলের আকার অতীতের সঙ্গে মিলিয়ে' },
+      { name: '৫ দিনের ভোট', train: score(train, votePred),
+        test: score(test, votePred), current: cur ? votePred(cur) : 0,
+        note: 'আগের দিনগুলোর একই মিনিট, কমপক্ষে ২ ভোট' }];
+
+    const passes = m => m.test.n >= 200 && m.test.acc > 1 / 1.8 &&
+      m.test.acc > bestBase[1].acc &&
+      (m.test.acc - .5) / Math.sqrt(.25 / m.test.n) >= 1.96;
+    methods.forEach(m => m.pass = passes(m));
+    const winners = methods.filter(m => m.pass);
+    const tried = rulesTried + 3;
+    const secs = ((Date.now() - t0) / 1000).toFixed(1);
+
+    // ---------- রিপোর্ট ----------
+    const L = [];
+    L.push(pair + ' — গবেষণা (সৎ ব্যাকটেস্ট)');
+    L.push('ক্যান্ডেল ' + done.length + ', নমুনা ' + samples.length +
+      ' (ফাঁকে বাদ ' + gapSkip + ', doji ফল বাদ ' + dojiSkip + ')');
+    L.push('শেখা (train) ' + train.length + ': ' + fmt(train[0].labelT) +
+      ' — ' + fmt(train[train.length - 1].labelT));
+    L.push('পরীক্ষা (test) ' + test.length + ': ' + fmt(test[0].labelT) +
+      ' — ' + fmt(test[test.length - 1].labelT));
+    L.push('চেষ্টা করা সূত্র/নিয়ম: ' + tried + 'টা (' + rulesTried +
+      'টা নিয়ম + লজিস্টিক + kNN + ভোট)');
+    L.push('ব্রেক-ইভেন: 80% পেআউটে 55.6%-এর বেশি, 93% পেআউটে 51.8%-এর বেশি');
+    L.push('');
+    L.push('সরল নিয়ম (পরীক্ষায়):');
+    baselines.forEach(([n, a]) =>
+      L.push('  ' + n + ': ' + a.ok + '/' + a.n + ' = ' + pct(a)));
+    L.push('  সেরা সরল: ' + bestBase[0] + ' ' + pct(bestBase[1]));
+    L.push('');
+    methods.forEach(m => {
+      L.push(m.name + (m.pass ? ' ✅ পাস' : ' ❌ পাস নয়'));
+      L.push('  ' + m.note);
+      L.push('  শেখায়: ' + (m.train && m.train.n
+          ? m.train.ok + '/' + m.train.n + ' = ' + pct(m.train) : '—') +
+        ' | পরীক্ষায়: ' + (m.test.n
+          ? m.test.ok + '/' + m.test.n + ' = ' + pct(m.test)
+          : 'একবারও হয়নি (ডাটা/দিন কম)'));
+    });
+    L.push('');
+    L.push('লজিস্টিক সূত্রে সবচেয়ে বেশি ওজন (train থেকে, প্রমাণ নয়):');
+    topFeat.forEach(f => L.push('  ' + f[1] + ' — বাড়লে ' +
+      (f[2] > 0 ? 'সবুজের' : 'লালের') + ' দিকে টানে (ওজন ' + f[2].toFixed(2) + ')'));
+    L.push('');
+    if (!winners.length)
+      L.push('রায়: কোনো সূত্রই পাস করেনি — সিগন্যাল দেওয়া যাবে না।');
+    else {
+      L.push('রায়: পাস করেছে ' + winners.map(m => m.name).join(', '));
+      winners.forEach(m => L.push('  ' + m.name + ': পরীক্ষায় ' + pct(m.test) +
+        ' (' + m.test.ok + '/' + m.test.n + '), ' +
+        (cur ? fmt(cur.labelT) + ' মিনিটের জন্য ' +
+          (m.current > 0 ? 'সবুজ/UP' : m.current < 0 ? 'লাল/DOWN'
+            : 'এখন শর্ত মেলেনি, সিগন্যাল নেই')
+          : 'এখনকার ডাটায় ফাঁক, সিগন্যাল নেই')));
+    }
+    L.push('হিসাবে লেগেছে ' + secs + ' সেকেন্ড। টিক সংখ্যা ব্যবহার হয়নি ' +
+      '(পুরনো ক্যান্ডেলে sampled)।');
+
+    let html = '<b style="color:lime;font-size:17px">গবেষণা — জটিল সূত্র, সৎ পরীক্ষা</b><br>' +
+      '<b>' + pair + '</b> · ' + done.length + ' ক্যান্ডেল · নমুনা ' + samples.length + '<br>' +
+      '<span style="font-size:13px;color:#bbb">প্রথম ৭০% দিয়ে শেখা, শেষ ৩০% দিয়ে পরীক্ষা — ' +
+      'পরীক্ষার ডাটা শেখার সময় দেখেনি। অনেক সূত্র চালালে কয়েকটা কাকতালীয় ভালো দেখায়ই, ' +
+      'তাই বিচার শুধু পরীক্ষার অংশে।</span><br>' +
+      '<span style="font-size:12px;color:#888">শেখা ' + train.length + ' (' +
+      fmt(train[0].labelT) + ' — ' + fmt(train[train.length - 1].labelT) + ')<br>' +
+      'পরীক্ষা ' + test.length + ' (' + fmt(test[0].labelT) + ' — ' +
+      fmt(test[test.length - 1].labelT) + ')<br>' +
+      'চেষ্টা করা সূত্র/নিয়ম <b>' + tried + 'টা</b> · ফাঁকে বাদ ' + gapSkip +
+      ' · doji ফল বাদ ' + dojiSkip + ' · টিক ব্যবহার হয়নি (পুরনো ডাটায় sampled)</span><hr>' +
+      '<b>ব্রেক-ইভেন:</b> 80% পেআউটে <b>55.6%</b>-এর বেশি, 93% পেআউটে <b>51.8%</b>-এর বেশি<br>' +
+      '<b>সরল নিয়ম (পরীক্ষায়):</b><br>' +
+      baselines.map(([n, a]) => '• ' + n + ': ' + a.ok + '/' + a.n +
+        ' = <b>' + pct(a) + '</b>').join('<br>') +
+      '<br><span style="font-size:12px;color:#888">জটিল সূত্রকে সেরা সরল নিয়ম (' +
+      bestBase[0] + ' ' + pct(bestBase[1]) + ')-কেও হারাতে হবে।</span><hr>';
+    methods.forEach(m => {
+      html += '<div style="margin:8px 0"><b>' + m.name + '</b> ' +
+        (m.pass ? '<b style="color:lime">✅ পাস</b>'
+                : '<span style="color:#f66">❌ পাস নয়</span>') + '<br>' +
+        '<span style="font-size:12px;color:#888">' + m.note + '</span><br>' +
+        'শেখায়: ' + (m.train && m.train.n ? pct(m.train) + ' (' + m.train.ok +
+          '/' + m.train.n + ')' : '—') +
+        ' → <b>পরীক্ষায়: ' + (m.test.n ? pct(m.test) + ' (' + m.test.ok + '/' +
+          m.test.n + ')' : 'একবারও হয়নি') + '</b></div>';
+    });
+    html += '<hr><b>লজিস্টিক সূত্রে বেশি ওজন</b> ' +
+      '<span style="font-size:12px;color:#888">(train থেকে — ওজন মানেই কারণ নয়)</span><br>' +
+      topFeat.map(f => '• ' + f[1] + ' — বাড়লে ' +
+        (f[2] > 0 ? '<span style="color:lime">সবুজের</span>'
+                  : '<span style="color:#f66">লালের</span>') +
+        ' দিকে (' + f[2].toFixed(2) + ')').join('<br>') + '<hr>';
+    if (!winners.length)
+      html += '<div style="font-size:18px;color:#fc3"><b>রায়: কোনো সূত্রই পাস করেনি — ' +
+        'সিগন্যাল দেওয়া যাবে না।</b></div>' +
+        '<span style="font-size:13px;color:#bbb">পাসের শর্ত ছিল: পরীক্ষায় কমপক্ষে ২০০ বার, ' +
+        '55.6%-এর বেশি, সেরা সরল নিয়মের চেয়েও ভালো, আর কাকতালীয় হওয়ার সম্ভাবনা কম। ' +
+        'শেখার অংশে কোনোটা ভালো দেখালেও সেটা মুখস্থ করা হতে পারে — পরীক্ষায় টেকেনি মানেই ' +
+        'এই ডাটায় ভরসার মতো নিয়ম পাওয়া যায়নি। আরও দিনের ডাটা জমলে আবার চালানো যায়।</span><br>';
+    else {
+      html += '<div style="font-size:18px;color:lime"><b>রায়: ' +
+        winners.map(m => m.name).join(', ') + ' — পাস করেছে।</b></div>';
+      winners.forEach(m => {
+        html += '<b>' + m.name + '</b>: পরীক্ষায় ' + pct(m.test) + ' (' +
+          m.test.ok + '/' + m.test.n + ')<br>' +
+          (cur && m.current
+            ? '<span style="font-size:19px">' + fmt(cur.labelT) + ' মিনিট: <b style="color:' +
+              (m.current > 0 ? 'lime' : '#f66') + '">' +
+              (m.current > 0 ? 'সবুজ / UP' : 'লাল / DOWN') + '</b></span><br>'
+            : '<span style="color:#fc3">এখন শর্ত মেলেনি / ডাটায় ফাঁক — এই মুহূর্তে সিগন্যাল নেই।</span><br>');
+      });
+      if (winners.length > 1 &&
+          new Set(winners.map(m => m.current).filter(Boolean)).size > 1)
+        html += '<b style="color:#fc3">⚠️ পাস করা সূত্রগুলো নিজেরাই একমত নয় — ' +
+          'এমন সময় সিগন্যাল ধরা যাবে না।</b><br>';
+      html += '<span style="font-size:13px;color:#fc3">⚠️ পাস মানেই নিশ্চিত নয়। ' +
+        tried + 'টা সূত্র চেষ্টা করা হয়েছে, তার একটা কাকতালীয়ভাবেও পাস করতে পারে। ' +
+        'OTC-র দাম ব্রোকারের বানানো, নিয়ম যেকোনো সময় ভেঙে যেতে পারে। ' +
+        'সিগন্যালটা শেষ শেষ-হওয়া ক্যান্ডেলের পরের মিনিটের জন্য — মিনিটের শুরুতে ' +
+        'না হলে, বা ডাটা পুরনো হলে, ব্যবহার কোরো না। আগে ডেমোতে অনেকবার দেখো।</span><br>';
+    }
+    html += '<hr><button id="qrescopy">📋 ফলাফল কপি করো</button> ' +
+      '<button id="qresagain">↻ আবার হিসাব করো</button>' +
+      '<span id="qresm" style="font-size:13px;color:lime"></span><br>' +
+      '<span style="font-size:12px;color:#888">হিসাবে ' + secs + ' সেকেন্ড। ' +
+      'নতুন ক্যান্ডেল এলেই নিজে থেকে আবার হিসাব করে না — দরকার হলে ↻ চাপো। ' +
+      'কপি করে ফলাফলটা পাঠিয়ে দিলে আমি সংখ্যাগুলো পড়ে বলতে পারব।</span>';
+    return { html, text: L.join('\n') };
+  }
+
+  async function copyPlain(text, msgId) {
+    const msg = $(msgId);
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.append(ta); ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e2) {}
+      ta.remove();
+      if (!ok) { if (msg) msg.textContent = ' ⚠️ কপি হলো না'; return; }
+    }
+    if (msg) msg.textContent = ' ✅ কপি হয়েছে';
+  }
+
+  function renderResearch(all, ts) {
+    if (resCache && resCache.pair == pair && resCache.state == 'done') {
+      results.innerHTML = resCache.html;
+      const cb = $('qrescopy'), ab = $('qresagain');
+      if (cb) cb.onclick = () => copyPlain(resCache.text, 'qresm');
+      if (ab) ab.onclick = () => { resCache = null; resVer++; testKey = ''; draw(); };
+      return;
+    }
+    if (resCache && resCache.pair == pair && resCache.state == 'loading') return;
+    const id = Date.now() + ':' + pair;
+    resCache = { pair, id, state: 'loading' };
+    results.innerHTML = '<b style="color:lime">গবেষণা চলছে…</b><br>' +
+      'শত শত নিয়ম, লজিস্টিক সূত্র আর আকার মেলানো — ফোনে কয়েক সেকেন্ড ' +
+      'লাগতে পারে, প্যানেলটা একটু আটকে থাকতে পারে। অপেক্ষা করো।';
+    // আগে "চলছে" লেখাটা স্ক্রিনে আসুক, তারপর ভারী হিসাব
+    setTimeout(() => {
+      if (!resCache || resCache.id != id) return;
+      try {
+        const r = runResearch(all, ts);
+        resCache = { pair, id, state: 'done', html: r.html, text: r.text };
+      } catch (e) {
+        resCache = { pair, id, state: 'done',
+          html: '<b style="color:#f66">গবেষণায় ভুল: ' + e.message + '</b><br>' +
+            'এই স্ক্রিনটার স্ক্রিনশট পাঠিও।<br><button id="qresagain">↻ আবার হিসাব করো</button>',
+          text: 'গবেষণায় ভুল: ' + e.message };
+      }
+      resVer++; testKey = '';
+      if (view == 'research') draw();
+    }, 60);
+  }
+
   function draw() {
     try {
       const all = getCandles();          // Hide থাকলেও সংগ্রহ চলবে
@@ -929,7 +1354,7 @@
         return;
       }
       const ts = timeState(all);
-      status.textContent = (view == 'ticks' ? 'টিক ' : 'ভোট ') + pair + ' ' + all.length +
+      status.textContent = (view == 'ticks' ? 'টিক ' : view == 'research' ? 'গবেষণা ' : 'ভোট ') + pair + ' ' + all.length +
         '  0:' + (ts.remain < 10 ? '0' : '') + ts.remain;
       // আবার আঁকা শুধু মিনিট/ডাটা/চলতি রঙ বদলালে। আগের সংস্করণে
       // পয়েন্টের সংখ্যা এই চাবিতে ছিল, লাইভ টিকে সেটা প্রতি সেকেন্ডে
@@ -940,13 +1365,19 @@
       const lastDone = done[done.length - 1];
       // টিক ভিউতে চলতি সংখ্যাটা কাঠামোর চাবিতে নেই — ওটা আলাদা
       // লাইনে আপডেট হয়, তাই প্রতি টিকে পুরো লিস্ট আবার বানায় না
-      const key = [view, pair, all.length, ts.current, ts.stale, ts.last[0], purged,
-                   view == 'ticks'
-                     ? (lastDone ? lastDone[0] + '/' + tickCount(lastDone) : 'x')
-                     : (forming ? colorOf(forming) : 'x')].join(':');
+      // গবেষণা ভারী হিসাব: নতুন ক্যান্ডেল/মিনিট বদলালে নিজে থেকে
+      // আবার চলে না, ফল ক্যাশেই থাকে। ↻ চাপলেই আবার হিসাব।
+      const key = view == 'research'
+        ? ['research', pair, resVer].join(':')
+        : [view, pair, all.length, ts.current, ts.stale, ts.last[0], purged,
+           view == 'ticks'
+             ? (lastDone ? lastDone[0] + '/' + tickCount(lastDone) : 'x')
+             : (forming ? colorOf(forming) : 'x')].join(':');
       if (key != testKey) {
         testKey = key;
-        if (view == 'ticks') renderTicks(all, ts); else renderVote(all, ts);
+        if (view == 'ticks') renderTicks(all, ts);
+        else if (view == 'research') renderResearch(all, ts);
+        else renderVote(all, ts);
       } else if (view == 'ticks') updateCurrentTick(all, ts);
     } catch (e) { status.textContent = 'Err ' + e.message; }
   }
