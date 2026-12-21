@@ -31,6 +31,17 @@
   দিয়ে শেখা, শেষ ৩০% দিয়ে পরীক্ষা। কেউ কড়া শর্তে পাস না করলে
   সিগন্যাল দেওয়া হয় না, সোজা লিখে দেওয়া হয়।
 
+  নিয়ম টেস্ট বোতাম: গবেষণায় EUR/NZD ডাটা থেকে বাছা একটা অপ্রমাণিত
+  নিয়ম (EMA ট্রেন্ড নিচে + টানা ৩+ সবুজ -> পরের মিনিট লাল) ফ্রিজ করে
+  শুধু ট্র্যাকার চালু হওয়ার পরের নতুন ডাটায় পরীক্ষা করা হয়। আগের
+  ৬২% ছিল ৬৫০টা নিয়ম থেকে বাছা, মাত্র ৫০ বারের — কাকতালীয় হতেই
+  পারে। এটা সিগন্যাল নয়, ডেমোতে সামনে-টেস্ট (forward test) মাত্র।
+
+  টিক চাপ বোতাম: লাইভ টিক (Redux quote, তোমার qtick-এর পথ) জমিয়ে
+  আগে-ঘোষণা করা ১৪টা শর্তের সৎ পরীক্ষা। চেকপয়েন্টের লক্ষ্য ওপেন
+  থেকে নয়, চেকপয়েন্টের দাম থেকে মিনিটের ক্লোজ — কারণ তখন ঢুকলে
+  এন্ট্রি ওই দামেই হতো। ট্যাব খোলা না থাকলে টিক জমে না।
+
   এটা শুধু পড়ে আর দেখায়। ট্রেড করে না, কোথাও ডাটা পাঠায় না,
   পাসওয়ার্ড বা অ্যাকাউন্টের কিছু ছোঁয় না। আবার চালালে বন্ধ।
 */
@@ -48,6 +59,11 @@
   let btCache = { key: '', val: null };
   let view = 'vote', curTickKey = '';
   let resCache = null, resVer = 0;   // গবেষণার ফল ক্যাশে, প্রতি সেকেন্ডে হিসাব নয়
+  let ruleKey = '', ruleText = '', lastTs = null;  // নিয়ম টেস্ট: নতুন ক্যান্ডেলেই চেক
+  let tpTimer = null, tpData = null, tpPairLoaded = '', tpStoreRef = null;
+  let tpSymbol = '', tpSymHint = '', tpSymWait = 0, tpNextFind = 0;
+  let tpLastSrc = 'এখনো পাইনি', tpLastT = 0, tpSaveAt = 0;
+  let tpText = '', tpLiveKey = '', tpErr = '';
   // এই সেশনে প্রতি মিনিটে পাওয়া আলাদা পয়েন্টের চাবি (সময়|দাম)।
   // localStorage-এ শুধু সংখ্যাটা থাকে, হাজার হাজার চাবি নয়।
   let tickSets = new Map();
@@ -74,7 +90,7 @@
       'border-bottom:2px solid lime;text-align:center">✥&nbsp; এখানে ধরে ৪ দিকে টানো &nbsp;← ↑ ↓ →</div>' +
     '<div style="display:flex;gap:3px;padding:5px;align-items:center;flex-wrap:wrap">' +
       '<b id="qs" style="flex:1;color:lime;font-size:15px">ভোট</b>' +
-      '<button id="qtick">টিক</button><button id="qres">গবেষণা</button><button id="qf">↻ Data</button><button id="qreset">Reset</button>' +
+      '<button id="qtick">টিক</button><button id="qtp">টিক চাপ</button><button id="qres">গবেষণা</button><button id="qrule">নিয়ম টেস্ট</button><button id="qf">↻ Data</button><button id="qreset">Reset</button>' +
       '<button id="qd">Hide</button><button id="qx">X</button></div>' +
     '<div id="qr" style="flex:1;overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;' +
       'color:#eee;font-size:15px;line-height:1.6;padding:6px 12px">ডাটা খুঁজছি…</div>';
@@ -88,7 +104,7 @@
   document.body.append(panel, ball);
   const $ = id => document.getElementById(id);
   const status = $('qs'), results = $('qr');
-  window.QP = () => { clearInterval(timer); panel.remove(); ball.remove(); window.QP = 0; };
+  window.QP = () => { clearInterval(timer); clearInterval(tpTimer); tpSave(true); panel.remove(); ball.remove(); window.QP = 0; };
   $('qx').onclick = () => window.QP();
   $('qd').onclick = () => {
     const r = panel.getBoundingClientRect();
@@ -101,10 +117,14 @@
     view = view == v ? 'vote' : v;
     $('qtick').textContent = view == 'ticks' ? 'ভোট' : 'টিক';
     $('qres').textContent = view == 'research' ? 'ভোট' : 'গবেষণা';
+    $('qrule').textContent = view == 'rule' ? 'ভোট' : 'নিয়ম টেস্ট';
+    $('qtp').textContent = view == 'tp' ? 'ভোট' : 'টিক চাপ';
     testKey = ''; curTickKey = ''; results.scrollTop = 0; draw();
   }
   $('qtick').onclick = () => setView('ticks');
   $('qres').onclick = () => setView('research');
+  $('qrule').onclick = () => setView('rule');
+  $('qtp').onclick = () => setView('tp');
 
   // ---------- আঙুল দিয়ে ৪ দিকে টানা (drag) ----------
   // আগের ভুল: প্যানেল ৯৪vw চওড়া, বাঁ/উপরের সীমা ছিল ০ — তাই
@@ -590,6 +610,7 @@
   function setPair(name) {
     if (name == pair) return;
     saveStore();
+    tpSave(true); tpData = null; tpPairLoaded = ''; tpSymbol = ''; tpSymWait = 0; lastTs = null;
     const carried = pair.startsWith('অজানা') ? store : null;
     pair = name; points = null; targets = []; tickSets = new Map(); srcInfo = { hist: 0, init: 0 };
     loadStore();
@@ -1341,9 +1362,705 @@
     }, 60);
   }
 
+  // ---------- নিয়ম টেস্ট: ফ্রিজ করা একটা নিয়ম, শুধু নতুন ডাটায় ----------
+  // ২১/১২/২০২৬-এ EUR/NZD (OTC)-র ৭,৪৫৪ ক্যান্ডেলের গবেষণায় ৬৫০টা
+  // নিয়ম থেকে train-এ সেরা ছিল: EMA ট্রেন্ড নিচে + ৩+ সবুজ ধারা -> লাল।
+  // শেখায় 87/133 = 65.4%, পরীক্ষায় 31/50 = 62.0%। এটা পাস করেনি:
+  // পরীক্ষায় মাত্র ৫০ বার, আর ৬৫০টা থেকে বাছা বলে ভাগ্য হতেই পারে।
+  // তাই নিয়মটা এখন ফ্রিজ — শর্ত এক অক্ষরও বদলানো হয়নি, গবেষণার
+  // RES_CONDS থেকেই শর্ত দুটো নেওয়া হয় — আর পরীক্ষা হবে শুধু
+  // ট্র্যাকার চালু হওয়ার পরের ডাটায়, যেটা নিয়ম বাছার সময় ছিলই না।
+  //
+  // শর্ত হুবহু গবেষণার মতো (resFeatures):
+  //  - শেষ ২৫টা শেষ-হওয়া ক্যান্ডেল একটানা হতে হবে (ফাঁক থাকলে নয়)
+  //  - EMA5 < EMA13। EMA ধরা হয় ২৪ মিনিট আগের ক্লোজ থেকে শুরু করে,
+  //    k = 2/(p+1); emaD = (EMA5-EMA13)/ATR(১৪ মিনিটের গড় রেঞ্জ) < 0
+  //  - শেষ ক্যান্ডেল সবুজ এবং টানা কমপক্ষে ৩টা সবুজ (streak >= 3)
+  //  -> ঠিক পরের মিনিটটা লাল হবে বলে নিয়মটা।
+  //
+  // শুরুর সময়: এই পেয়ারে ট্র্যাকার প্রথম চলার মুহূর্তে যে মিনিট চলছিল,
+  // সেটাই। ওই মিনিটের আগের কোনো ক্যান্ডেল কখনো গোনা হয় না, শুরুর
+  // সময় নিজে থেকে বদলায়ও না। প্যানেল বন্ধ থাকার পর চার্ট থেকে শুরুর
+  // পরের ক্যান্ডেল পরে লোড হলেও সেগুলো গোনা হয় — কারণ ওগুলো নিয়ম
+  // বাছার সময় ছিল না, সামনের ডাটাই। প্রতি মিনিট একবারই লেখা হয়।
+  const RULE_CONDS = ['EMA ট্রেন্ড নিচে', '৩+ সবুজ ধারা']
+    .map(n => RES_CONDS.find(c => c[0] == n)[1]);
+  const ruleStoreKey = () => 'MIZAN1-RULE:' + pair;
+  function loadRule() {
+    try {
+      const r = JSON.parse(localStorage.getItem(ruleStoreKey()) || 'null');
+      if (r && isFinite(r.start) && Array.isArray(r.log)) return r;
+    } catch (e) {}
+    return null;
+  }
+  function saveRule(r) {
+    try { localStorage.setItem(ruleStoreKey(), JSON.stringify(r)); } catch (e) {}
+  }
+  // ফল: 1 = সঠিক (লাল), -1 = ভুল (সবুজ), 0 = doji, 9 = ডাটা নেই (ফাঁক),
+  // null = এখনো শেষ হয়নি
+  function updateRule(all, ts) {
+    lastTs = ts;
+    const done = all.filter(c => c[0] < ts.current);
+    const last = done[done.length - 1];
+    const key = [pair, done.length, last ? last[0] + '/' + last[4] : 'x', ts.current].join(':');
+    let r = loadRule();
+    if (!r) {                       // এই পেয়ারে প্রথম চলা: এখন থেকে শুরু
+      r = { v: 1, start: ts.current, log: [] };
+      saveRule(r);
+    }
+    if (key == ruleKey) return r;   // নতুন ক্যান্ডেল/ডাটা না বদলালে আবার নয়
+    ruleKey = key;
+    const byT = new Map(done.map(c => [c[0], c]));
+    const seen = new Map(r.log.map(e => [e[0], e]));
+    let changed = false;
+    for (let i = 24; i < done.length; i++) {
+      const t = done[i][0];
+      if (t < r.start || seen.has(t)) continue;   // শুরুর আগে কখনো নয়, ডুপ্লিকেট নয়
+      const f = resFeatures(done, i);
+      if (!f || !RULE_CONDS.every(fn => fn(f))) continue;
+      const e = [t, null];
+      r.log.push(e); seen.set(t, e); changed = true;
+    }
+    r.log.sort((a, b) => a[0] - b[0]);
+    r.log.forEach(e => {
+      const target = byT.get(e[0] + 60);
+      const out = target ? (colorOf(target) < 0 ? 1 : colorOf(target) > 0 ? -1 : 0)
+        : (last && last[0] > e[0] + 60 ? 9 : null);
+      if (e[1] !== out) { e[1] = out; changed = true; }
+    });
+    if (changed) saveRule(r);
+    return r;
+  }
+
+  function renderRule(all, ts) {
+    const r = updateRule(all, ts);
+    const done = all.filter(c => c[0] < ts.current);
+    const fmt = t => dateOf(t) + ' ' + hhmm(t);
+    const ok = r.log.filter(e => e[1] == 1).length;
+    const bad = r.log.filter(e => e[1] == -1).length;
+    const doji = r.log.filter(e => e[1] == 0).length;
+    const miss = r.log.filter(e => e[1] == 9).length;
+    const pend = r.log.filter(e => e[1] == null).length;
+    const n = ok + bad;                       // রায়ের নমুনা: doji/ফাঁক বাদ
+    const acc = n ? ok / n * 100 : null;
+    const left = Math.max(0, 200 - n);
+
+    // এখনকার অবস্থা: শেষ শেষ-হওয়া ক্যান্ডেল ধরে
+    const i = done.length - 1, last = done[i];
+    const f = i >= 24 ? resFeatures(done, i) : null;
+    let nowLine, nowText;
+    if (!last || !f) {
+      nowText = 'এখন হিসাব করা যাচ্ছে না (ডাটা কম বা শেষ ২৫ ক্যান্ডেলে ফাঁক)।';
+      nowLine = '<span style="color:#fc3">' + nowText + '</span>';
+    } else {
+      const st = f.aux.streak;
+      const streakTxt = st > 0 ? 'টানা ' + st + ' সবুজ'
+        : st < 0 ? 'টানা ' + (-st) + ' লাল' : 'শেষটা doji';
+      const trendTxt = f.aux.emaD < 0 ? 'নিচে' : f.aux.emaD > 0 ? 'উপরে' : 'সমান';
+      const hit = RULE_CONDS.every(fn => fn(f));
+      nowText = 'শেষ শেষ-হওয়া ক্যান্ডেল ' + fmt(last[0]) + ': ' + streakTxt +
+        ', EMA ট্রেন্ড ' + trendTxt + ' (EMA5-EMA13 = ' + f.aux.emaD.toFixed(3) +
+        ' ATR)। শর্ত ' + (hit ? 'মিলেছে' : 'মেলেনি') + '।' +
+        (hit ? ' নিয়মটা বলছে ' + hhmm(last[0] + 60) + ' মিনিটটা লাল — অপ্রমাণিত, শুধু ডেমো টেস্ট।' : '') +
+        (hit && last[0] < r.start ? ' তবে এটা টেস্ট শুরুর আগের ক্যান্ডেল, গোনা হবে না।' : '');
+      nowLine = (hit ? '<b style="color:#fc3;font-size:17px">শর্ত মিলেছে</b><br>'
+                     : '<b>শর্ত মেলেনি</b><br>') + nowText;
+    }
+
+    const outName = o => o == 1 ? 'সঠিক ✅' : o == -1 ? 'ভুল ❌'
+      : o == 0 ? 'doji' : o == 9 ? 'ডাটা নেই (ফাঁক)' : 'চলছে…';
+    const verdict = n < 200
+      ? 'রায় এখনো নয়: ফল জানা ' + n + '/২০০, আরও ' + left + 'টা লাগবে। অল্প বারে বেশি % দেখালেও ওটা ভাগ্য হতে পারে।'
+      : acc > 55.6
+        ? '২০০+ বারে 80% পেআউটের ব্রেক-ইভেনের (55.6%) উপরে আছে — তবু এটা প্রমাণ শেষ নয়, OTC-র দাম ব্রোকারের বানানো, বদলে যেতে পারে। ফলাফলটা কপি করে পাঠিও, একসঙ্গে দেখব।'
+        : '২০০+ বারে 80% পেআউটের ব্রেক-ইভেন (55.6%) পেরোয়নি — নিয়মটায় লাভের মতো কিছু নেই বলেই ধরা হবে।';
+    const rows = r.log.slice(-20).reverse();
+
+    const L = [pair + ' — নিয়ম টেস্ট (সামনে-টেস্ট, অপ্রমাণিত)',
+      'নিয়ম: EMA5 < EMA13 (ট্রেন্ড নিচে) + টানা ৩+ সবুজ -> পরের মিনিট লাল',
+      'উৎস: EUR/NZD গবেষণায় ৬৫০ নিয়ম থেকে বাছা, শেখায় 87/133=65.4%, পরীক্ষায় 31/50=62.0% — পাস করেনি',
+      'টেস্ট শুরু: ' + fmt(r.start) + ' (এর আগের কিছু গোনা হয়নি)',
+      'শর্ত মিলেছে মোট ' + r.log.length + ' বার; ফল জানা ' + n + ' (সঠিক ' + ok +
+        ', ভুল ' + bad + '), doji ' + doji + ', ডাটা নেই ' + miss + ', চলছে ' + pend,
+      'সঠিক: ' + (acc == null ? '—' : ok + '/' + n + ' = ' + acc.toFixed(1) + '%') +
+        ' | ব্রেক-ইভেন 80% পেআউটে 55.6%, 93% পেআউটে 51.8%',
+      verdict, nowText, 'শেষ ' + rows.length + ' বার:'];
+    rows.forEach(e => L.push('  ' + fmt(e[0]) + ' শর্ত -> ' + hhmm(e[0] + 60) +
+      ' লাল? ' + outName(e[1])));
+    ruleText = L.join('\n');
+
+    let h = '<b style="color:lime;font-size:17px">নিয়ম টেস্ট — ফ্রিজ করা নিয়ম, শুধু নতুন ডাটায়</b><br>' +
+      '<b>নিয়ম:</b> EMA ট্রেন্ড নিচে (EMA5 &lt; EMA13) + টানা ৩+ সবুজ ক্যান্ডেল ' +
+      '→ পরের মিনিট <b style="color:#f66">লাল</b> বলে নিয়মটা।<br>' +
+      '<span style="font-size:12px;color:#999">শেষ ২৫ ক্যান্ডেল একটানা হতে হবে। ' +
+      'শর্ত গবেষণার কোডের হুবহু এক, কিছু বদলানো হয়নি।</span><br>' +
+      '<span style="color:#fc3">⚠️ এটা সিগন্যাল নয়। EUR/NZD গবেষণায় ৬৫০টা নিয়ম থেকে ' +
+      'বাছা, পরীক্ষায় 31/50 = 62% — মাত্র ৫০ বার, ভাগ্য হতেই পারে, পাস করেনি। ' +
+      'আসল টাকা দিয়ে এটা খেলো না, শুধু ডেমোতে দেখো।</span><br>' +
+      (basePair(pair) != 'EUR/NZD'
+        ? '<span style="font-size:12px;color:#999">নিয়মটা EUR/NZD ডাটা থেকে বাছা; ' +
+          'এই পেয়ারে আলাদা টেস্ট চলছে, হিসাবও আলাদা।</span><br>' : '') +
+      '<hr>' + nowLine + '<hr>' +
+      'টেস্ট শুরু: <b>' + fmt(r.start) + '</b> <span style="font-size:12px;color:#999">' +
+      '(এর আগের কোনো ক্যান্ডেল গোনা হয়নি; প্যানেল বন্ধ থাকলেও শুরুর পরের ডাটা ' +
+      'পরে লোড হলে গোনা হবে)</span><br>' +
+      '<div style="font-size:19px;margin:8px 0">শর্ত মিলেছে <b>' + r.log.length +
+      '</b> বার<br>সঠিক <b>' + (acc == null ? '—' : ok + '/' + n + ' = ' + acc.toFixed(1) + '%') +
+      '</b></div>' +
+      'ভুল ' + bad + ' · doji ' + doji + ' · ডাটা নেই ' + miss + ' · চলছে ' + pend + '<br>' +
+      'ব্রেক-ইভেন: 80% পেআউটে <b>55.6%</b>-এর বেশি, 93% পেআউটে <b>51.8%</b>-এর বেশি লাগবে।<br>' +
+      '<div style="background:#222;height:14px;border-radius:7px;margin:8px 0;overflow:hidden">' +
+      '<div style="background:lime;height:14px;width:' + Math.min(100, n / 2) + '%"></div></div>' +
+      '<b>' + verdict + '</b><hr><b>শেষ ' + rows.length + ' বার</b> ' +
+      '<span style="font-size:12px;color:#999">(নতুন আগে)</span><br>' +
+      (rows.length ? rows.map(e => fmt(e[0]) + ' শর্ত → ' + hhmm(e[0] + 60) +
+        ' লাল? <b>' + outName(e[1]) + '</b>').join('<br>')
+        : '<span style="color:#999">এখনো একবারও শর্ত মেলেনি। গবেষণায় এই শর্ত ' +
+          'দিনে প্রায় ৩০-৩৫ বার এসেছিল, তাই ফল জানা ২০০ বার হতে প্রায় ' +
+          'সপ্তাহখানেকের ডাটা লাগতে পারে। প্যানেল রোজ একবার খুলে চার্টের ' +
+          'ডাটা লোড হলেই হিসাব এগোবে।</span>') +
+      '<hr><button id="qrulecopy">📋 ফলাফল কপি করো</button> ' +
+      '<span id="qrulem" style="font-size:13px;color:lime"></span><br><br>' +
+      '<button id="qrulereset">নিয়ম টেস্ট রিসেট (শুধু এই টেস্ট)</button><br>' +
+      '<span style="font-size:12px;color:#999">উপরের Reset ক্যান্ডেলের ডাটা মোছে, ' +
+      'এই বোতাম শুধু এই পেয়ারের নিয়ম টেস্টটা আজ থেকে আবার শুরু করে। ' +
+      'রিসেট করলে জমানো সামনের প্রমাণ হারিয়ে যাবে — দরকার না হলে চেপো না।</span>';
+    const scroll = results.scrollTop;
+    results.innerHTML = h;
+    results.scrollTop = scroll;
+    const cb = $('qrulecopy'), rb = $('qrulereset');
+    if (cb) cb.onclick = () => copyPlain(ruleText, 'qrulem');
+    if (rb) rb.onclick = () => {
+      if (!confirm(pair + ' নিয়ম টেস্ট রিসেট করবে? জমানো ' + r.log.length +
+        ' বারের হিসাব মুছে আজ থেকে আবার শুরু হবে।')) return;
+      saveRule({ v: 1, start: (lastTs || ts).current, log: [] });
+      ruleKey = ''; testKey = ''; draw();
+    };
+  }
+
+
+  // ---------- টিক চাপ: লাইভ সংগ্রহ + সৎ সামনে-পরীক্ষা ----------
+  // পুরনো ডাটায় টিকের ইতিহাস নেই (Quotex sampled পয়েন্ট রাখে), তাই
+  // এই পরীক্ষার ডাটা জমবে শুধু এখন থেকে, প্যানেল খোলা থাকা অবস্থায়।
+  // নিয়মগুলো ডাটা জমার আগেই এখানে ঘোষণা করা, মাত্র ১৪টা শর্ত
+  // (প্রতিটা চাপের দিকে + উল্টো দিকে = ২৮টা দিক) — হাজার হাজার
+  // নিয়ম ঘেঁটে ভাগ্যবানটা বাছা হয়নি।
+  //
+  // সবচেয়ে জরুরি সৎ কথা: "৪৫ সেকেন্ডে সবুজ থাকলে সবুজেই বন্ধ হয়"
+  // এটা লাভের প্রমাণ নয়। ৪৫ সেকেন্ডে ঢুকলে এন্ট্রি ওপেনে নয়, তখনকার
+  // দামে। তাই চেকপয়েন্টের পরীক্ষা হলো: চেকপয়েন্টের দাম থেকে মিনিট
+  // শেষ পর্যন্ত দাম উপরে গেল না নিচে। সঙ্গে পুরো মিনিটের চাপ থেকে
+  // পরের ক্যান্ডেলের রঙ। চেকপয়েন্টের হিসাবে শুধু ওই সেকেন্ডের আগের
+  // টিক — ভবিষ্যতের টিক একটাও নয় (no lookahead)।
+  //
+  // ডাটা পথ: তোমার qtick কোডের পথটাই — Redux
+  // state.quotes.quoteBySymbol[symbol] {time, price}, ২৫০ms পরপর
+  // শুধু এই ছোট quote-টাই পড়া হয় (পুরো পেজ খোঁজা নয়)। না পেলে
+  // historyPoints-এর শেষ পয়েন্ট fallback। উৎস স্ক্রিনেই লেখা থাকে।
+  //
+  // সম্পূর্ণ মিনিটের শর্ত: প্রথম টিক ৫ সেকেন্ডের মধ্যে, শেষ টিক
+  // ৫৫ সেকেন্ডে বা পরে, কমপক্ষে ৩০ টিক, ১০ সেকেন্ডের বেশি ফাঁক নয়,
+  // প্রতি ১৫ সেকেন্ডের অংশে কমপক্ষে ৪ টিক। না হলে মিনিটটা বাদ,
+  // কারণসহ গোনা থাকে। ট্যাব বন্ধ/ব্যাকগ্রাউন্ডে থাকলে টিক আসে না —
+  // সেই মিনিট সম্পূর্ণ হবে না, বানিয়ে ভরা হয় না।
+  const TP_CAP = 6000;          // পেয়ারপ্রতি মিনিটের সারাংশ (~১০০ ঘণ্টা খোলা)
+  const TP_DIR_CAP = 2500;      // টিক-দিকের লেখা (+-0) শেষ এত মিনিটের
+  const TP_Z = 1.96;            // ১০০-এ প্রাথমিক রায়ের z (১০০-এ ~৬০%+ লাগে)
+  const TP_Z_STRONG = 2.91;     // ২০০-এ শক্ত প্রমাণ: ২৮টা দিকের কড়া z (Bonferroni)
+  // [নাম, সারাংশে চেকপয়েন্টের ঘর, ধরন, সীমা, কমপক্ষে টিক-চলাচল, লক্ষ্য]
+  // ধরন: p=টিকের চাপ (উপরে-নিচে)/(উপরে+নিচে), s=শেষ ১৫ সেকেন্ডের চাপ,
+  //       v=দামের চলাচলের ভার, pos=রেঞ্জে দামের জায়গা
+  const TP_RULES = [
+    ['১৫s চাপ |P|≥0.15 → বাকি সময়', 8, 'p', .15, 8, 'rem'],
+    ['১৫s জোরালো চাপ |P|≥0.30 → বাকি সময়', 8, 'p', .30, 8, 'rem'],
+    ['৩০s চাপ |P|≥0.15 → বাকি সময়', 9, 'p', .15, 15, 'rem'],
+    ['৩০s জোরালো চাপ |P|≥0.30 → বাকি সময়', 9, 'p', .30, 15, 'rem'],
+    ['৪৫s চাপ |P|≥0.15 → বাকি সময়', 10, 'p', .15, 20, 'rem'],
+    ['৪৫s জোরালো চাপ |P|≥0.30 → বাকি সময়', 10, 'p', .30, 20, 'rem'],
+    ['৩০s-এ শেষ ১৫s চাপ |P|≥0.20 → বাকি সময়', 9, 's', .20, 6, 'rem'],
+    ['৪৫s-এ শেষ ১৫s চাপ |P|≥0.20 → বাকি সময়', 10, 's', .20, 6, 'rem'],
+    ['৩০s দামের চলাচলের ভার |V|≥0.20 → বাকি সময়', 9, 'v', .20, 15, 'rem'],
+    ['৪৫s দামের চলাচলের ভার |V|≥0.20 → বাকি সময়', 10, 'v', .20, 20, 'rem'],
+    ['৩০s দাম রেঞ্জের কিনারায় (উপরে ৮০%+/নিচে ২০%-) → বাকি সময়', 9, 'pos', .8, 15, 'rem'],
+    ['৪৫s দাম রেঞ্জের কিনারায় (উপরে ৮০%+/নিচে ২০%-) → বাকি সময়', 10, 'pos', .8, 20, 'rem'],
+    ['পুরো মিনিট চাপ |P|≥0.15 → পরের ক্যান্ডেল', 11, 'p', .15, 25, 'next'],
+    ['পুরো মিনিট জোরালো চাপ |P|≥0.30 → পরের ক্যান্ডেল', 11, 'p', .30, 25, 'next']];
+  const tpKey = () => 'MIZAN1-TP:' + pair;
+  const tpNow = () => Date.now() / 1000 + (clockOffset || 0);
+
+  function tpLoad() {
+    if (!pair) return null;
+    if (tpData && tpPairLoaded == pair) return tpData;
+    tpPairLoaded = pair; tpData = null;
+    try {
+      const d = JSON.parse(localStorage.getItem(tpKey()) || 'null');
+      if (d && Array.isArray(d.mins) && isFinite(d.start)) tpData = d;
+    } catch (e) {}
+    if (!tpData) {
+      tpData = { v: 1, start: Math.floor(tpNow() / 60) * 60, mins: [],
+                 cur: null, pend: null, trimmed: 0 };
+      tpSave(true);
+    }
+    return tpData;
+  }
+  function tpSave(force) {
+    if (!tpData || !tpPairLoaded) return;
+    if (!force && Date.now() - tpSaveAt < 2000) return;
+    tpSaveAt = Date.now();
+    try {
+      localStorage.setItem('MIZAN1-TP:' + tpPairLoaded, JSON.stringify(tpData));
+      tpErr = '';
+    } catch (e) {
+      // জায়গা ভরে গেলে আগে পুরনো টিক-দিকের লেখা ছাড়ি, সারাংশ নয়
+      tpData.mins.forEach(s => { if (s[1]) s[7] = ''; });
+      try {
+        localStorage.setItem('MIZAN1-TP:' + tpPairLoaded, JSON.stringify(tpData));
+        tpErr = '⚠️ জায়গা কম বলে টিক-দিকের লেখা বাদ দেওয়া হয়েছে, সারাংশ আছে।';
+      } catch (e2) {
+        tpErr = '⚠️ ফোনের জমানো জায়গা ভরে গেছে — টিক চাপের ডাটা সেভ হচ্ছে না। কোনো পেয়ারে Reset চাপো।';
+      }
+    }
+  }
+
+  // qtick-এর পদ্ধতি: #graph-এর React fiber ধরে উপরে উঠে Redux store
+  // আর symbol খোঁজা। পাওয়া store মনে থাকে; না পেলে ৫ সেকেন্ড পরপর
+  // আবার চেষ্টা, প্রতি ২৫০ms-এ ভারী খোঁজা নয়।
+  function tpFindStore() {
+    const ok = s => {
+      try { const st = s && s.getState && s.getState();
+        return st && st.quotes && st.quotes.quoteBySymbol ? s : null; }
+      catch (e) { return null; }
+    };
+    try {
+      const r = document.getElementById('graph');
+      if (r) for (const el of [r, ...r.querySelectorAll('*')].slice(0, 300))
+        for (const k of Object.keys(el)) if (k.startsWith('__react'))
+          for (let f = el[k]; f; f = f.return) {
+            if (f.memoizedProps && f.memoizedProps.symbol)
+              tpSymHint = f.memoizedProps.symbol;
+            for (let h = f.memoizedState; h; h = h.next) {
+              const v = h.memoizedState;
+              const s = ok(v && v[1] && v[1][0]) || ok(v);
+              if (s) return s;
+            }
+          }
+    } catch (e) {}
+    try {
+      for (const k of Object.keys(window))
+        if (/store|redux/i.test(k)) { const s = ok(window[k]); if (s) return s; }
+    } catch (e) {}
+    return null;
+  }
+  function tpReadQuote() {
+    // ৫ সেকেন্ড পরপর store/symbol আবার দেখি (qtick-ও এমনই করত) —
+    // নইলে পেয়ার বদলালে পুরনো symbol-এর quote-ই আসতে থাকত
+    if (Date.now() > tpNextFind) {
+      tpNextFind = Date.now() + 5000;
+      const found = tpFindStore();
+      if (found) tpStoreRef = found;
+    }
+    if (tpStoreRef) try {
+      const st = tpStoreRef.getState();
+      const g = st.chartSettings && st.chartSettings.chartById &&
+                st.chartSettings.chartById.graph;
+      const bySym = st.quotes && st.quotes.quoteBySymbol;
+      const sm = (g && g.symbol && bySym && bySym[g.symbol]) ? g.symbol
+        : (tpSymHint && bySym && bySym[tpSymHint]) ? tpSymHint
+        : (g && g.symbol);
+      const q = sm && bySym && bySym[sm];
+      if (q) {
+        const t = secOf(num(q.time)), p = goodPrice(q.price ?? q.value);
+        if (isFinite(t) && isFinite(p) && Math.abs(t - tpNow()) < 86400)
+          return { t, p, src: 'Redux quote', sym: sm };
+      }
+    } catch (e) { tpStoreRef = null; }
+    // fallback: জানা historyPoints/লাইভ অ্যারের শেষ পয়েন্টটাই
+    let best = null;
+    const consider = raw => {
+      if (!Array.isArray(raw) || !raw.length) return;
+      toPoints(raw.slice(-5)).forEach(x => {
+        const t = secOf(x.time);
+        if (!best || t > best.t) best = { t, p: x.value, src: 'historyPoints (fallback)', sym: '' };
+      });
+    };
+    targets.forEach(tg => { try { consider(tg.read()); } catch (e) {} });
+    consider(points);
+    // চার্ট পেছনে টানা থাকলে পুরনো পয়েন্টকে লাইভ টিক বলে জমাব না
+    return best && tpNow() - best.t < 90 && best.t - tpNow() < 90 ? best : null;
+  }
+
+  function tpIngest(t, p, src, sym) {
+    const d = tpLoad();
+    if (!d || !isFinite(t) || !(p > 0)) return false;
+    t = Math.round(t * 1000) / 1000;
+    const m = Math.floor(t / 60) * 60;
+    if (d.cur && m < d.cur.m) return false;            // পুরনো টিক
+    if (d.cur && m > d.cur.m) {
+      if (d.pend) tpFinalize(d.pend);
+      d.pend = d.cur; d.cur = null;
+    }
+    if (!d.cur) {
+      if (d.mins.some(s => s[0] == m)) return false;  // এই মিনিট লেখা হয়ে গেছে
+      d.cur = { m, src, sym: sym || '', t: [] };
+    }
+    if (d.cur.t.some(x => x[0] == t && x[1] == p)) return false;  // একই টিক আবার নয়
+    if (d.cur.src != src) d.cur.src = 'মেশানো';
+    d.cur.t.push([t, p]);
+    d.cur.t.sort((a, b) => a[0] - b[0]);
+    tpLastSrc = src; tpLastT = t;
+    tpSave(false);
+    return true;
+  }
+  function tpMaybeFinalize(nowT) {
+    const d = tpData;
+    // মিনিট শেষের ৩ সেকেন্ড পর লেখা, যাতে ক্যান্ডেলের আসল ক্লোজটা
+    // historyPoints-এ এসে যায়
+    if (d && d.pend && nowT >= d.pend.m + 63) {
+      tpFinalize(d.pend); d.pend = null; tpSave(true);
+      if (view == 'tp') testKey = '';
+    }
+  }
+  function tpFinalize(cur) {
+    const d = tpData;
+    if (!d || !cur || d.mins.some(s => s[0] == cur.m)) return;
+    d.mins.push(tpSummarize(cur, store.get(cur.m)));
+    d.mins.sort((a, b) => a[0] - b[0]);
+    while (d.mins.length > TP_CAP) { d.mins.shift(); d.trimmed = (d.trimmed || 0) + 1; }
+    const withDir = d.mins.filter(s => s[1] && s[7]);
+    withDir.slice(0, Math.max(0, withDir.length - TP_DIR_CAP))
+      .forEach(s => s[7] = '');
+  }
+
+  // একটা চেকপয়েন্টের হিসাব, শুধু ওই সেকেন্ডের আগের টিক দিয়ে:
+  // [দাম, উপরে টিক, নিচে টিক, চাপ, চলাচলের ভার, শেষ ১৫s চাপ,
+  //  রেঞ্জে জায়গা, উপরে চলাচল (টিক-ঘরে), নিচে চলাচল, শেষ ১৫s চলাচল সংখ্যা]
+  function tpFeatures(ticks, m, x, open) {
+    const sub = ticks.filter(tk => tk[0] < m + x);
+    if (sub.length < 2) return null;
+    let up = 0, dn = 0, upMove = 0, dnMove = 0, sUp = 0, sDn = 0;
+    let h = -Infinity, l = Infinity;
+    sub.forEach(tk => { h = Math.max(h, tk[1]); l = Math.min(l, tk[1]); });
+    for (let i = 1; i < sub.length; i++) {
+      const diff = sub[i][1] - sub[i - 1][1];
+      const seg = sub[i][0] - m >= x - 15;
+      if (diff > 0) { up++; upMove += diff; if (seg) sUp++; }
+      else if (diff < 0) { dn++; dnMove -= diff; if (seg) sDn++; }
+    }
+    const p = sub[sub.length - 1][1], r3 = v => Math.round(v * 1000) / 1000;
+    const tick = tickOf(open) || 1e-5;
+    return [p, up, dn,
+      r3(up + dn ? (up - dn) / (up + dn) : 0),
+      r3(upMove + dnMove ? (upMove - dnMove) / (upMove + dnMove) : 0),
+      r3(sUp + sDn ? (sUp - sDn) / (sUp + sDn) : 0),
+      r3(h > l ? (p - l) / (h - l) : .5),
+      Math.round(upMove / tick), Math.round(dnMove / tick), sUp + sDn];
+  }
+  // সম্পূর্ণ: [মিনিট, 1, টিক, ওপেন, ক্লোজ, হাই, লো, টিক-দিক "+-0",
+  //           ১৫s, ৩০s, ৪৫s, পুরো, উৎস]
+  // অসম্পূর্ণ: [মিনিট, 0, টিক, কারণ, উৎস] — পরীক্ষায় কখনো ঢোকে না
+  function tpSummarize(cur, candle) {
+    const ticks = cur.t.slice().sort((a, b) => a[0] - b[0]);
+    const m = cur.m, n = ticks.length;
+    const why = [];
+    if (!n) return [m, 0, 0, 'টিক নেই', cur.src];
+    const first = ticks[0][0] - m, last = ticks[n - 1][0] - m;
+    let maxGap = 0;
+    for (let i = 1; i < n; i++) maxGap = Math.max(maxGap, ticks[i][0] - ticks[i - 1][0]);
+    const quarters = [0, 0, 0, 0];
+    ticks.forEach(tk => quarters[Math.min(3, Math.floor((tk[0] - m) / 15))]++);
+    if (first > 5) why.push('দেরিতে শুরু (' + Math.round(first) + 's)');
+    if (last < 55) why.push('শেষের টিক নেই (' + Math.round(last) + 's)');
+    if (n < 30) why.push('টিক কম (' + n + ')');
+    if (maxGap > 10) why.push('বড় ফাঁক (' + Math.round(maxGap) + 's)');
+    if (quarters.some(q => q < 4)) why.push('কোনো ১৫s অংশে টিক কম');
+    if (why.length) return [m, 0, n, why.join(', '), cur.src];
+    const o = ticks[0][1];
+    let close = ticks[n - 1][1], h = -Infinity, l = Infinity, dirs = '';
+    ticks.forEach(tk => { h = Math.max(h, tk[1]); l = Math.min(l, tk[1]); });
+    for (let i = 1; i < n; i++)
+      dirs += ticks[i][1] > ticks[i - 1][1] ? '+' : ticks[i][1] < ticks[i - 1][1] ? '-' : '0';
+    // ক্যান্ডেলের ক্লোজে আমাদের শেষ ধরা টিকের পরের টিক থাকলে সেটাই আসল ক্লোজ
+    if (candle && candle[7] >= ticks[n - 1][0] && candle[7] < m + 60 &&
+        Math.abs(candle[4] - close) / close < .02) close = candle[4];
+    return [m, 1, n, o, close, h, l, dirs,
+      tpFeatures(ticks, m, 15, o), tpFeatures(ticks, m, 30, o),
+      tpFeatures(ticks, m, 45, o), tpFeatures(ticks, m, 60, o), cur.src];
+  }
+
+  function tpRuleDir(rule, cp) {
+    if (!cp) return 0;
+    const diffs = cp[1] + cp[2];
+    if (rule[2] == 'pos') {
+      if (diffs < rule[4]) return 0;
+      return cp[6] >= .8 ? 1 : cp[6] <= .2 ? -1 : 0;
+    }
+    const val = rule[2] == 's' ? cp[5] : rule[2] == 'v' ? cp[4] : cp[3];
+    if ((rule[2] == 's' ? cp[9] : diffs) < rule[4]) return 0;
+    return Math.abs(val) >= rule[3] ? Math.sign(val) : 0;
+  }
+  function tpAnalyze(d, all, current) {
+    const mins = (d ? d.mins : []).filter(s => s[1]);
+    const bad = (d ? d.mins : []).filter(s => !s[1]);
+    const byM = new Map(mins.map(s => [s[0], s]));
+    const candles = new Map((all || []).map(c => [c[0], c]));
+    const nextColor = m => {
+      const c = candles.get(m + 60);
+      if (c && (current == null || m + 60 < current)) return colorOf(c);
+      const s = byM.get(m + 60);
+      return s ? Math.sign(s[4] - s[3]) : null;      // জানা নেই
+    };
+    const rules = TP_RULES.map(rule => {
+      let n = 0, ok = 0, tie = 0, pending = 0;
+      mins.forEach(s => {
+        const cp = s[rule[1]], dir = tpRuleDir(rule, cp);
+        if (!dir) return;
+        // বাকি সময়: চেকপয়েন্টের দাম থেকে ক্লোজ। ওপেন থেকে নয়!
+        const target = rule[5] == 'next' ? nextColor(s[0])
+                                         : Math.sign(s[4] - cp[0]);
+        if (target == null) pending++;
+        else if (!target) tie++;
+        else { n++; if (dir == target) ok++; }
+      });
+      return { name: rule[0], n, ok, tie, pending };
+    });
+    // সরল মাপকাঠি: সবসময় উপরে বললে কতবার ঠিক হতো
+    const base = [[8, '১৫s থেকে সবসময় উপরে'], [9, '৩০s থেকে সবসময় উপরে'],
+                  [10, '৪৫s থেকে সবসময় উপরে']].map(([i, name]) => {
+      let n = 0, ok = 0, tie = 0;
+      mins.forEach(s => { if (!s[i]) return;
+        const t = Math.sign(s[4] - s[i][0]);
+        if (!t) tie++; else { n++; if (t > 0) ok++; } });
+      return { name, n, ok, tie };
+    });
+    let bn = 0, bok = 0, btie = 0;
+    mins.forEach(s => { const t = nextColor(s[0]);
+      if (t == null) return; if (!t) btie++; else { bn++; if (t > 0) bok++; } });
+    base.push({ name: 'পরের ক্যান্ডেল সবসময় সবুজ', n: bn, ok: bok, tie: btie });
+    // বর্ণনা মাত্র: পাশাপাশি দুই টিক একই দিকে গেছে কতবার
+    let same = 0, pairs = 0;
+    mins.forEach(s => { const g = s[7] || '';
+      for (let i = 1; i < g.length; i++)
+        if (g[i] != '0' && g[i - 1] != '0') { pairs++; if (g[i] == g[i - 1]) same++; } });
+    return { mins, bad, rules, base, same, pairs,
+      avgTicks: mins.length ? mins.reduce((a, s) => a + s[2], 0) / mins.length : 0 };
+  }
+  const tpZ = (ok, n) => n ? (ok / n - .5) / Math.sqrt(.25 / n) : 0;
+  // প্রথম রায় ১০০-এ, কিন্তু ছোট নমুনা বলে শতাংশ বেশি লাগে:
+  // ১০০-এ z >= 1.96 মানে প্রায় ৬০% বা তার বেশি। ২০০ হলো শক্ত
+  // নিশ্চিতকরণ, সেখানে ২৮টা দিক দেখার জন্য কড়া z >= 2.91।
+  function tpVerdict(n, ok) {
+    if (n < 100) return 'এখনো ডাটা কম (' + n + '/১০০)';
+    const b = [['চাপের দিকে', ok], ['উল্টো দিকে', n - ok]]
+      .map(([name, k]) => ({ name, k, acc: k / n * 100, z: tpZ(k, n) }))
+      .sort((x, y) => y.acc - x.acc)[0];
+    if (n >= 200 && b.acc > 55.6 && b.z >= TP_Z_STRONG)
+      return '✅ শক্ত প্রমাণের কাছাকাছি: ' + b.name + ' ' + b.acc.toFixed(1) +
+        '% (n=' + n + ', z=' + b.z.toFixed(2) + ') — তবু ডেমোতে আরও দেখো, সিগন্যাল ধরে নিও না';
+    if (b.acc > 55.6 && b.z >= TP_Z)
+      return '🟡 প্রাথমিকভাবে পাস: ' + b.name + ' ' + b.acc.toFixed(1) + '% (z=' +
+        b.z.toFixed(2) + ')' + (n < 200
+          ? ' — ২০০ না হলে শক্ত প্রমাণ নয়, জমতে দাও'
+          : ' — কিন্তু ২৮টা দিকের কড়া z (' + TP_Z_STRONG + ') পেরোয়নি, শক্ত প্রমাণ নয়');
+    if (b.acc > 55.6)
+      return b.name + ' ব্রেক-ইভেনের উপরে, কিন্তু z=' + b.z.toFixed(2) +
+        ' (< ' + TP_Z + ') — কাকতালীয় হতে পারে, প্রমাণ নয়';
+    if (b.acc > 51.8)
+      return 'শুধু 93% পেআউটের ব্রেক-ইভেনের উপরে, 80%-এ লাভের প্রমাণ নেই';
+    return 'প্রমাণ নেই — মুদ্রা ছোড়ার কাছাকাছি';
+  }
+
+  function tpPoll() {
+    try {
+      if (!pair) return;
+      const q = tpReadQuote();
+      if (!q) { if (view == 'tp') tpUpdateLive(); return; }
+      if (q.sym && tpSymbol && q.sym != tpSymbol) {
+        // symbol বদলেছে: পেয়ারের নাম না বদলানো পর্যন্ত টিক জমাব না,
+        // নইলে এক পেয়ারের টিক অন্য পেয়ারে ঢুকবে
+        tpSave(true);
+        const p = detectPair();
+        if (p && basePair(p) != basePair(pair)) { setPair(p); tpSymbol = q.sym; }
+        else if (p && basePair(p) == basePair(pair) &&
+                 Date.now() - (tpSymWait || Date.now()) > 4000) {
+          tpSymbol = q.sym; tpSymWait = 0;   // একই পেয়ার, symbol-এর লেখাই বদলেছে
+          if (tpData && tpData.cur) { tpFinalize(tpData.cur); tpData.cur = null; }
+        } else {
+          if (!tpSymWait) tpSymWait = Date.now();
+          nextPairCheck = 0; tpLastSrc = 'পেয়ার বদলাচ্ছে, অপেক্ষা করছি';
+          if (view == 'tp') tpUpdateLive();
+          return;
+        }
+      }
+      if (q.sym) { tpSymbol = q.sym; tpSymWait = 0; }
+      // দামের পাহারা: শেষ ক্যান্ডেল থেকে ১০%-এর বেশি দূরে হলে এই পেয়ারের নয়
+      const ref = lastTs && lastTs.last && lastTs.last[4];
+      if (ref && Math.abs(q.p - ref) / ref > .10) return;
+      tpIngest(q.t, q.p, q.src, q.sym);
+      tpMaybeFinalize(q.t);
+      if (view == 'tp') tpUpdateLive();
+    } catch (e) { tpErr = 'টিক সংগ্রহে ভুল: ' + e.message; }
+  }
+
+  function tpLiveHtml() {
+    const d = tpLoad();
+    const cur = d && d.cur;
+    let h = '<span style="font-size:12px;color:#9c9">টিকের উৎস: <b>' + tpLastSrc +
+      '</b>' + (tpSymbol ? ' · symbol: ' + tpSymbol : '') +
+      ' · ২৫০ms পরপর পড়া হয়</span><br>';
+    if (!cur || !cur.t.length)
+      return h + '<b>চলতি মিনিটের টিকের অপেক্ষায়…</b><br>' +
+        '<span style="font-size:12px;color:#999">Quotex ট্যাবটা সামনে রাখো। ' +
+        '১ মিনিটেও টিক না এলে ↻ Data চেপে এই স্ক্রিনের স্ক্রিনশট পাঠিও।</span>';
+    const ticks = cur.t, n = ticks.length;
+    const sec = Math.max(0, Math.min(60, Math.floor((tpLastT || ticks[n - 1][0]) - cur.m)));
+    let up = 0, dn = 0;
+    for (let i = 1; i < n; i++)
+      ticks[i][1] > ticks[i - 1][1] ? up++ : ticks[i][1] < ticks[i - 1][1] ? dn++ : 0;
+    const p = up + dn ? (up - dn) / (up + dn) : 0;
+    const open = ticks[0][1], price = ticks[n - 1][1];
+    const vsOpen = Math.round((price - open) / (tickOf(open) || 1e-5));
+    const upPct = up + dn ? Math.round(up / (up + dn) * 100) : 50;
+    const projected = sec >= 10 ? Math.round(n / sec * 60) : null;
+    h += '<b>চলতি মিনিট ' + hhmm(cur.m) + '</b> · <b style="font-size:19px">' + sec +
+      ' সেকেন্ড</b> · <b style="font-size:19px">' + n + ' টিক</b> ধরা পড়েছে<br>' +
+      'উপরে টিক <b style="color:lime">' + up + '</b> · নিচে টিক <b style="color:#f66">' +
+      dn + '</b> · চাপ <b>' + (p >= 0 ? '+' : '') + p.toFixed(3) + '</b><br>' +
+      '<div style="display:flex;height:14px;border-radius:7px;overflow:hidden;margin:6px 0">' +
+      '<div style="background:lime;width:' + upPct + '%"></div>' +
+      '<div style="background:#e33;flex:1"></div></div>' +
+      'দাম <b>' + price + '</b> · ওপেন ' + open + ' থেকে <b style="color:' +
+      (vsOpen > 0 ? 'lime' : vsOpen < 0 ? '#f66' : '#999') + '">' +
+      (vsOpen > 0 ? '+' : '') + vsOpen + ' টিক-ঘর</b><br>';
+    if (projected != null && projected < 30)
+      h += '<b style="color:#fc3">⚠️ টিক কম আসছে — এই হারে মিনিটে প্রায় ' + projected +
+        ' টিক, মিনিটটা বাদ যাবে। ট্যাব সামনে রাখো, ফোনের স্ক্রিন বন্ধ কোরো না, ' +
+        'নেট ধীর হলেও এমন হয়।</b><br>';
+    if (ticks[0][0] - cur.m > 5)
+      h += '<span style="font-size:12px;color:#fc3">এই মিনিটটা দেরিতে শুরু হয়েছে (' +
+        Math.round(ticks[0][0] - cur.m) + 's), তাই এটা বাদ যাবে — পরের মিনিট থেকে ঠিক হবে।</span><br>';
+    return h;
+  }
+  function tpUpdateLive() {
+    const el = $('qtplive');
+    if (!el) return;
+    const d = tpData, cur = d && d.cur;
+    const key = [pair, tpLastSrc, cur ? cur.m + ':' + cur.t.length + ':' +
+      (cur.t.length ? cur.t[cur.t.length - 1][0] : 0) : 'x'].join('|');
+    if (key == tpLiveKey) return;
+    tpLiveKey = key;
+    el.innerHTML = tpLiveHtml();
+  }
+
+  function renderTp(all, ts) {
+    const d = tpLoad();
+    const a = tpAnalyze(d, all, ts.current);
+    const fmt = t => dateOf(t) + ' ' + hhmm(t);
+    const pc = (ok, n) => n ? ok + '/' + n + ' = ' + (ok / n * 100).toFixed(1) + '%' : '—';
+    const eta = r => {
+      if (a.mins.length < 30)
+        return 'আসল হার জানতে ৩০টা সম্পূর্ণ মিনিট লাগবে (এখন ' + a.mins.length + ')';
+      if (!r.n) return 'এখনো একবারও শর্ত মেলেনি';
+      const rate = r.n / a.mins.length;
+      const target = r.n < 100 ? 100 : r.n < 200 ? 200 : null;
+      const base = 'শর্ত মিলেছে ' + Math.round(rate * 100) + '% মিনিটে';
+      if (!target) return base + ' · ২০০ হয়েছে';
+      const candles = Math.ceil((target - r.n) / rate);
+      return base + ' · ' + target + ' হতে আরও প্রায় ' + candles +
+        ' ক্যান্ডেল (~' + (candles / 60 < 10 ? (candles / 60).toFixed(1)
+          : Math.round(candles / 60)) + ' ঘণ্টা প্যানেল-খোলা)';
+    };
+    const L = [pair + ' — টিক চাপ (লাইভ সংগ্রহ, সামনে-পরীক্ষা, সিগন্যাল নয়)',
+      'নিয়ম আগে ঘোষণা করা: ১৪টা শর্ত x ২ দিক = ২৮টা। চেকপয়েন্টের লক্ষ্য ওপেন থেকে নয়, চেকপয়েন্টের দাম থেকে মিনিটের ক্লোজ।',
+      'শুরু: ' + fmt(d.start) + ' | সম্পূর্ণ মিনিট ' + a.mins.length +
+        ' | অসম্পূর্ণ বাদ ' + a.bad.length +
+        (a.mins.length ? ' | গড় টিক/মিনিট ' + a.avgTicks.toFixed(1) : '') +
+        ' | উৎস: ' + tpLastSrc,
+      'ব্রেক-ইভেন 80% পেআউটে 55.6%, 93% পেআউটে 51.8%। প্রথম রায় n>=100 (z>=1.96, মানে ১০০-এ প্রায় ৬০%+ লাগবে), ২০০ = শক্ত নিশ্চিতকরণ (z>=2.91, ২৮টা দিক)। ১ সম্পূর্ণ মিনিট = ১ ক্যান্ডেল, কিন্তু সব ক্যান্ডেলে শর্ত মেলে না।', ''];
+    a.rules.forEach(r => L.push(r.name + '\n  n=' + r.n + ' চাপের দিকে ' + pc(r.ok, r.n) +
+      ' | উল্টো ' + pc(r.n - r.ok, r.n) + ' | টাই ' + r.tie +
+      (r.pending ? ' | ফল বাকি ' + r.pending : '') +
+      '\n  ' + tpVerdict(r.n, r.ok) + ' · ' + eta(r)));
+    L.push('', 'সরল মাপকাঠি (baseline):');
+    a.base.forEach(b => L.push('  ' + b.name + ': ' + pc(b.ok, b.n) + ' (টাই ' + b.tie + ')'));
+    if (a.pairs) L.push('বর্ণনা: পাশাপাশি টিক একই দিকে ' + a.same + '/' + a.pairs +
+      ' = ' + (a.same / a.pairs * 100).toFixed(1) + '% (পরের টিকে ট্রেড করা যায় না, এটা শুধু বর্ণনা)');
+    tpText = L.join('\n');
+
+    let h = '<b style="color:lime;font-size:17px">টিক চাপ — লাইভ টিক জমিয়ে সৎ পরীক্ষা</b><br>' +
+      '<div id="qtplive">' + tpLiveHtml() + '</div>' +
+      (tpErr ? '<span style="color:#fc3">' + tpErr + '</span><br>' : '') +
+      '<hr><b>' + pair + '</b> · সংগ্রহ শুরু <b>' + fmt(d.start) + '</b><br>' +
+      '<div style="font-size:18px;margin:6px 0">সম্পূর্ণ মিনিট <b>' + a.mins.length +
+      '</b> · অসম্পূর্ণ বাদ <b>' + a.bad.length + '</b></div>' +
+      (a.mins.length ? 'গড় টিক/মিনিট <b>' + a.avgTicks.toFixed(1) + '</b><br>' : '') +
+      (a.bad.length ? '<span style="font-size:12px;color:#999">শেষ বাদ যাওয়া: ' +
+        fmt(a.bad[a.bad.length - 1][0]) + ' — ' + a.bad[a.bad.length - 1][3] + '</span><br>' : '') +
+      '<span style="color:#fc3">⚠️ Quotex ট্যাবটা খোলা আর সামনে রাখতে হবে। ট্যাব বন্ধ, ' +
+      'ব্যাকগ্রাউন্ডে, বা ফোনের স্ক্রিন বন্ধ থাকলে টিক আসে না, সেই মিনিট জমে না। ' +
+      'Hide করলে চলবে, কিন্তু ট্যাবটা সামনেই থাকতে হবে।</span><hr>' +
+      '<b>কেন এই পরীক্ষাটা এভাবে:</b> ৪৫ সেকেন্ডে সবুজ থাকলে প্রায়ই সবুজেই বন্ধ হয় — ' +
+      'কিন্তু সেটা লাভ নয়, কারণ তখন ঢুকলে এন্ট্রি ওপেনে নয়, <b>৪৫ সেকেন্ডের দামে</b>। ' +
+      'তাই এখানে দেখা হচ্ছে ওই দাম থেকে মিনিট শেষে উপরে গেল না নিচে। চাপ = ' +
+      '(উপরে টিক − নিচে টিক) ÷ মোট। নিয়ম মাত্র <b>১৪টা শর্ত × ২ দিক = ২৮টা</b>, ' +
+      'ডাটা জমার আগেই ঘোষণা করা। <b>প্রথম রায় ১০০-এ</b>, কিন্তু নমুনা ছোট বলে ' +
+      '১০০-এ পাস করতে <b>প্রায় ৬০% বা তার বেশি</b> লাগবে (z ≥ 1.96)। ' +
+      '<b>২০০ হলো শক্ত নিশ্চিতকরণ</b> (z ≥ 2.91, কারণ ২৮টা দিক দেখা হচ্ছে)। ' +
+      'ব্রেক-ইভেন 80% পেআউটে <b>55.6%</b>, 93% পেআউটে <b>51.8%</b>।<br>' +
+      '<b>১ সম্পূর্ণ মিনিট = ১ ক্যান্ডেল</b>, কিন্তু সব ক্যান্ডেলে শর্ত মেলে না — ' +
+      'শুধু চাপ সীমা পেরোলেই ওই নিয়মে ১ বার জমে। প্রতিটা নিয়মের নিচে তোমার ' +
+      'আসল হারে হিসাব করা বাকি ক্যান্ডেল আর ঘণ্টা দেখাবে।<hr>' +
+      '<table style="width:100%;border-collapse:collapse;font-size:12.5px;line-height:1.45">' +
+      '<tr style="color:#9c9"><td><b>নিয়ম</b></td><td><b>n</b></td>' +
+      '<td><b>চাপের দিকে</b></td><td><b>উল্টো</b></td></tr>';
+    a.rules.forEach(r => {
+      h += '<tr style="border-top:1px solid #333"><td style="padding:6px 4px 6px 0">' +
+        r.name + '<div style="background:#222;height:7px;border-radius:4px;margin:3px 0;overflow:hidden">' +
+        '<div style="background:lime;height:7px;width:' + Math.min(100, r.n) + '%"></div></div>' +
+        '<span style="color:#999;font-size:11.5px">' + Math.min(r.n, 100) + '/১০০ · ' + tpVerdict(r.n, r.ok) +
+        '<br>' + eta(r) + (r.tie ? ' · টাই ' + r.tie : '') + '</span></td>' +
+        '<td><b>' + r.n + '</b></td><td>' + pc(r.ok, r.n) + '</td>' +
+        '<td>' + pc(r.n - r.ok, r.n) + '</td></tr>';
+    });
+    h += '</table><hr><b>সরল মাপকাঠি (baseline)</b><br>' +
+      a.base.map(b => b.name + ': <b>' + pc(b.ok, b.n) + '</b>' +
+        (b.tie ? ' <span style="color:#999">(টাই ' + b.tie + ')</span>' : '')).join('<br>') +
+      (a.pairs ? '<br><span style="font-size:12px;color:#999">বর্ণনা মাত্র: পাশাপাশি দুই টিক ' +
+        'একই দিকে ' + a.same + '/' + a.pairs + ' = ' + (a.same / a.pairs * 100).toFixed(1) +
+        '%। পরের টিকে ট্রেড করা যায় না, তাই এটা দিয়ে লাভের হিসাব হয় না।</span>' : '') +
+      '<hr><b>কত ক্যান্ডেল লাগবে:</b> সাধারণ (মাঝারি চাপের) নিয়মে শর্ত অনেক ' +
+      'মিনিটেই মিলতে পারে, তাই ১০০ বার কয়েক ঘণ্টা প্যানেল খোলা রাখলেই পৌঁছানো ' +
+      'সম্ভব। জোরালো চাপের নিয়মে শর্ত কম মিনিটে মেলে, তাই ওগুলোতে অনেক বেশি ' +
+      'ক্যান্ডেল লাগবে। আসল হার আগে থেকে জানা নেই — ৩০টা সম্পূর্ণ মিনিট জমলেই ' +
+      'প্রতিটা নিয়মের নিচে তোমার ডাটা দিয়েই বাকি ক্যান্ডেল আর ঘণ্টা হিসাব করে ' +
+      'দেখাবে। এক বসায় না হলে রোজ কিছু ঘণ্টা করে জমবে, ডাটা থেকে যাবে।<br>' +
+      '<span style="font-size:12px;color:#999">আরেকটা যাচাই বাকি থাকবে: Quotex-এ ঠিক ' +
+      'চেকপয়েন্টের মুহূর্তে ওই মিনিটের শেষ পর্যন্ত ট্রেড খোলা যায় কি না, আর তখন পেআউট ' +
+      'কত থাকে। এটা আগে চলাচলটা আছে কি না তার পরীক্ষা। এটা সিগন্যাল নয়, আসল টাকা ' +
+      'দিয়ে এটা খেলো না। পেয়ারপ্রতি সর্বোচ্চ ' + TP_CAP + ' মিনিটের সারাংশ থাকে' +
+      (d.trimmed ? ' (পুরনো ' + d.trimmed + 'টা ছাঁটা হয়েছে)' : '') + '।</span>' +
+      '<hr><button id="qtpcopy">📋 ফলাফল কপি করো</button> ' +
+      '<span id="qtpm" style="font-size:13px;color:lime"></span><br><br>' +
+      '<button id="qtpreset">টিক চাপ রিসেট (শুধু এই টেস্ট)</button><br>' +
+      '<span style="font-size:12px;color:#999">এই বোতাম শুধু এই পেয়ারের টিক চাপের ডাটা ' +
+      'মোছে। ঘণ্টার পর ঘণ্টা জমানো টিক আবার ফিরে আসবে না — দরকার না হলে চেপো না।</span>';
+    const scroll = results.scrollTop;
+    results.innerHTML = h;
+    results.scrollTop = scroll;
+    tpLiveKey = '';
+    const cb = $('qtpcopy'), rb = $('qtpreset');
+    if (cb) cb.onclick = () => copyPlain(tpText, 'qtpm');
+    if (rb) rb.onclick = () => {
+      if (!confirm(pair + ' টিক চাপের জমানো ' + d.mins.length +
+        ' মিনিটের ডাটা মুছে আবার শুরু করবে? এই টিক আর ফিরে আসবে না।')) return;
+      tpData = { v: 1, start: ts.current, mins: [], cur: null, pend: null, trimmed: 0 };
+      tpSave(true); testKey = ''; draw();
+    };
+  }
+
   function draw() {
     try {
       const all = getCandles();          // Hide থাকলেও সংগ্রহ চলবে
+      if (all && all.length) updateRule(all, timeState(all));  // Hide থাকলেও নিয়ম টেস্ট চলবে
       if (panel.style.display == 'none') return;
       if (!all || !all.length) {
         status.textContent = 'ভোট — ডাটা নেই';
@@ -1354,7 +2071,7 @@
         return;
       }
       const ts = timeState(all);
-      status.textContent = (view == 'ticks' ? 'টিক ' : view == 'research' ? 'গবেষণা ' : 'ভোট ') + pair + ' ' + all.length +
+      status.textContent = (view == 'ticks' ? 'টিক ' : view == 'research' ? 'গবেষণা ' : view == 'rule' ? 'নিয়ম টেস্ট ' : view == 'tp' ? 'টিক চাপ ' : 'ভোট ') + pair + ' ' + all.length +
         '  0:' + (ts.remain < 10 ? '0' : '') + ts.remain;
       // আবার আঁকা শুধু মিনিট/ডাটা/চলতি রঙ বদলালে। আগের সংস্করণে
       // পয়েন্টের সংখ্যা এই চাবিতে ছিল, লাইভ টিকে সেটা প্রতি সেকেন্ডে
@@ -1369,6 +2086,8 @@
       // আবার চলে না, ফল ক্যাশেই থাকে। ↻ চাপলেই আবার হিসাব।
       const key = view == 'research'
         ? ['research', pair, resVer].join(':')
+        : view == 'tp'   // লাইভ অংশ আলাদা আপডেট হয়, টেবিল মিনিট শেষ হলেই
+        ? ['tp', pair, ts.current, (tpLoad() || { mins: [] }).mins.length].join(':')
         : [view, pair, all.length, ts.current, ts.stale, ts.last[0], purged,
            view == 'ticks'
              ? (lastDone ? lastDone[0] + '/' + tickCount(lastDone) : 'x')
@@ -1377,10 +2096,19 @@
         testKey = key;
         if (view == 'ticks') renderTicks(all, ts);
         else if (view == 'research') renderResearch(all, ts);
+        else if (view == 'rule') renderRule(all, ts);
+        else if (view == 'tp') renderTp(all, ts);
         else renderVote(all, ts);
       } else if (view == 'ticks') updateCurrentTick(all, ts);
+      else if (view == 'tp') tpUpdateLive();
     } catch (e) { status.textContent = 'Err ' + e.message; }
   }
+  // পরীক্ষা/রোগনির্ণয়ের জন্য (প্যানেলের বাইরে কিছু পাঠায় না)
+  window.QP.tp = { ingest: tpIngest, poll: tpPoll, analyze: tpAnalyze,
+    summarize: tpSummarize, features: tpFeatures, rules: TP_RULES,
+    load: tpLoad, maybeFinalize: tpMaybeFinalize, finalize: tpFinalize, verdict: tpVerdict,
+    save: tpSave, state: () => ({ pair, view, src: tpLastSrc, symbol: tpSymbol }) };
   draw();
   timer = setInterval(draw, 1000);
+  tpTimer = setInterval(tpPoll, 250);   // শুধু ছোট quote-টা; Hide থাকলেও চলবে
 })();
