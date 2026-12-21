@@ -1,102 +1,62 @@
 /*
-  MIZAN.js — Candle Power All-in-One প্যানেল
-  --------------------------------------------
-  Quotex-এর পেজের ভেতরে থাকা আসল দামের ডাটা (time/value) থেকে
-  ১ মিনিটের ক্যান্ডেল বানিয়ে আলাদা প্যানেলে আঁকে।
+  MIZAN.js — ৫ দিনের ভোট (শুধু ভোটিং সিস্টেম)
+  ----------------------------------------------
+  ক্যান্ডেল পাওয়ার, চার্ট, Test নিয়ম — সব বাদ। প্যানেল খুললেই সরাসরি ভোট।
 
-  মোড ৪টা:
-    Body = |Close - Open|                          (বডির পাওয়ার, পয়েন্টে)
-    %    = Body / (High - Low) x 100               (বডি রেঞ্জের কত শতাংশ)
-    Wick = উপরে উপরের উইক, নিচে নিচের উইক       (দুটোই পয়েন্টে)
-    ATR  = Body / আগের ১৪টা ক্যান্ডেলের গড় রেঞ্জ  (যেমন 2.1x)
+  পরের মিনিটটায় গত ৫ দিনে ঠিক এই সময়ে কী ক্যান্ডেল হয়েছিল,
+  ভোটে সবুজ/লাল কোনটা বেশি — আর একই স্ক্রিনে এই পদ্ধতিটাই
+  অতীতের সব মিনিটে চালিয়ে সত্যি কতবার ঠিক হয়েছিল (ব্যাকটেস্ট)।
+  সর্বোচ্চ ৫টা ক্যান্ডেলের ভোট খুবই ছোট নমুনা; ভোট মানেই সিগন্যাল
+  নয়, প্রমাণটা ব্যাকটেস্টের শতাংশেই। Buy/Sell নির্দেশ নেই।
 
-  Test বোতাম: পেজে যত ক্যান্ডেল আছে, তার ওপর কয়েকটা নিয়ম চালিয়ে
-  অতীতে সত্যি কতবার ঠিক হয়েছিল তা দেখায় (নমুনার সংখ্যাসহ)।
-  এটা ভবিষ্যদ্বাণী বা সিগন্যাল নয়।
-
-  পুরনো ডাটার জন্য সবার আগে Quotex-এর আসল জায়গাগুলোই দেখে:
+  ডাটা Quotex-এর আসল জায়গা থেকে (তোমার নিজের খুঁজে বের করা পথ):
     state.chartSettings.chartById.*.historyPoints   (Redux)
     stateNode.props.historyPoints                     (React কম্পোনেন্ট)
     stateNode.plot.initialPoints                      (চার্টের plot)
-  এগুলো না পেলে আগের সাধারণ খোঁজা (time/value অ্যারে) তো আছেই।
-  Test-এর উপরে লিখে দেয় কোন উৎস থেকে কত পয়েন্ট পেয়েছে।
+  না পেলে সাধারণ time/value খোঁজা fallback। চার্ট পেছনে টেনে
+  পুরনো ক্যান্ডেল লোড করলে সেগুলো ধরে, পেয়ার অনুযায়ী ফোনে
+  জমিয়ে রাখে। ৫ দিন = ৭২০০ ক্যান্ডেল। যেকোনো পেয়ারেই চলে,
+  অন্য পেয়ারের পয়েন্ট আটকানোর পাহারা আছে, Reset-এ এই পেয়ার ফ্রেশ।
 
-  চার্ট পেছনে টেনে পুরনো ক্যান্ডেল লোড করলে সেগুলোও ধরে ফেলে,
-  আগেরগুলোর সঙ্গে মিলিয়ে (merge) পেয়ার অনুযায়ী ফোনের
-  localStorage-এ জমিয়ে রাখে। তাই একবার পেছনে স্ক্রল করলেই
-  Test-এর নমুনা বড় হয়ে যায়, দিনের পর দিন বসে থাকতে হয় না।
-  পেজ বন্ধ/রিলোড করলেও জমানো ডাটা থাকে (Test-এ "মুছো" বোতাম আছে)।
+  মিনিট ঠিক করা হয় ডাটার শেষ টিক থেকে, শুধু ফোনের ঘড়ি থেকে নয় —
+  তাই Quotex-এর সময় আর ফোনের সময়ে ফারাক থাকলেও ভোট ঠিক মিনিটে
+  পড়ে। ডাটা পুরনো হয়ে গেলে প্যানেলেই সতর্ক করে লিখে দেয়।
 
-  ভোট বোতাম: পরের মিনিটটায় গত ৫ দিনে ঠিক এই সময়ে কী ক্যান্ডেল
-  হয়েছিল (সবুজ/লাল, বডিসহ), ভোটে কোনটা বেশি — আর একই স্ক্রিনে
-  এই পদ্ধতিটাই অতীতের সব মিনিটে চালিয়ে সত্যি কতবার ঠিক হয়েছিল।
-  সর্বোচ্চ ৫টা ক্যান্ডেলের ভোট খুবই ছোট নমুনা; ভোট দেখানো মানেই
-  সিগন্যাল নয়, প্রমাণটা ব্যাকটেস্টের শতাংশেই।
-
-  এটা শুধু পড়ে আর আঁকে। কোনো ট্রেড করে না, সিগন্যাল দেয় না,
-  কোথাও ডাটা পাঠায় না, পাসওয়ার্ড বা অ্যাকাউন্টের কিছু ছোঁয় না।
-  যেকোনো পেয়ারেই চলে (ফরেক্স, সোনা, ক্রিপ্টো, ইনডেক্স, স্টক):
-  পেয়ার বদলালে ২ সেকেন্ডে ধরে সেই পেয়ারের আলাদা ডাটা নেয়,
-  পয়েন্ট হিসাব হয় ডাটার আসল দশমিক থেকে। খারাপ/অন্য সিরিজের
-  পয়েন্ট আটকানোর পাহারা আছে, জমা খারাপ ক্যান্ডেল লোডেই পরিষ্কার
-  হয়, আর Reset বোতামে এই পেয়ারের ডাটা মুছে ফ্রেশ শুরু করা যায়।
-
-  বুকমার্কটা আবার চালালে প্যানেল বন্ধ হয়ে যাবে।
+  এটা শুধু পড়ে আর দেখায়। ট্রেড করে না, কোথাও ডাটা পাঠায় না,
+  পাসওয়ার্ড বা অ্যাকাউন্টের কিছু ছোঁয় না। আবার চালালে বন্ধ।
 */
 (() => {
-  // আগে থেকে চালু থাকলে বন্ধ করো (টগল)
   if (window.QP) { window.QP(); return; }
 
-  const MODES = ['Body', '%', 'Wick', 'ATR'];
-  const SIZES = [[94, 58], [94, 80], [72, 44]];   // প্যানেলের মাপ: [চওড়া vw, লম্বা vh]
-  let mode = 0;          // কোন মোডে আছি
-  let count = 22;        // কয়টা ক্যান্ডেল দেখাব
-  let size = 0;          // SIZES-এর কোনটা
-  let points = null;     // পেজ থেকে পাওয়া time/value অ্যারে (ক্যাশ)
-  let nextScan = 0;      // আবার কখন খুঁজব
-  let timer = null;
-  let testOn = false;    // Test ফলাফল দেখাচ্ছি কি না
-  let voteOn = false;    // ৫ দিনের ভোট দেখাচ্ছি কি না
-  let testKey = '';      // ফলাফল আবার হিসাব করা লাগবে কি না বুঝতে
-  let pair = '';         // এখন কোন পেয়ার (যেমন AUD/USD (OTC))
-  let store = new Map(); // মিনিট -> [সময়,O,H,L,C, টিক, প্রথম টিকের সময়, শেষ টিকের সময়]
-  let dirty = false;     // জমানো ডাটা বদলেছে, সেভ করা লাগবে
-  let lastSave = 0;
-  let saveNote = '';     // localStorage ভরে গেলে সতর্কতা
-  let targets = [];      // আসল জায়গার রেফারেন্স (historyPoints/initialPoints)
-  let srcInfo = { hist: 0, init: 0 };   // কোন উৎস থেকে কত পয়েন্ট (Test-এ দেখাই)
-  let purged = 0;        // খারাপ/অন্য সিরিজের ক্যান্ডেল কয়টা বাদ গেল
-  let nextPairCheck = 0; // পেয়ার বদলেছে কি না আবার কখন দেখব
-  const MAX_CANDLES = 12000;  // পেয়ারপ্রতি সর্বোচ্চ: ৮ দিনের বেশি ১m (৫ দিন = ৭২০০)
+  let points = null, pointsSig = '';
+  let nextScan = 0, timer = null, testKey = '';
+  let pair = '';
+  let store = new Map();
+  let dirty = false, lastSave = 0, saveNote = '';
+  let targets = [], srcInfo = { hist: 0, init: 0 };
+  let purged = 0, nextPairCheck = 0;
+  let clockOffset = null, lastSeenTick = 0;   // Quotex-এর সময় - ফোনের সময়
+  let btCache = { key: '', val: null };
+  const MAX_CANDLES = 12000;
+  // AUD/USD আর AUD/USD (OTC) লেখা পেজে দুই রকম দেখাতে পারে;
+  // নামের এই ছোট ফারাকে যেন ডাটার ঘর বদলে না যায়
+  const basePair = n => (n || '').replace(' (OTC)', '');
 
-  // ---------- প্যানেল বানানো ----------
+  // ---------- প্যানেল: খুললেই ভোট ----------
   const panel = document.createElement('div');
   panel.className = 'q';
   panel.style =
-    'position:fixed;z-index:999;left:3vw;top:10vh;width:94vw;height:58vh;' +
+    'position:fixed;z-index:999;left:3vw;top:8vh;width:94vw;height:74vh;' +
     'background:black;border:2px solid lime;border-radius:10px;' +
     'display:flex;flex-direction:column;touch-action:none;font-family:arial';
   panel.innerHTML =
-    '<style>.q button{padding:7px 8px;font-size:13px}</style>' +
-    '<div style="display:flex;gap:3px;padding:4px;align-items:center">' +
-      '<b id="qs" style="flex:1;color:lime"></b>' +
-      '<button id="qf">↻ Data</button>' +
+    '<style>.q button{padding:9px 10px;font-size:14px}</style>' +
+    '<div style="display:flex;gap:3px;padding:5px;align-items:center;flex-wrap:wrap">' +
+      '<b id="qs" style="flex:1;color:lime;font-size:15px">ভোট</b>' +
+      '<button id="qf">↻ Data</button><button id="qreset">Reset</button>' +
       '<button id="qd">Hide</button><button id="qx">X</button></div>' +
-    '<div style="display:flex;flex-wrap:wrap;gap:3px;padding:0 4px 4px">' +
-      '<button id="q0">Body</button><button id="q1">%</button>' +
-      '<button id="q2">Wick</button><button id="q3">ATR</button>' +
-      '<button id="qm">-</button><button id="qn">+</button>' +
-      '<button id="qz">Size</button><button id="qe">Test</button>' +
-      '<button id="qv">ভোট</button><button id="qreset">Reset</button></div>' +
-    '<div id="qi" style="color:#ccc;font-size:11px;padding:0 6px 3px"></div>' +
-    '<div id="qr" style="display:none;flex:1;overflow-y:auto;touch-action:pan-y;' +
-      'color:#eee;font-size:13px;line-height:1.5;padding:6px 10px"></div>';
-
-  const canvas = document.createElement('canvas');
-  canvas.style = 'flex:1;width:100%';
-  panel.append(canvas);
-
-  // Hide করলে এই গোল P বোতামটা থাকে
+    '<div id="qr" style="flex:1;overflow-y:auto;touch-action:pan-y;' +
+      'color:#eee;font-size:15px;line-height:1.6;padding:6px 12px">ডাটা খুঁজছি…</div>';
   const ball = document.createElement('div');
   ball.textContent = 'P';
   ball.style =
@@ -104,44 +64,14 @@
     'background:black;color:lime;border:2px solid lime;display:none;' +
     'font-size:20px;touch-action:none';
   document.body.append(panel, ball);
-
   const $ = id => document.getElementById(id);
-  const status = $('qs'), info = $('qi'), results = $('qr');
-  const modeButtons = [$('q0'), $('q1'), $('q2'), $('q3')];
-
+  const status = $('qs'), results = $('qr');
   window.QP = () => { clearInterval(timer); panel.remove(); ball.remove(); window.QP = 0; };
   $('qx').onclick = () => window.QP();
   $('qd').onclick = () => {
-    ball.style.left = panel.style.left;
-    ball.style.top = panel.style.top;
-    panel.style.display = 'none';
-    ball.style.display = 'block';
+    ball.style.left = panel.style.left; ball.style.top = panel.style.top;
+    panel.style.display = 'none'; ball.style.display = 'block';
   };
-  $('qm').onclick = () => { count = Math.max(10, count - 6); draw(); };
-  $('qn').onclick = () => { count = Math.min(40, count + 6); draw(); };
-  $('qz').onclick = () => {
-    size = (size + 1) % SIZES.length;
-    panel.style.width = SIZES[size][0] + 'vw';
-    panel.style.height = SIZES[size][1] + 'vh';
-    draw();
-  };
-  modeButtons.forEach((b, i) => b.onclick = () => { mode = i; setView(''); draw(); });
-
-  // চার্ট / Test / ভোট — একবারে একটা ভিউ
-  function setView(name) {
-    testOn = name == 'test';
-    voteOn = name == 'vote';
-    $('qe').textContent = testOn ? 'Back' : 'Test';
-    $('qv').textContent = voteOn ? 'Back' : 'ভোট';
-    const on = testOn || voteOn;
-    results.style.display = on ? 'block' : 'none';
-    canvas.style.display = on ? 'none' : '';
-    info.style.display = on ? 'none' : '';
-    if (on) testKey = '';                 // ঢোকার সময় নতুন করে হিসাব
-  }
-  $('qe').onclick = () => { setView(testOn ? '' : 'test'); draw(); };
-  $('qv').onclick = () => { setView(voteOn ? '' : 'vote'); draw(); };
-  // ↻ Data: এখনই আবার পুরো পেজ খুঁজে দেখো (পেছনে স্ক্রল করার পর কাজের)
   $('qf').onclick = () => { collect(true); testKey = ''; draw(); };
   $('qreset').onclick = () => resetPair();
 
@@ -173,6 +103,7 @@
   }
   draggable(panel);
   draggable(ball);
+
 
   // ---------- পেজের ভেতর থেকে আসল ডাটা খোঁজা ----------
   // তোমার MIZAN স্ক্রিপ্টের পদ্ধতিই: #graph-এর React props/fiber-এর ভেতরে
@@ -428,17 +359,20 @@
     if (!mainMed && store.size)   // সস্তা পুনঃপাঠে নিজের জমানো দামই মাপকাঠি
       mainMed = [...store.values()].sort((a, b) => a[0] - b[0]).slice(-1)[0][4];
     if (!mainMed && prepared.length) mainMed = medianPrice(prepared[0].pts);
+    // পয়েন্টের সংখ্যা শুধু ডাটা বদলালেই আবার গুনি (প্রতি সেকেন্ডে
+    // হাজার হাজার পয়েন্ট গোনা ফোনকে ধীর করে দিচ্ছিল)
+    const anyFresh = prepared.some(tg => tg.fresh);
     const uniq = { hist: new Set(), init: new Set() };
     prepared.forEach(tg => {
       const med = medianPrice(tg.pts);
       if (mainMed && (!med || Math.abs(med - mainMed) / mainMed > .08)) return;
-      tg.pts.forEach(p => uniq[tg.kind].add(secOf(p.time) + '|' + p.value));
+      if (anyFresh) tg.pts.forEach(p => uniq[tg.kind].add(secOf(p.time) + '|' + p.value));
       if (tg.fresh) { tg.fresh = false; candlesFrom(tg.pts).forEach(mergeCandle); }
     });
-    srcInfo = { hist: uniq.hist.size, init: uniq.init.size };
+    if (anyFresh) srcInfo = { hist: uniq.hist.size, init: uniq.init.size };
   }
 
-  // Test-এর উপরের উৎসের লাইনটা (স্ক্রিনশট দেখলেই বোঝা যাবে পথ মিলেছে কি না)
+  // প্যানেলের উৎসের লাইনটা (স্ক্রিনশট দেখলেই বোঝা যাবে পথ মিলেছে কি না)
   const srcLine = total => 'ডাটার উৎস: ' +
     (srcInfo.hist ? 'historyPoints: ' + srcInfo.hist + ' পয়েন্ট' : 'historyPoints পাইনি') +
     ' · ' +
@@ -603,8 +537,7 @@
     collect(true); draw();
   }
 
-  // ডাটা সংগ্রহ: মাঝে মাঝে পুরো পেজ খোঁজা (Test খোলা থাকলে ৪ সেকেন্ডে,
-  // নইলে ১২ সেকেন্ডে — পেছনে স্ক্রল করলে নতুন পুরনো ক্যান্ডেল তাড়াতাড়ি
+  // ডাটা সংগ্রহ: মাঝে মাঝে পুরো পেজ খোঁজা (১৫ সেকেন্ডে একবার, — পেছনে স্ক্রল করলে নতুন পুরনো ক্যান্ডেল তাড়াতাড়ি
   // ধরা পড়ে, কিন্তু ফোনও আটকায় না), আর প্রতি সেকেন্ডে লাইভ অ্যারেটা।
   // প্যানেল Hide করা থাকলেও সংগ্রহ চলতে থাকে, যাতে প্যানেল লুকিয়ে
   // চার্ট পেছনে টানলেও ডাটা জমে।
@@ -616,11 +549,11 @@
     if (now > nextPairCheck) {
       nextPairCheck = now + 2000;
       const p = detectPair();
-      if (p && p != pair) { setPair(p); force = true; }
+      if (p && basePair(p) != basePair(pair)) { setPair(p); force = true; }
     }
-    if (force || (!points && !targets.length) || now > nextScan) {
+    if (force || now > nextScan) {   // ডাটা না পেলেও প্রতি সেকেন্ডে পুরো পেজ খুঁজব না, ফোন আটকে যায়
       const domPair = detectPair();
-      if (domPair) setPair(domPair);          // পেয়ার বদলালে পুরনো রেফারেন্স ফেলা
+      if (domPair && basePair(domPair) != basePair(pair)) setPair(domPair);
       const fresh = findTargets();            // সবার আগে আসল জায়গাগুলো
       if (fresh.length) targets = fresh;
       const generic = findArrays();           // তারপর সাধারণ খোঁজা (fallback + লাইভ)
@@ -645,11 +578,12 @@
         }
         trimStore();
       }
-      nextScan = now + (testOn || voteOn ? 4000 : 12000);
+      nextScan = now + 15000;   // ভারী খোঁজা ১৫ সেকেন্ডে একবারই; সস্তা পুনঃপাঠ প্রতি সেকেন্ডে
       saveStore();
     } else if (pair) {
       readTargets(0);       // সস্তা পুনঃপাঠ: historyPoints বাড়লেই ধরা পড়বে
-      if (points) candlesFrom(points).forEach(mergeCandle);
+      if (points) { const sig = rawSig(points);
+        if (sig != pointsSig) { pointsSig = sig; candlesFrom(points).forEach(mergeCandle); } }
       if (now - lastSave > 10000) saveStore();
     }
   }
@@ -660,390 +594,157 @@
     return all.length ? all : null;
   }
 
-  // ---------- হিসাব ----------
-  const bodyOf = c => Math.abs(c[4] - c[1]);
-  const rangeOf = c => c[2] - c[3];
-  const upperWick = c => c[2] - Math.max(c[1], c[4]);
-  const lowerWick = c => Math.min(c[1], c[4]) - c[3];
-  // ATR = আগের ১৪টা শেষ হওয়া ক্যান্ডেলের গড় রেঞ্জ (নিজেকে ধরা হয় না,
-  // তাই লাইভ ক্যান্ডেলের ক্ষেত্রেও আগের ১৪টাই)। ১৪টার কম থাকলে যতটা আছে।
-  function atrOf(all, i) {
-    const prev = all.slice(Math.max(0, i - 14), i);
-    if (!prev.length) return rangeOf(all[i]) || 1e-9;
-    return prev.reduce((s, c) => s + rangeOf(c), 0) / prev.length || 1e-9;
-  }
-  // সবচেয়ে ছোট টিক = ১০ পয়েন্ট (AUD/USD-তে 0.00001 = 10, তাই 0.00083 = 830)
+
   const tickOf = price => price < 10 ? 1e-5 : price < 1000 ? 1e-3 : 0.01;
-  // পয়েন্টের হিসাব দামের আকার আন্দাজে নয়, ডাটার আসল দশমিক থেকে:
-  // ফরেক্স ৫ ঘর, JPY ৩, সোনা/ক্রিপ্টো ২ — সবচেয়ে ছোট ঘরটাই ১০ পয়েন্ট।
-  // তাই যেকোনো পেয়ারেই সংখ্যা পরিষ্কার পূর্ণসংখ্যা আসে।
-  function decimalsOf(all) {
-    const counts = {}; let total = 0;
-    all.slice(-300).forEach(c => [1, 2, 3, 4].forEach(i => {
-      const t = String(c[i]);
-      if (t.includes('e') || t.includes('E')) return;
-      const d = (t.split('.')[1] || '').length;
-      if (d <= 8) { counts[d] = (counts[d] || 0) + 1; total++; }
-    }));
-    if (!total) return 5;
-    let seen = 0;
-    for (let d = 8; d >= 1; d--) {
-      seen += counts[d] || 0;
-      if (seen / total >= .10) return d;   // দু-একটা লম্বা দশমিকে ভুল হবে না
+  const colorOf = c => c[4] > c[1] ? 1 : c[4] < c[1] ? -1 : 0;
+  const hhmm = t => { const d = new Date(t * 1000);
+    return d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); };
+  const dateOf = t => { const d = new Date(t * 1000);
+    return d.getDate() + '/' + (d.getMonth() + 1); };
+
+  // ---------- কোন মিনিট চলছে: ডাটা থেকে, শুধু ফোনের ঘড়ি থেকে নয় ----------
+  // আগের সংস্করণের বড় দুর্বলতা ছিল এটাই: পরের মিনিট ধরা হতো শুধু
+  // ফোনের ঘড়ি দিয়ে। Quotex-এর ক্যান্ডেলের সময়ের সঙ্গে ফোনের ফারাক
+  // থাকলে, বা ডাটা পেছনে পড়ে থাকলে, ভোট ভুল মিনিটে পড়ত — আর
+  // প্যানেল কিছু বলতও না। এখন শেষ টিক দেখে দুই ঘড়ির ফারাক মাপা হয়,
+  // ডাটা ১০ মিনিটের বেশি পুরনো হলে প্যানেলেই সতর্কতা লেখে।
+  function timeState(all) {
+    const phone = Date.now() / 1000;
+    const last = all[all.length - 1];
+    const lastTick = last[7] || last[0];
+    const age = phone - lastTick;
+    const stale = Math.abs(age) > 600;
+    if (!stale && lastTick != lastSeenTick) {
+      lastSeenTick = lastTick;
+      // ১৫ সেকেন্ডের কম ফারাক মানে টিক আসার দেরি, ঘড়ির ফারাক নয়
+      clockOffset = Math.abs(lastTick - phone) < 15 ? 0 : lastTick - phone;
     }
-    return 0;
+    const serverNow = stale ? phone : phone + (clockOffset || 0);
+    let current = Math.floor(serverNow / 60) * 60;
+    if (!stale && last[0] > current) current = last[0];
+    return { current, next: current + 60, stale, last,
+             lag: current - last[0],
+             remain: Math.max(0, Math.min(60, Math.ceil(current + 60 - serverNow))) };
   }
 
-  // ---------- অতীতের পরীক্ষা (backtest) ----------
-  // গুরুত্বপূর্ণ: এটা ভবিষ্যদ্বাণী নয়। প্রতিটা নিয়ম অতীতে কতবার
-  // মিলেছিল আর তার পরের ক্যান্ডেল কতবার নিয়মের দিকে গিয়েছিল,
-  // শুধু সেই সত্যি হিসাবটা দেখায়। পরের ক্যান্ডেল doji (Open=Close)
-  // হলে "ঠিক" ধরা হয় না। সময়ের ফাঁক থাকলে (পরেরটা ঠিক +৬০ সেকেন্ড
-  // না হলে) সেই জোড়া বাদ। চলতি (তৈরি হতে থাকা) ক্যান্ডেল হিসাবে নেই।
-  const colorOf = c => c[4] > c[1] ? 1 : c[4] < c[1] ? -1 : 0;  // 1 সবুজ, -1 লাল, 0 doji
-  const adjacent = (all, i, j) => all[j] && all[i][0] - all[j][0] == (i - j) * 60;
-
-  // প্রতিটা নিয়ম: মিললে পরের ক্যান্ডেলের দিক (1 সবুজ / -1 লাল), না মিললে 0
-  const RULES = [
-    { name: 'শক্ত ক্যান্ডেলের পর উল্টো',
-      desc: 'বডি ৮০%+ আর ATR-এর ১.২ গুণ+ হলে রিভার্সাল। উল্টো না গেলে বাকিটাই একই দিকে (doji বাদে)',
-      fn: (all, i) => {
-        const c = all[i];
-        return i >= 5 && colorOf(c) && rangeOf(c) &&
-          bodyOf(c) / rangeOf(c) >= .8 && bodyOf(c) >= 1.2 * atrOf(all, i)
-          ? -colorOf(c) : 0;
-      } },
-    { name: 'বড় নিচের উইকের পর সবুজ',
-      desc: 'নিচের উইক রেঞ্জের ৫০%+ আর রেঞ্জ ATR-এর ০.৮ গুণ+',
-      fn: (all, i) => {
-        const c = all[i];
-        return i >= 5 && rangeOf(c) && lowerWick(c) >= .5 * rangeOf(c) &&
-          rangeOf(c) >= .8 * atrOf(all, i) ? 1 : 0;
-      } },
-    { name: 'বড় উপরের উইকের পর লাল',
-      desc: 'উপরের উইক রেঞ্জের ৫০%+ আর রেঞ্জ ATR-এর ০.৮ গুণ+',
-      fn: (all, i) => {
-        const c = all[i];
-        return i >= 5 && rangeOf(c) && upperWick(c) >= .5 * rangeOf(c) &&
-          rangeOf(c) >= .8 * atrOf(all, i) ? -1 : 0;
-      } },
-    { name: 'টানা ৩টা একই রঙের পর উল্টো',
-      desc: 'পরপর ৩টা সবুজ বা ৩টা লাল হলে রিভার্সাল',
-      fn: (all, i) => i >= 2 && adjacent(all, i, i - 2) && colorOf(all[i]) &&
-        colorOf(all[i - 1]) == colorOf(all[i]) && colorOf(all[i - 2]) == colorOf(all[i])
-        ? -colorOf(all[i]) : 0 },
-    { name: 'Doji-র পর আগের রঙ',
-      desc: 'বডি ১৫% বা কম হলে doji-র আগের ক্যান্ডেলের রঙেই আবার যাবে',
-      fn: (all, i) => {
-        const c = all[i];
-        return i >= 1 && adjacent(all, i, i - 1) && rangeOf(c) &&
-          bodyOf(c) / rangeOf(c) <= .15 ? colorOf(all[i - 1]) : 0;
-      } },
-    { name: 'এনগালফিং-এর পর একই দিকে',
-      desc: 'আগেরটার উল্টো রঙ আর বডি আগের বডির ১.৫ গুণের বেশি হলে চলতে থাকবে',
-      fn: (all, i) => i >= 1 && adjacent(all, i, i - 1) && colorOf(all[i]) &&
-        colorOf(all[i - 1]) == -colorOf(all[i]) && bodyOf(all[i - 1]) &&
-        bodyOf(all[i]) > 1.5 * bodyOf(all[i - 1]) ? colorOf(all[i]) : 0 },
-  ];
-
-  const hhmm = t => {
-    const d = new Date(t * 1000);
-    return d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2);
-  };
-
-  function renderTest(all) {
-    const nowMinute = Math.floor(Date.now() / 60000) * 60;
-    const done = all.filter(c => c[0] < nowMinute);   // চলতিটা বাদ
-    if (done.length < 10) {
-      results.innerHTML = '<b>অতীতের পরীক্ষা</b><br>' + pair +
-        ' — মোট জমানো ' + all.length + ' ক্যান্ডেল।<br>' +
-        srcLine(all.length) + '<br>' +
-        'এখনো যথেষ্ট ডাটা নেই। চার্টটা পেছনে টেনে পুরনো ক্যান্ডেল লোড করো, ' +
-        'তারপর ↻ Data চাপো।';
-      return;
-    }
-    const green = done.filter(c => colorOf(c) > 0).length;
-    const red = done.filter(c => colorOf(c) < 0).length;
-
-    // প্রতিটা নিয়ম পুরো অতীতে চালানো
-    const stats = RULES.map(rule => {
-      let n = 0, ok = 0;
-      for (let i = 0; i < done.length - 1; i++) {
-        if (done[i + 1][0] - done[i][0] != 60) continue;   // সময়ের ফাঁক বাদ
-        const dir = rule.fn(done, i);
-        if (!dir) continue;
-        n++;
-        if (colorOf(done[i + 1]) == dir) ok++;               // doji হলে ঠিক নয়
-      }
-      return { rule, n, ok };
-    });
-
-    const day = t => { const d = new Date(t * 1000);
-      return d.getDate() + '/' + (d.getMonth() + 1) + ' ' + hhmm(t); };
-    let html = '<b style="color:lime">অতীতের পরীক্ষা — ভবিষ্যদ্বাণী নয়</b><br>' +
-      '<b>' + pair + ' — মোট ' + all.length + ' ক্যান্ডেল</b> ' +
-      '<button id="qclear">জমানো ডাটা মুছো</button><br>' +
-      '<span style="font-size:11px;color:#9c9">' + srcLine(all.length) + '</span><br>' +
-      '<span style="font-size:11px;color:#9c9">চার্ট পেছনে টেনে পুরনো ক্যান্ডেল ' +
-      'লোড করলে এই সংখ্যাটা বাড়বে। প্রতিবার টেনে কয়েক সেকেন্ড অপেক্ষা করো, ' +
-      'বা ↻ Data চাপো। প্যানেল Hide করে টানলেও ডাটা জমবে।</span><br>' +
-      (saveNote ? saveNote + '<br>' : '') +
-      'মোট ' + done.length + 'টা শেষ হওয়া ক্যান্ডেল, ' +
-      day(done[0][0]) + ' – ' + day(done[done.length - 1][0]) + '<br>' +
-      'এমনিতেই সবুজ ' + Math.round(green / done.length * 100) + '%, লাল ' +
-      Math.round(red / done.length * 100) + '% (তুলনার জন্য)<hr>';
-
-    stats.forEach((s, i) => {
-      const small = s.n < 30;
-      html += '<div style="margin:8px 0;' + (small ? 'color:#999' : '') + '">' +
-        '<b>' + (i + 1) + '. ' + s.rule.name + '</b><br>' +
-        '<span style="font-size:11px;color:#888">' + s.rule.desc + '</span><br>' +
-        (s.n
-          ? s.n + ' বারের মধ্যে ' + s.ok + ' বার ঠিক — <b>' +
-            Math.round(s.ok / s.n * 100) + '%</b>' +
-            (small ? ' ⚠️ নমুনা ছোট' : '')
-          : 'কখনো মেলেনি (০ বার)') +
-        '</div>';
-    });
-
-    // এখন: শেষ শেষ-হওয়া ক্যান্ডেলে কোন নিয়ম মিলেছে
-    const lastI = done.length - 1;
-    const now = stats
-      .map(s => ({ s, dir: s.rule.fn(done, lastI) }))
-      .filter(x => x.dir);
-    html += '<hr><b style="color:lime">এখন</b> (শেষ শেষ-হওয়া ক্যান্ডেল ' +
-      hhmm(done[lastI][0]) + ')<br>';
-    html += now.length
-      ? now.map(x => '• ' + x.s.rule.name + ' — এই নিয়মের দিক ' +
-          (x.dir > 0 ? 'সবুজ' : 'লাল') + '। আগে ' + x.s.n + ' বারের মধ্যে ' +
-          x.s.ok + ' বার নিয়মের দিকেই গিয়েছিল' +
-          (x.s.n ? ' (' + Math.round(x.s.ok / x.s.n * 100) + '%)' : '') +
-          (x.s.n < 30 ? ' ⚠️ নমুনা ছোট' : '')).join('<br>')
-      : 'কোনো নিয়মই মেলেনি।';
-
-    html += '<hr><span style="font-size:11px;color:#999">' +
-      'পেআউট 80% হলে লাভে থাকতে প্রায় 56%-এর বেশি, 93% হলে প্রায় 52%-এর বেশি জিততে হয়। ' +
-      'পুরনো ক্যান্ডেলের ডাটা Quotex যেভাবে রেখেছে সেভাবেই নেওয়া — উইক একটু কম দেখাতেও পারে। ' +
-      '৩০-এর কম নমুনায় শতাংশ বিশ্বাস করা যাবে না। ' +
-      'পরের ক্যান্ডেল doji হলে ঠিক ধরা হয়নি, সময়ের ফাঁক থাকলে সেই জোড়া বাদ। ' +
-      'অতীতে যা হয়েছে, ভবিষ্যতে তাই হবে এমন নিশ্চয়তা নেই।</span>';
-    const scroll = results.scrollTop;
-    results.innerHTML = html;
-    results.scrollTop = scroll;          // সংখ্যা বাড়লেও স্ক্রল লাফ দেবে না
-    const clear = $('qclear');
-    if (clear) clear.onclick = () => resetPair();
-  }
-
-
-  // ---------- ৫ দিনের ভোট (একই মিনিট, গত ৫ দিন) ----------
-  // পরের মিনিটটায় গত ৫ দিনে ঠিক এই সময়ে কী হয়েছিল, তার ভোট।
-  // সৎ কথা: সর্বোচ্চ ৫টা ক্যান্ডেলের ভোট পরিসংখ্যানে খুবই ছোট —
-  // ৩-২ ভোট কয়েন ছোড়ার চেয়ে বেশি কিছু প্রমাণ করে না। তাই একই
-  // স্ক্রিনে এই পদ্ধতির নিজের ব্যাকটেস্টও থাকে: অতীতের প্রতিটা
-  // মিনিটে, শুধু আগের দিনগুলোর ডাটা দিয়ে (ভবিষ্যৎ না দেখে) ভোট
-  // দিলে কতবার ঠিক হতো। ভোটের ভাষা তথ্যের, Buy/Sell নির্দেশ নয়।
-  //
-  // একই মিনিট = ঠিক ৮৬৪০০ সেকেন্ড আগের ক্যান্ডেল (বাংলাদেশে DST নেই,
-  // তাই এটাই ঘড়ির একই সময়)। অতীতের doji ভোট দেয় না, টাই হলে
-  // ভোট নেই (ব্যাকটেস্টে বাদ), ফল doji হলে ঠিক ধরা হয় না।
-  // ব্যাকটেস্টের শর্ত: কমপক্ষে ২টা ভোট (doji ছাড়া) থাকতে হবে।
-  // "জোরালো ভোট" = কমপক্ষে ৩ ভোট আর ব্যবধান কমপক্ষে ২ (৩-০, ৪-১, ৫-০)।
+  // ---------- ৫ দিনের ভোট ----------
+  // একই মিনিট = ঠিক ৮৬৪০০ সেকেন্ড আগের ক্যান্ডেল (বাংলাদেশে DST নেই)।
+  // অতীতের doji ভোট দেয় না, টাই হলে দিক নেই, ফল doji হলে ঠিক নয়।
+  // ব্যাকটেস্ট: কমপক্ষে ২ ভোট; জোরালো = ৩+ ভোট আর ব্যবধান ২+।
   const DAY = 86400, VOTE_DAYS = 5;
-  function votesFor(map, t) {
-    // t মিনিটের জন্য আগের ৫ দিনের একই মিনিট: [ক্যান্ডেল বা null, ...]
+  const votesFor = (map, t) => {
     const rows = [];
     for (let k = 1; k <= VOTE_DAYS; k++) rows.push(map.get(t - k * DAY) || null);
     return rows;
-  }
+  };
   function tally(rows) {
     let g = 0, r = 0;
     rows.forEach(c => { if (c && colorOf(c) > 0) g++; else if (c && colorOf(c) < 0) r++; });
     return { g, r, n: g + r, dir: g > r ? 1 : r > g ? -1 : 0 };
   }
-
-  function renderVote(all) {
-    const nowMinute = Math.floor(Date.now() / 60000) * 60;
-    const nextT = nowMinute + 60;
-    const done = all.filter(c => c[0] < nowMinute);
-    const map = new Map(done.map(c => [c[0], c]));
-    const tick = Math.pow(10, -decimalsOf(all));
-    const pts = v => Math.round(v / tick) * 10;
-    const dateOf = t => { const d = new Date(t * 1000);
-      return d.getDate() + '/' + (d.getMonth() + 1); };
-    const colorName = c => colorOf(c) > 0 ? 'সবুজ' : colorOf(c) < 0 ? 'লাল' : 'doji';
-    const colorCss = c => colorOf(c) > 0 ? 'lime' : colorOf(c) < 0 ? '#f66' : '#999';
-
-    const rows = votesFor(map, nextT);
-    const v = tally(rows);
-    const spanDays = all.length > 1
-      ? ((all[all.length - 1][0] - all[0][0]) / DAY).toFixed(1) : '0';
-    const need = Math.max(0, 7200 - all.length);
-
-    let html = '<b style="color:lime">৫ দিনের ভোট — অতীতের হিসাব, সিগন্যাল নয়</b><br>' +
-      '<b>' + pair + ' — মোট ' + all.length + ' ক্যান্ডেল</b> (' + spanDays + ' দিন জুড়ে)<br>' +
-      '<span style="font-size:11px;color:#9c9">' +
-      (need ? '৫ দিনের জন্য 7200 ক্যান্ডেল লাগবে, এখন ' + all.length +
-              ', আর প্রায় ' + need + ' পেছনে টেনে লোড করতে হবে।'
-            : '৫ দিনের ডাটা হয়ে গেছে (7200+)।') +
-      ' প্যানেল Hide করে চার্ট পেছনে টানলেও ডাটা জমবে।</span><hr>' +
-      '<b style="font-size:16px">পরের মিনিট ' + hhmm(nextT) + '</b> ' +
-      '<span style="color:#999">(টাইমার উপরে)</span><br>';
-
-    rows.forEach((c, i) => {
-      const t = nextT - (i + 1) * DAY;
-      html += c
-        ? '• ' + dateOf(t) + ' ' + hhmm(t) + ' — <b style="color:' + colorCss(c) +
-          '">' + colorName(c) + '</b> · Body ' + pts(bodyOf(c)) + '<br>'
-        : '• <span style="color:#777">' + dateOf(t) + ' ' + hhmm(t) + ' — ডাটা নেই</span><br>';
-    });
-    html += '<div style="font-size:16px;margin:8px 0">ভোট: <b style="color:lime">সবুজ ' +
-      v.g + '</b> — <b style="color:#f66">লাল ' + v.r + '</b><br>' +
-      (!v.n ? 'আগের দিনের ডাটা নেই — পেছনে টেনে লোড করো।'
-        : !v.dir ? 'সমান ভোট (টাই) — কোনো দিক নেই।'
-        : 'বেশি ভোট: <b>' + (v.dir > 0 ? 'সবুজ' : 'লাল') + '</b>' +
-          (v.n < 5 ? ' <span style="font-size:11px;color:#999">(মাত্র ' + v.n +
-                     'টা ভোট, ৫ দিনের ডাটা এখনো পুরো হয়নি)</span>' : '')) +
-      '</div>';
-
-    // চলতি মিনিট: ভোট কী ছিল, এখন পর্যন্ত কী হচ্ছে
-    const cv = tally(votesFor(map, nowMinute));
-    const forming = all.find(c => c[0] == nowMinute);
-    html += '<span style="font-size:12px;color:#bbb">চলতি মিনিট ' + hhmm(nowMinute) +
-      ': ভোট ছিল সবুজ ' + cv.g + ' — লাল ' + cv.r +
-      (forming ? ', এখন পর্যন্ত ' + colorName(forming) + ' (বদলাতে পারে)' : '') +
-      '</span><hr>';
-
-    // পদ্ধতির নিজের ব্যাকটেস্ট: শুধু আগের দিন, ভবিষ্যৎ না দেখে
+  function backtest(done, map) {
+    const key = pair + ':' + done.length + ':' + (done.length ? done[done.length - 1][0] : 0);
+    if (btCache.key == key) return btCache.val;   // ডাটা না বদলালে আবার হিসাব নয়
     let n = 0, ok = 0, sn = 0, sok = 0;
     done.forEach(c => {
-      const t = tally(votesFor(map, c[0]));
-      if (t.n < 2 || !t.dir) return;            // ২টার কম ভোট বা টাই = ভোট নেই
+      const t = tally(votesFor(map, c[0]));        // শুধু আগের দিন, ভবিষ্যৎ নয়
+      if (t.n < 2 || !t.dir) return;
       n++;
-      const right = colorOf(c) == t.dir;        // ফল doji হলে ঠিক নয়
+      const right = colorOf(c) == t.dir;
       if (right) ok++;
       if (t.n >= 3 && Math.abs(t.g - t.r) >= 2) { sn++; if (right) sok++; }
     });
-    const line = (label, a, b) => label + ': ' + (a
-      ? a + ' বারের মধ্যে ' + b + ' বার ঠিক — <b>' + Math.round(b / a * 100) + '%</b>' +
+    btCache = { key, val: { n, ok, sn, sok } };
+    return btCache.val;
+  }
+
+  function renderVote(all, ts) {
+    const done = all.filter(c => c[0] < ts.current);
+    const map = new Map(done.map(c => [c[0], c]));
+    const colorName = c => colorOf(c) > 0 ? 'সবুজ' : colorOf(c) < 0 ? 'লাল' : 'doji';
+    const colorCss = c => colorOf(c) > 0 ? 'lime' : colorOf(c) < 0 ? '#f66' : '#999';
+    const rows = votesFor(map, ts.next), v = tally(rows);
+    const spanDays = all.length > 1
+      ? ((all[all.length - 1][0] - all[0][0]) / DAY).toFixed(1) : '0';
+    const need = Math.max(0, 7200 - all.length);
+    let html = '<b style="color:lime">৫ দিনের ভোট — অতীতের হিসাব, সিগন্যাল নয়</b><br>' +
+      '<b>' + pair + ' — মোট ' + all.length + ' ক্যান্ডেল</b> (' + spanDays + ' দিন জুড়ে)<br>' +
+      '<span style="font-size:12px;color:#9c9">' + srcLine(all.length) + '<br>' +
+      (need ? '৫ দিনের জন্য 7200 লাগবে, আর প্রায় ' + need + ' পেছনে টেনে লোড করতে হবে।'
+            : '৫ দিনের ডাটা হয়ে গেছে (7200+)।') +
+      ' প্যানেল Hide করে চার্ট পেছনে টানলেও ডাটা জমবে।</span><br>' +
+      (saveNote ? saveNote + '<br>' : '') +
+      (ts.stale ? '<b style="color:#fc3">⚠️ ডাটা পুরনো: শেষ ক্যান্ডেল ' +
+          dateOf(ts.last[0]) + ' ' + hhmm(ts.last[0]) +
+          '। চার্টটা সামনে (লাইভে) এনে ↻ Data চাপো। নিচের ভোট ফোনের ঘড়ি ধরে।</b><br>'
+        : ts.lag > 120 ? '<b style="color:#fc3">⚠️ লাইভ ডাটা ' + Math.round(ts.lag / 60) +
+          ' মিনিট পেছনে আছে। ↻ Data চাপো।</b><br>' : '') +
+      '<hr><b style="font-size:19px">পরের মিনিট ' + hhmm(ts.next) + '</b><br>';
+    rows.forEach((c, i) => {
+      const t = ts.next - (i + 1) * DAY;
+      html += c
+        ? '• ' + dateOf(t) + ' ' + hhmm(t) + ' — <b style="color:' + colorCss(c) +
+          '">' + colorName(c) + '</b><br>'
+        : '• <span style="color:#777">' + dateOf(t) + ' ' + hhmm(t) + ' — ডাটা নেই</span><br>';
+    });
+    html += '<div style="font-size:19px;margin:10px 0">ভোট: <b style="color:lime">সবুজ ' +
+      v.g + '</b> — <b style="color:#f66">লাল ' + v.r + '</b><br>' +
+      (!v.n ? 'এই মিনিটের আগের দিনের ডাটা নেই — পেছনে টেনে লোড করো।'
+        : !v.dir ? 'সমান ভোট (টাই) — কোনো দিক নেই।'
+        : 'বেশি ভোট: <b>' + (v.dir > 0 ? 'সবুজ' : 'লাল') + '</b>' +
+          (v.n < 5 ? ' <span style="font-size:12px;color:#999">(মাত্র ' + v.n +
+                     'টা ভোট, ৫ দিন পুরো হয়নি)</span>' : '')) + '</div>';
+    const cv = tally(votesFor(map, ts.current));
+    const forming = all.find(c => c[0] == ts.current);
+    html += '<span style="font-size:13px;color:#bbb">চলতি মিনিট ' + hhmm(ts.current) +
+      ': ভোট ছিল সবুজ ' + cv.g + ' — লাল ' + cv.r +
+      (forming ? ', এখন পর্যন্ত ' + colorName(forming) + ' (বদলাতে পারে)'
+                : ', লাইভ ক্যান্ডেল এখনো ডাটায় নেই') + '</span><hr>';
+    const b = backtest(done, map);
+    const line = (label, a, ok) => label + ': ' + (a
+      ? a + ' বারের মধ্যে ' + ok + ' বার ঠিক — <b>' + Math.round(ok / a * 100) + '%</b>' +
         (a < 100 ? ' ⚠️ নমুনা ছোট' : '')
       : 'এখনো একবারও হয়নি (আরও দিনের ডাটা লাগবে)') + '<br>';
     html += '<b style="color:lime">এই পদ্ধতিটা অতীতে কতবার ঠিক ছিল</b><br>' +
-      '<span style="font-size:11px;color:#888">প্রতিটা পুরনো মিনিটে শুধু আগের ' +
-      'দিনগুলোর একই মিনিট দিয়ে ভোট, কমপক্ষে ২ ভোট, টাই বাদ</span><br>' +
-      line('সব ভোটে', n, ok) +
-      line('শুধু জোরালো ভোটে (৩+ ভোট, ব্যবধান ২+)', sn, sok) +
-      '<hr><span style="font-size:11px;color:#999">' +
-      'সর্বোচ্চ ৫টা ক্যান্ডেলের ভোট খুবই ছোট নমুনা — ৩-২ বা ৪-১ ভোট দেখলেই ' +
-      'সেটা নির্ভরযোগ্য হয়ে যায় না, উপরের ব্যাকটেস্টের শতাংশটাই আসল প্রমাণ। ' +
-      'পেআউট 80% হলে লাভে থাকতে প্রায় 56%-এর বেশি, 93% হলে প্রায় 52%-এর বেশি ' +
-      'জিততে হয়। অতীতের doji ভোট দেয়নি, ফল doji হলে ঠিক ধরা হয়নি। ' +
+      '<span style="font-size:12px;color:#888">প্রতিটা পুরনো মিনিটে শুধু আগের দিনগুলোর ' +
+      'একই মিনিট দিয়ে ভোট, কমপক্ষে ২ ভোট, টাই বাদ</span><br>' +
+      line('সব ভোটে', b.n, b.ok) +
+      line('শুধু জোরালো ভোটে (৩+ ভোট, ব্যবধান ২+)', b.sn, b.sok) +
+      '<hr><span style="font-size:12px;color:#999">' +
+      'সর্বোচ্চ ৫টা ক্যান্ডেলের ভোট খুবই ছোট নমুনা — উপরের ব্যাকটেস্টের শতাংশটাই আসল প্রমাণ। ' +
+      'পেআউট 80% হলে লাভে থাকতে প্রায় 56%-এর বেশি, 93% হলে প্রায় 52%-এর বেশি জিততে হয়। ' +
+      'অতীতের doji ভোট দেয়নি, ফল doji হলে ঠিক ধরা হয়নি। ' +
       'অতীতে যা হয়েছে, পরের মিনিটে তাই হবে এমন নিশ্চয়তা নেই।</span>';
     const scroll = results.scrollTop;
     results.innerHTML = html;
     results.scrollTop = scroll;
   }
 
-  // ---------- আঁকা ----------
   function draw() {
     try {
-      const sec = 59 - Math.floor(Date.now() / 1000) % 60;
-      const clock = ' 0:' + (sec < 10 ? '0' : '') + sec;
-      const all = getCandles();          // Hide থাকলেও ডাটা জমতে থাকুক
+      const all = getCandles();          // Hide থাকলেও সংগ্রহ চলবে
       if (panel.style.display == 'none') return;
-
-      if (!all || all.length < 3) { status.textContent = 'No data' + clock; return; }
-      if (testOn || voteOn) {
-        status.textContent = (testOn ? 'Test' : 'ভোট') + ' মোট ' + all.length +
-          ' ক্যান্ডেল' + clock;
-        // ক্যান্ডেল বাড়লে বা মিনিট বদলালে আবার হিসাব (টাইমার উপরে প্রতি সেকেন্ডে)
-        const key = (testOn ? 'T' : 'V') + pair + ':' + all.length + ':' +
-          srcInfo.hist + ':' + srcInfo.init + ':' + Math.floor(Date.now() / 60000);
-        if (key != testKey) { testKey = key; testOn ? renderTest(all) : renderVote(all); }
+      if (!all || !all.length) {
+        status.textContent = 'ভোট — ডাটা নেই';
+        if (testKey != 'nodata') { testKey = 'nodata';
+          results.innerHTML = '<b>ডাটা পাইনি।</b><br>' + srcLine(0) +
+            '<br>Quotex চার্টটা পুরো লোড হতে দিয়ে ↻ Data চাপো। ' +
+            'তবু না এলে এই স্ক্রিনটার স্ক্রিনশট পাঠিও।'; }
         return;
       }
-      const view = all.slice(-count);
-      const offset = all.length - view.length;
-      const decimals = decimalsOf(all);
-      const tick = Math.pow(10, -decimals);
-      const pts = v => Math.round(v / tick) * 10;
-      const last = view[view.length - 1];
-
-      status.textContent =
-        MODES[mode] + ' ' + view.length + clock + '  ' + last[4].toFixed(decimals);
-      modeButtons.forEach((b, i) => {
-        b.style.background = i == mode ? 'lime' : '';
-        b.style.color = i == mode ? 'black' : '';
-      });
-
-      // শেষ ক্যান্ডেলের পুরো তথ্য এক লাইনে
-      const li = all.length - 1;
-      info.textContent =
-        pair + ' মোট ' + all.length + ' | O ' + last[1].toFixed(decimals) + ' H ' + last[2].toFixed(decimals) +
-        ' L ' + last[3].toFixed(decimals) + ' C ' + last[4].toFixed(decimals) +
-        ' | Body ' + pts(bodyOf(last)) +
-        ' ' + Math.round(rangeOf(last) ? bodyOf(last) / rangeOf(last) * 100 : 0) + '%' +
-        ' Wick ' + pts(upperWick(last)) + '/' + pts(lowerWick(last)) +
-        ' ATR ' + (bodyOf(last) / atrOf(all, li)).toFixed(1) + 'x';
-
-      const w = canvas.clientWidth, h = canvas.clientHeight;
-      const dpr = Math.min(2, devicePixelRatio || 1);
-      canvas.width = w * dpr; canvas.height = h * dpr;
-      const x = canvas.getContext('2d');
-      x.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      // একটা অদ্ভুত ক্যান্ডেল থাকলেও বাকি সব যেন চেপে না যায়:
-      // মাপ ঠিক করা হয় স্বাভাবিক ক্যান্ডেলগুলো দিয়ে
-      const medR = medianOf(view.map(rangeOf).filter(r => r > 0));
-      const scaleSet = view.filter(c => !(medR && rangeOf(c) > 60 * medR &&
-        rangeOf(c) > .008 * c[4]));
-      const use = scaleSet.length ? scaleSet : view;
-      const hi = Math.max(...use.map(c => c[2]));
-      const lo = Math.min(...use.map(c => c[3]));
-      const top = 32, bottom = h - 48;         // লেবেল আর সময়ের জন্য জায়গা
-      const Y = p => top + (hi - p) / ((hi - lo) || 1e-9) * (bottom - top);
-      const step = w / view.length;
-
-      x.fillStyle = '#333';                    // চলতি দামের লাইন
-      x.fillRect(0, Y(last[4]), w, 1);
-      x.font = 'bold 10px arial';
-      x.textAlign = 'center';
-
-      view.forEach((c, i) => {
-        const green = c[4] >= c[1];
-        const cx = step * (i + .5);
-        const above = Y(c[2]) - 4 - i % 2 * 9;   // পাশাপাশি লেবেল যেন না লাগে
-        const below = Y(c[3]) + 13 + i % 2 * 9;
-
-        x.fillStyle = green ? 'lime' : 'red';
-        x.fillRect(cx - .5, Y(c[2]), 1, Math.max(1, Y(c[3]) - Y(c[2])));        // উইক
-        x.fillRect(cx - step * .31, Y(Math.max(c[1], c[4])),                    // বডি
-                   Math.max(3, step * .62),
-                   Math.max(2, Math.abs(Y(c[1]) - Y(c[4]))));
-
-        if (mode == 2) {                       // Wick: উপরে উপরেরটা, নিচে নিচেরটা
-          x.fillStyle = '#ff0';
-          x.fillText(pts(upperWick(c)), cx, above);
-          x.fillText(pts(lowerWick(c)), cx, below);
-        } else {
-          const text =
-            mode == 0 ? pts(bodyOf(c)) :
-            mode == 1 ? Math.round(rangeOf(c) ? bodyOf(c) / rangeOf(c) * 100 : 0) + '%' :
-                        (bodyOf(c) / atrOf(all, offset + i)).toFixed(1) + 'x';
-          x.fillStyle = green ? 'lime' : '#f66';
-          x.fillText(text, cx, green ? above : below);
-        }
-
-        if (i % Math.ceil(view.length / 6) == 0) {   // নিচে সময়
-          const d = new Date(c[0] * 1000);
-          x.fillStyle = '#888';
-          x.fillText(d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2), cx, h - 4);
-        }
-      });
-    } catch (e) {
-      status.textContent = 'Err ' + e.message;
-    }
+      const ts = timeState(all);
+      status.textContent = 'ভোট ' + pair + ' ' + all.length +
+        '  0:' + (ts.remain < 10 ? '0' : '') + ts.remain;
+      // আবার আঁকা শুধু মিনিট/ডাটা/চলতি রঙ বদলালে। আগের সংস্করণে
+      // পয়েন্টের সংখ্যা এই চাবিতে ছিল, লাইভ টিকে সেটা প্রতি সেকেন্ডে
+      // বদলাত — তাই পুরো ভিউ আর ব্যাকটেস্ট প্রতি সেকেন্ডে আবার
+      // বানানো হতো, ফোন আটকে/লাফিয়ে যেত।
+      const forming = all.find(c => c[0] == ts.current);
+      const key = [pair, all.length, ts.current, ts.stale, ts.last[0],
+                   forming ? colorOf(forming) : 'x', purged].join(':');
+      if (key != testKey) { testKey = key; renderVote(all, ts); }
+    } catch (e) { status.textContent = 'Err ' + e.message; }
   }
-
   draw();
-  timer = setInterval(draw, 1000);            // প্রতি সেকেন্ডে লাইভ আপডেট
+  timer = setInterval(draw, 1000);
 })();
