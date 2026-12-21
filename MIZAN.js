@@ -46,63 +46,121 @@
   const panel = document.createElement('div');
   panel.className = 'q';
   panel.style =
-    'position:fixed;z-index:999;left:3vw;top:8vh;width:94vw;height:74vh;' +
-    'background:black;border:2px solid lime;border-radius:10px;' +
-    'display:flex;flex-direction:column;touch-action:none;font-family:arial';
+    'position:fixed;z-index:999999;left:5vw;top:13vh;width:90vw;max-width:440px;height:70vh;' +
+    'background:black;border:2px solid lime;border-radius:10px;overflow:hidden;' +
+    'display:flex;flex-direction:column;font-family:arial';
   panel.innerHTML =
     '<style>.q button{padding:9px 10px;font-size:14px}</style>' +
+    // আলাদা, বড়, স্পষ্ট টানার বার। এখানে কোনো বোতাম নেই,
+    // তাই পুরো বারটাই ধরা যায়। touch-action:none মানে আঙুল
+    // টানলে পেজ স্ক্রল হবে না, প্যানেলটাই নড়বে।
+    '<div id="qh" style="flex:0 0 54px;height:54px;background:#063d1e;color:lime;' +
+      'display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:bold;' +
+      'touch-action:none;user-select:none;-webkit-user-select:none;cursor:move;' +
+      'border-bottom:2px solid lime;text-align:center">✥&nbsp; এখানে ধরে ৪ দিকে টানো &nbsp;← ↑ ↓ →</div>' +
     '<div style="display:flex;gap:3px;padding:5px;align-items:center;flex-wrap:wrap">' +
       '<b id="qs" style="flex:1;color:lime;font-size:15px">ভোট</b>' +
       '<button id="qf">↻ Data</button><button id="qreset">Reset</button>' +
       '<button id="qd">Hide</button><button id="qx">X</button></div>' +
-    '<div id="qr" style="flex:1;overflow-y:auto;touch-action:pan-y;' +
+    '<div id="qr" style="flex:1;overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;' +
       'color:#eee;font-size:15px;line-height:1.6;padding:6px 12px">ডাটা খুঁজছি…</div>';
   const ball = document.createElement('div');
   ball.textContent = 'P';
   ball.style =
-    'position:fixed;z-index:999;left:8px;top:80px;padding:15px;border-radius:50%;' +
-    'background:black;color:lime;border:2px solid lime;display:none;' +
-    'font-size:20px;touch-action:none';
+    'position:fixed;z-index:999999;left:8px;top:80px;width:56px;height:56px;' +
+    'line-height:52px;text-align:center;box-sizing:border-box;border-radius:50%;' +
+    'background:black;color:lime;border:2px solid lime;display:none;font-weight:bold;' +
+    'font-size:20px;touch-action:none;user-select:none;-webkit-user-select:none';
   document.body.append(panel, ball);
   const $ = id => document.getElementById(id);
   const status = $('qs'), results = $('qr');
   window.QP = () => { clearInterval(timer); panel.remove(); ball.remove(); window.QP = 0; };
   $('qx').onclick = () => window.QP();
   $('qd').onclick = () => {
-    ball.style.left = panel.style.left; ball.style.top = panel.style.top;
+    const r = panel.getBoundingClientRect();
     panel.style.display = 'none'; ball.style.display = 'block';
+    place(ball, r.left, r.top);   // P সবসময় চোখে পড়ার মতো জায়গায়
   };
   $('qf').onclick = () => { collect(true); testKey = ''; draw(); };
   $('qreset').onclick = () => resetPair();
 
-  // ---------- আঙুল দিয়ে টানা (drag) ----------
-  function draggable(el) {
-    let sx, sy, ox, oy, moved;
-    el.onpointerdown = e => {
-      if (e.target.tagName == 'BUTTON') return;   // বোতামে ট্যাপ মানে টানা নয়
-      if (results.contains(e.target)) return;     // ফলাফল স্ক্রল করা মানে টানা নয়
-      sx = e.clientX; sy = e.clientY;
-      ox = el.offsetLeft; oy = el.offsetTop; moved = 0;
-    };
-    el.onpointermove = e => {
-      if (sx == null) return;
+  // ---------- আঙুল দিয়ে ৪ দিকে টানা (drag) ----------
+  // আগের ভুল: প্যানেল ৯৪vw চওড়া, বাঁ/উপরের সীমা ছিল ০ — তাই
+  // বাঁয়ে মাত্র ~১১px আর উপরে সামান্যই যেত, কার্যত ৪ দিকে নড়ত না।
+  // ধরার জায়গাটাও ছিল বোতামের সারির ফাঁকটুকু, বাকি পুরোটা স্ক্রল।
+  // এখন: আলাদা ৫৪px টানার বার, পাশে আংশিক স্ক্রিনের বাইরেও
+  // ঠেলা যায় (চার্ট দেখার জন্য), কিন্তু ধরার মতো অংশ সবসময় থাকে।
+  function place(el, x, y) {
+    const w = el.offsetWidth || 320, h = el.offsetHeight || 56;
+    if (el == ball) {
+      x = Math.min(innerWidth - 38, Math.max(38 - w, x));
+      y = Math.min(innerHeight - 38, Math.max(38 - h, y));
+    } else {
+      // ডানে-বাঁয়ে: কমপক্ষে ৮০px স্ক্রিনে থাকবে, বাকিটা বাইরে যেতে পারে
+      x = Math.min(innerWidth - 80, Math.max(80 - w, x));
+      // উপরে-নিচে: টানার বারটা পুরোটা চোখে থাকবে, নইলে ফেরত আনা যাবে না
+      y = Math.min(innerHeight - 56, Math.max(0, y));
+    }
+    el.style.left = Math.round(x) + 'px';
+    el.style.top = Math.round(y) + 'px';
+    return [x, y];
+  }
+  function makeDrag(handle, el, onTap) {
+    let id = null, sx, sy, ox, oy, moved;
+    handle.addEventListener('pointerdown', e => {
+      if (e.target && e.target.tagName == 'BUTTON') return;
+      if (id != null) return;                    // একটা আঙুলই টানবে
+      id = e.pointerId != null ? e.pointerId : 1;
+      sx = e.clientX; sy = e.clientY; moved = 0;
+      const r = el.getBoundingClientRect();      // offsetLeft নয়: fixed-এ এটাই ঠিক
+      ox = r.left; oy = r.top;
+      el.style.left = ox + 'px'; el.style.top = oy + 'px';
+      // আঙুল দ্রুত সরে প্যানেলের বাইরে গেলেও টানা ছুটবে না
+      try { handle.setPointerCapture(id); } catch (err) {}
+      if (e.preventDefault) e.preventDefault();
+    });
+    handle.addEventListener('pointermove', e => {
+      if (id == null || (e.pointerId != null && e.pointerId != id)) return;
       const dx = e.clientX - sx, dy = e.clientY - sy;
       moved = Math.max(moved, Math.abs(dx), Math.abs(dy));
-      // স্ক্রিনের বাইরে পুরো হারিয়ে যেতে দিও না
-      el.style.left = Math.min(innerWidth - 60, Math.max(0, ox + dx)) + 'px';
-      el.style.top = Math.min(innerHeight - 50, Math.max(0, oy + dy)) + 'px';
+      place(el, ox + dx, oy + dy);               // আঙুল যেখানে, প্যানেল সেখানে
+      if (e.preventDefault) e.preventDefault();
+    });
+    const end = e => {
+      if (id == null || (e && e.pointerId != null && e.pointerId != id)) return;
+      id = null;
+      if (el == panel) try {
+        localStorage.setItem('mizan-vote-pos',
+          JSON.stringify([parseFloat(panel.style.left), parseFloat(panel.style.top)]));
+      } catch (err) {}
+      if (onTap && moved < 8) onTap();           // ট্যাপ, টানা নয়
     };
-    el.onpointerup = () => {
-      if (el == ball && moved < 8) {          // P-তে ট্যাপ (টানা নয়) = প্যানেল ফেরত
-        panel.style.display = 'flex';
-        ball.style.display = 'none';
-        draw();
-      }
-      sx = null;
-    };
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
   }
-  draggable(panel);
-  draggable(ball);
+  makeDrag($('qh'), panel);                      // শুধু উপরের বার; ভেতরটা স্ক্রলই থাকবে
+  makeDrag(ball, ball, () => {                   // P-তে ট্যাপ = প্যানেল ফেরত
+    const r = ball.getBoundingClientRect();
+    ball.style.display = 'none';
+    panel.style.display = 'flex';
+    // P কিনারায় থাকলেও প্যানেলটা চোখে পড়ার মতো করে খুলবে
+    place(panel, Math.min(Math.max(0, r.left), Math.max(0, innerWidth - panel.offsetWidth)),
+                 Math.min(Math.max(0, r.top), Math.max(0, innerHeight - 260)));
+    draw();
+  });
+  // আগের জায়গা মনে রাখা, তবে স্ক্রিন বদলে গেলে ভেতরে টেনে আনা
+  try {
+    const p = JSON.parse(localStorage.getItem('mizan-vote-pos') || 'null');
+    if (p && isFinite(p[0]) && isFinite(p[1]))
+      place(panel, Math.min(Math.max(0, p[0]), Math.max(0, innerWidth - panel.offsetWidth)),
+                   Math.min(Math.max(0, p[1]), Math.max(0, innerHeight - 260)));
+  } catch (e) {}
+  addEventListener('resize', () => {
+    const r = panel.getBoundingClientRect();
+    if (panel.style.display != 'none') place(panel, r.left, r.top);
+    const b = ball.getBoundingClientRect();
+    if (ball.style.display != 'none') place(ball, b.left, b.top);
+  });
 
 
   // ---------- পেজের ভেতর থেকে আসল ডাটা খোঁজা ----------
