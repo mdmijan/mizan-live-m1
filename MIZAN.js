@@ -2,6 +2,10 @@
   MIZAN.js — ৫ দিনের ভোট (শুধু ভোটিং সিস্টেম)
   ----------------------------------------------
   ক্যান্ডেল পাওয়ার, চার্ট, Test নিয়ম — সব বাদ। প্যানেল খুললেই সরাসরি ভোট।
+  টিক বোতামে প্রত্যেক ক্যান্ডেলে আমরা কয়টা আলাদা পয়েন্ট/টিক পেয়েছি
+  তাও দেখা যায়। সতর্কতা: লাইভ দেখা ক্যান্ডেলে এটা আসল টিকের কাছাকাছি,
+  কিন্তু পেছনে টেনে আনা পুরনো ক্যান্ডেলে Quotex সাধারণত শুধু কয়েকটা
+  sampled/OHLC পয়েন্ট রাখে — তখন ৪-৮ দেখালেও আসল টিক তত কম ছিল না।
 
   পরের মিনিটটায় গত ৫ দিনে ঠিক এই সময়ে কী ক্যান্ডেল হয়েছিল,
   ভোটে সবুজ/লাল কোনটা বেশি — আর একই স্ক্রিনে এই পদ্ধতিটাই
@@ -37,6 +41,10 @@
   let purged = 0, nextPairCheck = 0;
   let clockOffset = null, lastSeenTick = 0;   // Quotex-এর সময় - ফোনের সময়
   let btCache = { key: '', val: null };
+  let view = 'vote', curTickKey = '';
+  // এই সেশনে প্রতি মিনিটে পাওয়া আলাদা পয়েন্টের চাবি (সময়|দাম)।
+  // localStorage-এ শুধু সংখ্যাটা থাকে, হাজার হাজার চাবি নয়।
+  let tickSets = new Map();
   const MAX_CANDLES = 12000;
   // AUD/USD আর AUD/USD (OTC) লেখা পেজে দুই রকম দেখাতে পারে;
   // নামের এই ছোট ফারাকে যেন ডাটার ঘর বদলে না যায়
@@ -60,7 +68,7 @@
       'border-bottom:2px solid lime;text-align:center">✥&nbsp; এখানে ধরে ৪ দিকে টানো &nbsp;← ↑ ↓ →</div>' +
     '<div style="display:flex;gap:3px;padding:5px;align-items:center;flex-wrap:wrap">' +
       '<b id="qs" style="flex:1;color:lime;font-size:15px">ভোট</b>' +
-      '<button id="qf">↻ Data</button><button id="qreset">Reset</button>' +
+      '<button id="qtick">টিক</button><button id="qf">↻ Data</button><button id="qreset">Reset</button>' +
       '<button id="qd">Hide</button><button id="qx">X</button></div>' +
     '<div id="qr" style="flex:1;overflow-y:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch;' +
       'color:#eee;font-size:15px;line-height:1.6;padding:6px 12px">ডাটা খুঁজছি…</div>';
@@ -83,6 +91,11 @@
   };
   $('qf').onclick = () => { collect(true); testKey = ''; draw(); };
   $('qreset').onclick = () => resetPair();
+  $('qtick').onclick = () => {
+    view = view == 'vote' ? 'ticks' : 'vote';
+    $('qtick').textContent = view == 'vote' ? 'টিক' : 'ভোট';
+    testKey = ''; curTickKey = ''; results.scrollTop = 0; draw();
+  };
 
   // ---------- আঙুল দিয়ে ৪ দিকে টানা (drag) ----------
   // আগের ভুল: প্যানেল ৯৪vw চওড়া, বাঁ/উপরের সীমা ছিল ০ — তাই
@@ -473,19 +486,40 @@
     // দূরের পয়েন্ট এই পেয়ারের নয় (৫-৮ দিনে ক্রিপ্টোর আসল ওঠানামা
     // এর ভেতরেই থাকে, কিন্তু AUD-তে EUR-এর দাম ~৭০% দূরে — বাদ)।
     const med = medianPrice(arr);
+    const keys = new Map();   // মিনিট -> এই অ্যারের আলাদা পয়েন্ট
     [...arr].sort((a, b) => num(a.time) - num(b.time)).forEach(x => {
       const t = secOf(num(x && x.time)), p = goodPrice(x && x.value);
       if (!isFinite(t) || !isFinite(p)) return;
       if (med && Math.abs(p - med) / med > .30) return;
       if (t < 1577836800 || t > Date.now() / 1000 + 86400) return;
       const m = Math.floor(t / 60) * 60;
+      // একই সময়+দাম আবার এলে নতুন টিক নয়। একই সেকেন্ডে হুবহু
+      // একই দামের আসল পুনরাবৃত্তি থাকলে তা আলাদা করা যায় না —
+      // সেটা এই ডাটারই সীমা, সংখ্যা ফুলিয়ে দেখানোর চেয়ে এটা সৎ।
+      let ks = keys.get(m);
+      if (!ks) keys.set(m, ks = new Set());
+      const key = t + '|' + p;
+      if (ks.has(key)) return;
+      ks.add(key);
       let c = byMinute.get(m);
       if (!c) byMinute.set(m, c = [m, p, p, p, p, 0, t, t]);
       c[2] = Math.max(c[2], p);
       c[3] = Math.min(c[3], p);
-      c[4] = p; c[5]++; c[7] = t;
+      c[4] = p; c[5] = ks.size; c[7] = t;
     });
-    return saneCandles([...byMinute.values()]);
+    const sane = saneCandles([...byMinute.values()]);
+    // historyPoints + initialPoints + সাধারণ অ্যারে — তিন জায়গায়
+    // একই পয়েন্ট থাকলেও সেশনের union-এ একবারই গোনা হবে। খারাপ
+    // ক্যান্ডেল sane-এ বাদ গেলে তার পয়েন্টও এখানে ঢোকে না।
+    sane.forEach(c => {
+      let g = tickSets.get(c[0]);
+      if (!g) tickSets.set(c[0], g = new Set());
+      (keys.get(c[0]) || []).forEach(k => g.add(k));
+      c[5] = g.size;
+    });
+    if (tickSets.size > 13000)   // সংখ্যা ক্যান্ডেলেই সেভ আছে, পুরনো চাবি ছাড়া যায়
+      [...tickSets.keys()].slice(0, tickSets.size - 13000).forEach(k => tickSets.delete(k));
+    return sane;
   }
 
   // ---------- পেয়ার চেনা ----------
@@ -548,7 +582,7 @@
     if (name == pair) return;
     saveStore();
     const carried = pair.startsWith('অজানা') ? store : null;
-    pair = name; points = null; targets = []; srcInfo = { hist: 0, init: 0 };
+    pair = name; points = null; targets = []; tickSets = new Map(); srcInfo = { hist: 0, init: 0 };
     loadStore();
     if (carried && !store.size) { store = carried; dirty = true; }
     testKey = '';
@@ -570,9 +604,12 @@
     if (c[6] < old[6] || (c[6] == old[6] && c[5] > old[5])) old[1] = c[1];
     const live = c[0] >= Math.floor(Date.now() / 60000) * 60;
     if (c[7] > old[7] || (c[7] == old[7] && (live || c[5] >= old[5]))) old[4] = c[4];
-    old[5] = Math.max(old[5], c[5]);
-    old[6] = Math.min(old[6], c[6]);
-    old[7] = Math.max(old[7], c[7]);
+    // আগের সেশনের সংখ্যা আর এই সেশনের union — বড়টাই থাকে। দুটো
+    // যোগ করলে একই টিক দুইবার গোনা হতো। পুরনো রেকর্ডে সংখ্যা না
+    // থাকলে (undefined) এখনকার স্ক্যানেই ভরে যাবে, NaN হবে না।
+    old[5] = Math.max(isFinite(old[5]) ? old[5] : 0, c[5] || 0);
+    old[6] = Math.min(isFinite(old[6]) ? old[6] : c[6], c[6]);
+    old[7] = Math.max(isFinite(old[7]) ? old[7] : c[7], c[7]);
     if (old.join(',') != before) dirty = true;
   }
   function trimStore() {
@@ -589,7 +626,7 @@
     if (!confirm((pair || 'এই পেয়ারের') +
         ' সব জমানো ডাটা মুছে ফ্রেশ শুরু করবে? অন্য পেয়ারের ডাটা থাকবে।')) return;
     try { localStorage.removeItem(storeKey()); } catch (e) {}
-    store.clear(); points = null; targets = [];
+    store.clear(); points = null; targets = []; tickSets = new Map();
     srcInfo = { hist: 0, init: 0 }; purged = 0;
     dirty = false; testKey = ''; nextScan = 0;
     collect(true); draw();
@@ -778,6 +815,107 @@
     results.scrollTop = scroll;
   }
 
+  // ---------- প্রতি ক্যান্ডেলের টিক সংখ্যা ----------
+  // সংখ্যাটা হলো ওই মিনিটে আমরা সত্যিই কয়টা আলাদা পয়েন্ট পেয়েছি।
+  // লাইভ ক্যান্ডেলে এটা আসল টিকের কাছাকাছি (সাধারণত ১০০+)। কিন্তু
+  // পেছনে টেনে আনা পুরনো ক্যান্ডেলে Quotex পুরো টিক ইতিহাস রাখে না,
+  // কয়েকটা sampled/OHLC পয়েন্ট রাখে — তাই ৪-৮ দেখাতে পারে। ওই
+  // মিনিটে আসলে কত টিক এসেছিল, সেই তথ্য ডাটাতেই নেই; বানিয়ে বলা হয় না।
+  const tickCount = c => c && isFinite(c[5]) && c[5] > 0 ? Math.round(c[5]) : null;
+  const nameOf = c => colorOf(c) > 0 ? 'সবুজ' : colorOf(c) < 0 ? 'লাল' : 'doji';
+  const cssOf = c => colorOf(c) > 0 ? 'lime' : colorOf(c) < 0 ? '#f66' : '#999';
+
+  function currentTickHtml(forming, ts) {
+    if (!forming)
+      return '<b>চলতি মিনিট ' + hhmm(ts.current) + '</b> — লাইভ ক্যান্ডেল এখনো ডাটায় নেই';
+    const n = tickCount(forming);
+    return '<b>চলতি মিনিট ' + hhmm(ts.current) + '</b> — <b style="color:' +
+      cssOf(forming) + '">' + nameOf(forming) + '</b> · <b style="font-size:20px">' +
+      (n == null ? '—' : n) + ' টিক</b> <span style="font-size:12px;color:#999">(এখনো বাড়ছে)</span>';
+  }
+  function updateCurrentTick(all, ts) {
+    const el = $('qcur');
+    if (!el) return;
+    const forming = all.find(c => c[0] == ts.current);
+    const key = ts.current + ':' + (forming ? tickCount(forming) + ':' + colorOf(forming) : 'x');
+    if (key == curTickKey) return;
+    curTickKey = key;
+    el.innerHTML = currentTickHtml(forming, ts);   // পুরো লিস্ট নয়, স্ক্রল লাফাবে না
+  }
+
+  async function copyTicks(all) {
+    const lines = [pair + ' — প্রতি ক্যান্ডেলের টিক (পাওয়া আলাদা পয়েন্ট)',
+      'লাইভ ক্যান্ডেলে আসল টিকের কাছাকাছি; পেছনে টেনে আনা পুরনো ক্যান্ডেলে Quotex কয়েকটা পয়েন্টই রাখে, তাই কম দেখাতে পারে।',
+      'মোট ' + all.length + ' ক্যান্ডেল', ''];
+    all.forEach(c => {
+      const d = new Date(c[0] * 1000), n = tickCount(c);
+      lines.push(d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() + ' ' +
+        hhmm(c[0]) + ' ' + nameOf(c) + ' ' + (n == null ? '—' : n) + ' টিক');
+    });
+    const text = lines.join('\n');
+    const msg = $('qcopym');
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.append(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e2) {}
+      ta.remove();
+      if (!ok) { if (msg) msg.textContent = ' ⚠️ কপি হলো না'; return; }
+    }
+    if (msg) msg.textContent = ' ✅ ' + all.length + ' ক্যান্ডেল কপি হয়েছে';
+  }
+
+  function renderTicks(all, ts) {
+    const done = all.filter(c => c[0] < ts.current);
+    const recent = done.slice(-120).reverse();   // নতুন আগে; সবটা কপিতে
+    const known60 = done.slice(-60).map(tickCount).filter(n => n != null);
+    const max = Math.max(1, ...recent.map(c => tickCount(c) || 0));
+    const forming = all.find(c => c[0] == ts.current);
+    let html = '<b style="color:lime">প্রতি ক্যান্ডেলের টিক সংখ্যা</b><br>' +
+      '<b>' + pair + ' — মোট ' + all.length + ' ক্যান্ডেল</b><br>' +
+      '<span style="font-size:12px;color:#fc3">⚠️ লাইভ দেখা ক্যান্ডেলে টিক বেশি আসবে ' +
+      '(সাধারণত ১০০+)। পেছনে টেনে আনা পুরনো ক্যান্ডেলে Quotex পুরো টিক রাখে না, ' +
+      'কয়েকটা পয়েন্ট রাখে — তাই ৪-৮ দেখালেও আসল টিক তত কম ছিল না। ' +
+      'সংখ্যাটা হলো আমরা কয়টা আলাদা পয়েন্ট পেয়েছি।</span><br>' +
+      '<span style="font-size:12px;color:#9c9">' + srcLine(all.length) + '</span>' +
+      (saveNote ? '<br>' + saveNote : '') +
+      (ts.stale ? '<br><b style="color:#fc3">⚠️ ডাটা পুরনো: শেষ ক্যান্ডেল ' +
+        dateOf(ts.last[0]) + ' ' + hhmm(ts.last[0]) + '। লাইভে এনে ↻ Data চাপো।</b>' : '') +
+      '<hr><div id="qcur">' + currentTickHtml(forming, ts) + '</div>' +
+      (known60.length
+        ? '<span style="font-size:13px;color:#bbb">শেষ ' + known60.length +
+          ' ক্যান্ডেলে গড় ' + Math.round(known60.reduce((a, b) => a + b, 0) / known60.length) +
+          ' · সবচেয়ে বেশি ' + Math.max(...known60) +
+          ' · সবচেয়ে কম ' + Math.min(...known60) +
+          ' (পুরনো sampled ডাটা থাকলে গড় কম দেখাবে)</span><br>'
+        : '') +
+      '<button id="qcopy">📋 সব ' + all.length + ' ক্যান্ডেলের টিক কপি করো</button>' +
+      '<span id="qcopym" style="font-size:13px;color:lime"></span><hr>' +
+      '<b>শেষ ' + recent.length + ' ক্যান্ডেল (নতুন আগে)</b><br>';
+    if (!recent.length) html += 'শেষ হওয়া ক্যান্ডেল এখনো নেই।<br>';
+    recent.forEach(c => {
+      const n = tickCount(c);
+      html += '<div style="margin:5px 0">' + dateOf(c[0]) + ' ' + hhmm(c[0]) +
+        ' <b style="color:' + cssOf(c) + '">' + nameOf(c) + '</b> · ' +
+        '<b style="font-size:17px">' + (n == null ? '—' : n) + ' টিক</b>' +
+        (n == null ? ' <span style="font-size:11px;color:#888">(জানা নেই, আবার স্ক্যানে পেলে ভরবে)</span>' : '') +
+        '<div style="height:6px;background:#222;margin-top:2px"><div style="height:6px;width:' +
+        (n ? Math.max(2, Math.round(n / max * 100)) : 0) + '%;background:' + cssOf(c) +
+        '"></div></div></div>';
+    });
+    html += '<hr><span style="font-size:12px;color:#999">স্ক্রিনে শেষ ১২০টা, যাতে ফোন আটকে না যায়। ' +
+      'কপি বোতামে জমানো সব ক্যান্ডেলই যাবে। টিক বেশি মানেই পরের ক্যান্ডেল জানা যায় না।</span>';
+    const scroll = results.scrollTop;
+    results.innerHTML = html;
+    results.scrollTop = scroll;
+    curTickKey = '';
+    const cb = $('qcopy');
+    if (cb) cb.onclick = () => copyTicks(all);
+  }
+
   function draw() {
     try {
       const all = getCandles();          // Hide থাকলেও সংগ্রহ চলবে
@@ -791,16 +929,25 @@
         return;
       }
       const ts = timeState(all);
-      status.textContent = 'ভোট ' + pair + ' ' + all.length +
+      status.textContent = (view == 'ticks' ? 'টিক ' : 'ভোট ') + pair + ' ' + all.length +
         '  0:' + (ts.remain < 10 ? '0' : '') + ts.remain;
       // আবার আঁকা শুধু মিনিট/ডাটা/চলতি রঙ বদলালে। আগের সংস্করণে
       // পয়েন্টের সংখ্যা এই চাবিতে ছিল, লাইভ টিকে সেটা প্রতি সেকেন্ডে
       // বদলাত — তাই পুরো ভিউ আর ব্যাকটেস্ট প্রতি সেকেন্ডে আবার
       // বানানো হতো, ফোন আটকে/লাফিয়ে যেত।
       const forming = all.find(c => c[0] == ts.current);
-      const key = [pair, all.length, ts.current, ts.stale, ts.last[0],
-                   forming ? colorOf(forming) : 'x', purged].join(':');
-      if (key != testKey) { testKey = key; renderVote(all, ts); }
+      const done = all.filter(c => c[0] < ts.current);
+      const lastDone = done[done.length - 1];
+      // টিক ভিউতে চলতি সংখ্যাটা কাঠামোর চাবিতে নেই — ওটা আলাদা
+      // লাইনে আপডেট হয়, তাই প্রতি টিকে পুরো লিস্ট আবার বানায় না
+      const key = [view, pair, all.length, ts.current, ts.stale, ts.last[0], purged,
+                   view == 'ticks'
+                     ? (lastDone ? lastDone[0] + '/' + tickCount(lastDone) : 'x')
+                     : (forming ? colorOf(forming) : 'x')].join(':');
+      if (key != testKey) {
+        testKey = key;
+        if (view == 'ticks') renderTicks(all, ts); else renderVote(all, ts);
+      } else if (view == 'ticks') updateCurrentTick(all, ts);
     } catch (e) { status.textContent = 'Err ' + e.message; }
   }
   draw();
