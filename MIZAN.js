@@ -1,118 +1,225 @@
-// qtick — সবুজ/লাল টিক + ৩ ক্যান্ডেল স্ট্র্যাটেজি + ব্যাকটেস্ট + লাইভ উইন রেট (2026-12-21)
-// উপরে সবুজ টিক (lime), নিচে লাল টিক (#f88)। সবুজ+লাল = মোট টিক।
-// নিয়ম (শেষ ৩ শেষ-হওয়া, একটানা ক্যান্ডেল, প্রতিটায় টিক >=30):
-//  UP-INC: সবুজ টিক বাড়ছে (g1<g2<g3) + অন্তত ২ সবুজ ক্যান্ডেল -> UP
-//  DOWN-INC: লাল টিক বাড়ছে + অন্তত ২ লাল -> DOWN
-//  UP-DEC: লাল টিক কমছে + অন্তত ২ সবুজ -> UP
-//  DOWN-DEC: সবুজ টিক কমছে + অন্তত ২ লাল -> DOWN
-//  দুই দিক একসঙ্গে মিললে WAIT। উদাহরণ: 30/52, 35/45, 44/40 -> UP (দুটো UP প্যাটার্নই)
-// অতীত = লোড হওয়া পুরনো ক্যান্ডেলের ব্যাকটেস্ট (in-sample, প্রমাণ নয়)।
-// লাইভ = এই কোড চালুর পর থেকে সিগনালের আসল ফল (localStorage, পেয়ার অনুযায়ী)।
-// Doji জয় নয়, আলাদা গোনা। 80% পেআউটে ব্রেক-ইভেন 55.6%। ডেমো টেস্টের জন্য।
-// আগের SG স্কোর হেডার বাদ — জায়গাটা এখন এই স্ট্র্যাটেজির।
-(()=>{try{
-let{max:A,min:Z,abs:B,floor:F}=Math,D=document,W=innerWidth*.96-10|0,H=innerHeight*.55-34|0,d=D.createElement('div');
-D.getElementById('qcp')?.remove();d.id='qcp';
-d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:1px solid lime;font:11px monospace;touch-action:none;width:'+(W+2)+'px';
-d.innerHTML='<b id=qi style="font-size:15px">qtick</b><span id=qt style=float:right;color:#ff0>--</span><button id=qx style=float:right>x</button><button id=qr style=float:right>R</button><div id=qs style="font-size:12px;color:#ff0"></div><div id=qd style="font-size:10px;color:#bbb;line-height:1.35"></div><canvas id=qc width='+W+' height='+H+' style=display:block>';
-D.body.append(d);
-let c=d.children,I=c[0],T=c[1],ST=c[4],DT=c[5],x=c[6].getContext('2d'),S,Y,L=[],j,K='',n=0,R,CM=0,PR='',
-E=s=>I.textContent=s,V=setInterval(U,500);
-c[2].onclick=()=>{clearInterval(V);d.remove()};
-c[3].onclick=()=>{if(PR&&confirm('LIVE হিসাব মুছে নতুন করে শুরু করবে?')){localStorage.setItem('qtick3:'+PR,JSON.stringify({s:CM,l:[]}));U()}};
-d.ontouchstart=e=>{let t=e.touches[0],r=d.getBoundingClientRect();if(e.target.id!='qx'&&e.target.id!='qr')R=[t.clientX-r.left,t.clientY-r.top]};
-d.ontouchmove=e=>{if(R){let t=e.touches[0];d.style.left=t.clientX-R[0]+'px';d.style.top=t.clientY-R[1]+'px';e.preventDefault()}};
-d.ontouchend=()=>R=0;
-function G(){let r=D.querySelector('#graph');if(!r)return;for(let e of[r,...r.querySelectorAll('*')])for(let k of Object.keys(e))if(k.startsWith('__react'))for(let f=e[k];f;f=f.return){Y=f.memoizedProps?.symbol||Y;for(let h=f.memoizedState;h;h=h.next){let v=h.memoizedState,s=v?.[1]?.[0];if(s?.getState)return s;if(v?.getState)return v}}}
-// pattern on 3 candles -> {dir:1|-1|0, pats:[names]} ; dir 0 = none/conflict
-function PA(a,b,c){
- if(b.time-a.time!=60||c.time-b.time!=60||a.n<30||b.n<30||c.n<30)return{dir:0,pats:[]};
- let gr=[a,b,c].filter(k=>k.c>k.o).length,rd=[a,b,c].filter(k=>k.c<k.o).length,p=[];
- if(a.g<b.g&&b.g<c.g&&gr>=2)p.push(['UP-INC',1]);
- if(a.r<b.r&&b.r<c.r&&rd>=2)p.push(['DOWN-INC',-1]);
- if(a.r>b.r&&b.r>c.r&&gr>=2)p.push(['UP-DEC',1]);
- if(a.g>b.g&&b.g>c.g&&rd>=2)p.push(['DOWN-DEC',-1]);
- let up=p.some(k=>k[1]>0),dn=p.some(k=>k[1]<0);
- return{dir:up&&dn?0:up?1:dn?-1:0,pats:p,conf:up&&dn};
+javascript:(()=>{
+'use strict';
+const ID='mizan-algorithm-observer-v2';
+document.getElementById(ID)?.remove();
+const KEY='MIZAN_ALGO_OBSERVER_V2_';
+const MAX=5000;
+let S=null,sym='',lastSym='',ticks=[],lastTick='',lastMinute=0,db={},pending=null,drag=null;
+try{db=JSON.parse(localStorage.getItem(KEY+'DB')||'{}')}catch(e){db={}}
+const d=document.createElement('div');
+d.id=ID;
+d.style.cssText='position:fixed;top:8px;left:5px;width:min(350px,94vw);max-height:82vh;overflow:auto;z-index:2147483647;background:rgba(8,13,20,.94);color:#e8f2ff;border:1px solid #19d7a2;border-radius:9px;font:11px monospace;box-shadow:0 4px 20px #0009;touch-action:pan-y';
+d.innerHTML='<div id="maHead" style="padding:9px;background:#14252c;touch-action:none"><b style="color:#29e8b0">MIZAN ALGORITHM OBSERVER V2</b><button id="maClose" style="float:right;background:#713;color:white;border:0;border-radius:4px">×</button></div><div style="padding:9px"><div id="maStatus">CONNECTING...</div><hr style="border-color:#345"><div id="maData">DATA: --</div><div id="maPattern" style="margin-top:6px">PATTERN: --</div><div id="maPrediction" style="margin-top:8px;color:#ffdf70;font-size:15px">PREDICTION: WAIT</div><div id="maConfidence" style="margin-top:5px">CONFIDENCE: --</div><div id="maLearning" style="margin-top:7px">LEARNING: --</div><div id="maStats" style="margin-top:7px">RESULTS: --</div><hr style="border-color:#345"><div style="display:flex;gap:5px;flex-wrap:wrap"><button id="maCopy">COPY REPORT</button><button id="maReset">RESET PAIR</button><button id="maAll">RESET ALL</button></div><div id="maFoot" style="margin-top:7px;color:#91a4b5">Read-only observer · No trading</div></div>';
+document.body.append(d);
+const $=id=>document.getElementById(id);
+const style='background:#263b43;color:#fff;border:1px solid #587;border-radius:4px;padding:5px;font:10px monospace';
+['maCopy','maReset','maAll'].forEach(id=>$(id).style.cssText=style);
+$('maClose').onclick=()=>{clearInterval(timer);d.remove()};
+$('maHead').addEventListener('pointerdown',e=>{if(e.target.id==='maClose')return;drag={x:e.clientX-d.offsetLeft,y:e.clientY-d.offsetTop};$('maHead').setPointerCapture(e.pointerId)});
+$('maHead').addEventListener('pointermove',e=>{if(drag){d.style.left=Math.max(0,e.clientX-drag.x)+'px';d.style.top=Math.max(0,e.clientY-drag.y)+'px'}});
+$('maHead').addEventListener('pointerup',()=>drag=null);
+$('maHead').addEventListener('pointercancel',()=>drag=null);
+
+function save(){try{localStorage.setItem(KEY+'DB',JSON.stringify(db))}catch(e){}}
+function fs(){
+let r=document.querySelector('#graph');
+if(!r)return null;
+for(let e of[r,...r.querySelectorAll('*')]){
+for(let k of Object.keys(e)){
+if(!k.startsWith('__react'))continue;
+for(let f=e[k];f;f=f.return){
+if(f.memoizedProps?.symbol)sym=f.memoizedProps.symbol;
+for(let h=f.memoizedState;h;h=h.next){
+let v=h.memoizedState,s=v&&v[1]&&v[1][0];
+if(s&&s.getState)return s;
+if(v&&v.getState)return v;
 }
-let pc=(w,t)=>t?Math.round(w/t*100)+'%':'-';
-function U(){try{
- if(++n%4<1||!S)S=G()||S;if(!S)return E('NO STORE');
- let t=S.getState(),g=t.chartSettings.chartById.graph,m=Y||g.symbol,h=g.historyPoints,q=t.quotes.quoteBySymbol[m];
- if(!m||!h||!q)return E('NO DATA');
- if(j!=m){j=m;L=[];K=''}PR=m;
- let a=q.time>1e11?q.time/1000:+q.time,f=60-(a%60|0),k=a+'_'+q.price,O={},e={};
- CM=F(a/60)*60;
- T.textContent='0:'+(f<10?'0':'')+f;
- if(k!=K){K=k;L.push({time:a,value:+q.price})}
- h.concat(L).forEach(p=>{let t=p.time>1e11?p.time/1000:+p.time,v=+p.value;
-  if(!isFinite(t+v)||v<=0||e[t+'_'+v])return;e[t+'_'+v]=1;
-  let k=F(t/60)*60,c=O[k]||(O[k]={time:k,o:v,h:v,l:v,c:v,n:0,p:[],g:0,r:0});
-  c.h=A(c.h,v);c.l=Z(c.l,v);c.n++;c.p.push([t,v])});
- let b=Object.values(O).sort((a,c)=>a.time-c.time);
- // sort ticks, real open/close, then open = previous close, tick colours carried across candles
- let p,z=1;
- b.forEach((c,i)=>{c.p.sort((a,b)=>a[0]-b[0]);c.c=c.p[c.p.length-1][1];
-  c.o=i?b[i-1].c:c.p[0][1];c.h=A(c.h,c.o,c.c);c.l=Z(c.l,c.o,c.c);
-  c.p.forEach(q=>{let v=q[1];if(p!=null)v>p?z=1:v<p&&(z=0);z?c.g++:c.r++;p=v})});
- let done=b.filter(c=>c.time<CM),last3=done.slice(-3);
- // ---- backtest on all loaded ----
- let bt={w:0,l:0,d:0},ts={w:0,t:0},pp={};
- ['UP-INC','DOWN-INC','UP-DEC','DOWN-DEC'].forEach(s=>pp[s]={w:0,t:0});
- for(let i=2;i<done.length-1;i++){
-  let r=PA(done[i-2],done[i-1],done[i]),nx=done[i+1];
-  if(!r.dir||nx.time-done[i].time!=60)continue;
-  let res=nx.c==nx.o?0:((nx.c>nx.o)==(r.dir>0)?1:-1);
-  res>0?bt.w++:res<0?bt.l++:bt.d++;
-  r.pats.forEach(s=>{pp[s[0]].t++;if(res>0)pp[s[0]].w++});
-  if(r.dir>0?done[i-2].c<done[i-2].o:done[i-2].c>done[i-2].o){ts.t++;if(res>0)ts.w++}
- }
- let btT=bt.w+bt.l+bt.d;
- // ---- current signal + live log ----
- let sig=last3.length==3?PA(last3[0],last3[1],last3[2]):{dir:0,pats:[]};
- if(last3.length&&last3[2].time+60!=CM)sig={dir:0,pats:[]};
- let key='qtick3:'+m,db;
- try{db=JSON.parse(localStorage.getItem(key))}catch(_){}
- if(!db||!db.l){db={s:CM,l:[]};localStorage.setItem(key,JSON.stringify(db))}
- let dirty=0;
- if(sig.dir&&CM>=db.s&&!db.l.some(s=>s.t==CM)){
-  db.l.push({t:CM,dir:sig.dir,p:sig.pats.map(s=>s[0]).join('+'),
-   g:last3.map(c=>c.g),r:last3.map(c=>c.r),o:null});dirty=1}
- db.l.forEach(s=>{if(s.o==null&&s.t<CM){let cd=b.find(c=>c.time==s.t);
-  if(cd){s.o=cd.c==cd.o?0:((cd.c>cd.o)==(s.dir>0)?1:-1);dirty=1}}});
- if(dirty)localStorage.setItem(key,JSON.stringify(db));
- let lw=db.l.filter(s=>s.o>0).length,ll=db.l.filter(s=>s.o<0).length,
-     ld=db.l.filter(s=>s.o==0).length,lt=lw+ll+ld,pend=db.l.length-lt;
- // ---- header ----
- let nums=last3.length==3?' G '+last3.map(c=>c.g).join('/')+' R '+last3.map(c=>c.r).join('/'):'';
- E((sig.dir>0?'UP ↑':sig.dir<0?'DOWN ↓':sig.conf?'WAIT (দুই দিক)':'WAIT')+
-   (sig.pats.length?' '+sig.pats.map(s=>s[0]).join('+'):'')+nums);
- I.style.color=sig.dir>0?'lime':sig.dir<0?'#f88':'#fff';
- ST.textContent='অতীত '+bt.w+'/'+btT+' '+pc(bt.w,btT)+' · লাইভ '+lw+'/'+lt+' '+pc(lw,lt)+
-  ' (হার '+ll+(ld?' doji '+ld:'')+(pend?' চলছে '+pend:'')+')';
- DT.textContent=Object.keys(pp).map(s=>s+' '+pp[s].w+'/'+pp[s].t+' '+pc(pp[s].w,pp[s].t)).join(' · ')+
-  ' · ট্রেন্ড-শুরু '+ts.w+'/'+ts.t+' '+pc(ts.w,ts.t)+
-  ' | ক্যান্ডেল '+done.filter(c=>c.n>=30).length+' · ব্রেক-ইভেন 55.6% (80% পেআউট)'+
-  (btT<30?' · অতীতের নমুনা কম':'')+' · অতীত প্রমাণ নয়, ডেমো';
- // ---- chart (as before) ----
- let Q=b.slice(-30);m=Q.length;if(!m)return;
- x.clearRect(0,0,W,H);
- let u=A(...Q.map(c=>c.h)),v=Z(...Q.map(c=>c.l));if(u==v){u+=.0001;v-=.0001}
- let w=W-56,y=s=>42+(u-s)/(u-v)*(H-92),s=w/m,
- J=(a,b,c,e)=>{x.beginPath();x.moveTo(a,b);x.lineTo(c,e);x.stroke()};
- x.lineWidth=1;x.strokeStyle='orange';
- for(let a=1;a<m;a++){let c=Q[a-1],e=Q[a],g=c.c>=c.o;if(g==(e.c>=e.o))continue;
-  let t=g?A(c.c,e.o):Z(c.c,e.o),r=w;
-  for(let b=a+1;b<m;b++)if(g?A(Q[b].o,Q[b].c)>t:Z(Q[b].o,Q[b].c)<t){r=s*b+s/2;break}
-  J(s*(a-1)+s/2,y(t),r,y(t))}
- x.strokeStyle='#666';x.setLineDash([4,4]);J(w-s/2,0,w-s/2,H);x.setLineDash([]);
- x.font='bold 10px Arial';x.textAlign='center';x.fillStyle='#ff0';x.fillText('LIVE',W-28,14);
- if(sig.dir){x.font='bold 20px Arial';x.fillStyle=sig.dir>0?'lime':'#f88';
-  x.fillText(sig.dir>0?'↑':'↓',W-28,42);x.font='bold 10px Arial'}
- let N=(t,a,b,c)=>{x.lineWidth=3;x.strokeStyle='#000';x.strokeText(t,a,b);x.fillStyle=c;x.fillText(t,a,b)};
- Q.forEach((c,i)=>{let a=s*i+s/2,o=i%2*11;
-  x.lineWidth=1;x.strokeStyle=x.fillStyle=c.c>=c.o?'lime':'red';J(a,y(c.h),a,y(c.l));
-  let t=y(A(c.o,c.c));x.fillRect(a-2.5,t,5,A(2,y(Z(c.o,c.c))-t));
-  N(c.g,a,A(10,y(c.h)-4-o),'lime');N(c.r,a,Z(H-3,y(c.l)+13+o),'#f88')});
-}catch(e){E(e.message)}}
-U()}catch(e){alert('qtick: '+e.message)}})();
+}
+}
+}
+return null;
+}
+function addPoints(arr,out){
+if(!Array.isArray(arr))return;
+for(let p of arr){
+if(!p)continue;
+let t=+(p.time??p.timestamp),v=+(p.value??p.price);
+if(!isFinite(t+v)||v<=0)continue;
+if(t>1e11)t/=1000;
+out.push({time:t,value:v});
+}
+}
+function getData(){
+let out=[];
+try{
+let st=S.getState();
+let g=st?.chartSettings?.chartById?.graph;
+if(!g)return null;
+let pair=g.symbol||sym||'UNKNOWN';
+let q=st?.quotes?.quoteBySymbol?.[pair];
+let roots=[g.historyPoints,g.initialPoints];
+for(let e of[document.querySelector('#graph'),...document.querySelectorAll('#graph *')]){
+if(!e)continue;
+for(let k of Object.keys(e)){
+if(!k.startsWith('__react'))continue;
+for(let f=e[k];f;f=f.return){
+let p=f.stateNode?.plot;
+if(p?.initialPoints)roots.push(p.initialPoints);
+if(f.memoizedProps?.historyPoints)roots.push(f.memoizedProps.historyPoints);
+}
+}
+}
+roots.forEach(a=>addPoints(a,out));
+if(q){
+let t=+q.time,v=+q.price;
+if(t>1e11)t/=1000;
+if(isFinite(t+v)&&v>0)out.push({time:t,value:v});
+}
+return{pair,points:out};
+}catch(e){return null}
+}
+function candles(points){
+let m=new Map(),seen=new Set();
+points.sort((a,b)=>a.time-b.time);
+for(let p of points){
+let k=p.time+'_'+p.value;
+if(seen.has(k))continue;
+seen.add(k);
+let tm=Math.floor(p.time/60)*60;
+let c=m.get(tm);
+if(!c){c={time:tm,o:p.value,h:p.value,l:p.value,c:p.value,n:0};m.set(tm,c)}
+c.h=Math.max(c.h,p.value);
+c.l=Math.min(c.l,p.value);
+c.c=p.value;
+c.n++;
+}
+return [...m.values()].sort((a,b)=>a.time-b.time);
+}
+function color(c){return c.c>=c.o?'G':'R'}
+function feature(a){
+if(a.length<5)return null;
+let z=a.slice(-5),colors=z.map(color).join('');
+let last=z.at(-1),prev=z.at(-2);
+let range=z.reduce((s,c)=>s+c.h-c.l,0)/5||1;
+let body=Math.abs(last.c-last.o)/((last.h-last.l)||range);
+let move=(last.c-z[0].c)/range;
+let streak=1;
+for(let i=z.length-2;i>=0;i--){if(color(z[i])===color(last))streak++;else break}
+let activity=z.reduce((s,c)=>s+c.n,0)/5;
+let vol=activity<5?'L':activity<20?'M':'H';
+let momentum=move>.35?'U':move<-.35?'D':'N';
+let bodyBand=body>.65?'B':body<.25?'S':'M';
+let alternation=/^(GRGRG|RGRGR)$/.test(colors)?'ALT':'OTHER';
+return{key:colors+'_'+momentum+'_'+bodyBand+'_'+vol+'_'+(streak>=3?'STREAK':'NORMAL'),colors,momentum,bodyBand,vol,alternation,streak};
+}
+function model(f){
+let item=db[f.key]||{up:0,down:0,n:0};
+let total=item.up+item.down;
+let learned=total>=3?(item.up-item.down)/total:0;
+let h=0;
+if(f.alternation==='ALT')h=colorDirection(f.colors)==='G'?-0.35:0.35;
+if(f.streak>=3)h+=f.momentum==='U'?-0.15:f.momentum==='D'?0.15:0;
+if(f.momentum==='U')h+=0.15;
+if(f.momentum==='D')h-=0.15;
+let score=learned*.75+h*.25;
+let direction=score>.12?'UP':score<-.12?'DOWN':'WAIT';
+let confidence=Math.round(50+Math.min(45,Math.abs(score)*45));
+return{direction,confidence,learned,total,score};
+}
+function colorDirection(s){return s.endsWith('G')?'G':'R'}
+function train(target){
+if(!pending||target.time!==pending.target)return;
+let result=color(target)==='G'?'UP':'DOWN';
+let p=pending;
+let item=db[p.key]||(db[p.key]={up:0,down:0,n:0});
+if(p.direction!=='WAIT'){
+if(result==='UP')item.up++;
+else item.down++;
+item.n++;
+}
+let total=item.up+item.down;
+if(total>MAX){item.up=Math.round(item.up*.8);item.down=Math.round(item.down*.8)}
+db[p.key]=item;
+let st=stats();
+st.n++;
+if(p.direction!=='WAIT'){
+if(p.direction===result)st.w++;
+else st.l++;
+}
+db['_stats']=st;
+pending=null;
+save();
+}
+function stats(){return db['_stats']||{n:0,w:0,l:0}}
+function report(pair,list,f,pred){
+let s=stats(),total=s.w+s.l;
+return{
+app:'MIZAN ALGORITHM OBSERVER V2',
+time:new Date().toISOString(),
+pair,
+candles:list.length,
+ticks:list.reduce((a,c)=>a+c.n,0),
+pattern:f,
+prediction:pred,
+learning:db,
+results:{resolved:s.n,wins:s.w,losses:s.l,accuracy:total?+(s.w/total*100).toFixed(2):0}
+};
+}
+function update(){
+if(!S)S=fs();
+if(!S){$('maStatus').textContent='NO REACT STORE';return}
+let data=getData();
+if(!data||!data.points.length){$('maStatus').textContent='NO HISTORY DATA';return}
+let pair=data.pair;
+if(pair!==lastSym){
+lastSym=pair;
+ticks=[];
+lastTick='';
+pending=null;
+}
+let list=candles(data.points);
+if(list.length<7){$('maStatus').textContent='COLLECTING HISTORY';return}
+let current=list.at(-1);
+let currentMinute=current.time;
+if(lastMinute&&currentMinute>lastMinute){
+let completed=list.find(c=>c.time===lastMinute);
+if(completed)train(completed);
+}
+lastMinute=currentMinute;
+let closed=list.slice(0,-1);
+let f=feature(closed);
+if(!f){$('maStatus').textContent='LEARNING DATA';return}
+let pred=model(f);
+if(!pending||pending.target!==currentMinute){
+pending={target:currentMinute,key:f.key,direction:pred.direction};
+}
+let s=stats(),total=s.w+s.l;
+$('maStatus').textContent='CONNECTED | '+pair;
+$('maData').textContent='HISTORY: '+list.length+' CANDLES | TICKS: '+list.reduce((a,c)=>a+c.n,0);
+$('maPattern').textContent='PATTERN: '+f.colors+' | MOMENTUM: '+f.momentum+' | '+f.alternation+' | '+f.vol+' ACTIVITY';
+$('maPrediction').textContent='NEXT CANDLE: '+pred.direction+' | '+pred.confidence+'%';
+$('maPrediction').style.color=pred.direction==='UP'?'#50f5a2':pred.direction==='DOWN'?'#ffcf56':'#fff';
+$('maConfidence').textContent='MATCHED PATTERN: '+pred.total+' TIMES | LEARNED EDGE: '+(pred.learned*100).toFixed(1)+'%';
+$('maLearning').textContent='PATTERN DATABASE: '+Object.keys(db).filter(k=>k!=='_stats').length+' | TRAINED: '+s.n;
+$('maStats').textContent='WINS: '+s.w+' | LOSSES: '+s.l+' | ACCURACY: '+(total?(s.w/total*100).toFixed(1):'0')+'%';
+window.__MIZAN_ALGO_REPORT=report(pair,list,f,pred);
+}
+$('maCopy').onclick=async()=>{
+let txt=JSON.stringify(window.__MIZAN_ALGO_REPORT||{error:'No report'},null,2);
+try{await navigator.clipboard.writeText(txt);$('maFoot').textContent='REPORT COPIED'}
+catch(e){
+let t=document.createElement('textarea');t.value=txt;document.body.append(t);t.select();document.execCommand('copy');t.remove();$('maFoot').textContent='REPORT COPIED';
+}
+};
+$('maReset').onclick=()=>{
+delete db['_stats'];
+Object.keys(db).forEach(k=>delete db[k]);
+pending=null;save();$('maFoot').textContent='LEARNING DATABASE RESET';
+};
+$('maAll').onclick=()=>{
+if(!confirm('সব Pair-এর Learning Database মুছবে?'))return;
+db={};pending=null;save();$('maFoot').textContent='ALL LEARNING DATA RESET';
+};
+let timer=setInterval(update,1000);
+update();
+})();
