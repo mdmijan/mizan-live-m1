@@ -1,14 +1,15 @@
 javascript:(()=>{
 'use strict';
 
-const ID='mizan-live-tick-v67';
+const ID='mizan-live-tick-v671';
 document.getElementById(ID)?.remove();
 
-const VERSION='6.7';
-const MAX_TICKS=3000;
+const VERSION='6.7.1';
+const MAX_TICKS=5000;
 const MAX_CANDLES=500;
 const MAX_SAMPLES=30;
-const MAX_SEEN=5000;
+const MAX_SEEN=10000;
+const MAX_BUCKETS=1000;
 
 const R={
 version:VERSION,
@@ -24,6 +25,7 @@ duplicates:0,
 invalidTimes:0,
 fallbackTimes:0,
 outOfOrder:0,
+lateQuotes:0,
 candles:[],
 samples:[],
 errors:[],
@@ -43,18 +45,18 @@ let seenQueue=[];
 let tickLog=[];
 let buckets=new Map();
 let currentCandle=null;
-let activeData=null;
+let activeEventTime=0;
 
 const P=document.createElement('div');
 P.id=ID;
-P.style.cssText='position:fixed;z-index:2147483647;top:55px;left:5px;width:340px;max-width:94vw;max-height:80vh;overflow:auto;background:rgba(8,15,26,.97);color:#eaf5ff;border:1px solid #38a9e8;border-radius:10px;padding:10px;font:12px Arial;box-shadow:0 4px 20px #0009';
+P.style.cssText='position:fixed;z-index:2147483647;top:55px;left:5px;width:345px;max-width:94vw;max-height:80vh;overflow:auto;background:rgba(8,15,26,.97);color:#eaf5ff;border:1px solid #38a9e8;border-radius:10px;padding:10px;font:12px Arial;box-shadow:0 4px 20px #0009';
 
-P.innerHTML='<div id="m67head" style="font-size:14px;font-weight:bold;color:#55c8ff">MIZAN DATA VALIDATION V6.7</div><div id="m67s" style="margin:8px 0;color:#ffe082">INITIALIZING...</div><pre id="m67o" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><button id="m67c">COPY REPORT</button> <button id="m67r">RESCAN</button> <button id="m67x">CLOSE</button>';
+P.innerHTML='<div id="m671head" style="font-size:14px;font-weight:bold;color:#55c8ff">MIZAN DATA INTEGRITY V6.7.1</div><div id="m671s" style="margin:8px 0;color:#ffe082">INITIALIZING...</div><pre id="m671o" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><button id="m671c">COPY REPORT</button> <button id="m671r">RESCAN</button> <button id="m671x">CLOSE</button>';
 
 (document.body||document.documentElement).appendChild(P);
 
-const S=P.querySelector('#m67s');
-const O=P.querySelector('#m67o');
+const S=P.querySelector('#m671s');
+const O=P.querySelector('#m671o');
 
 function err(e){
 R.errors.push(String(e).slice(0,180));
@@ -62,11 +64,7 @@ if(R.errors.length>15)R.errors.shift();
 }
 
 function read(o,k){
-try{
-return o?.[k];
-}catch(e){
-return undefined;
-}
+try{return o?.[k]}catch(e){return undefined}
 }
 
 function num(v){
@@ -153,7 +151,7 @@ const props=read(f,'memoizedProps')||read(f,'pendingProps');
 
 if(props&&typeof props==='object'){
 const pair=read(props,'symbol')||read(props,'asset')||read(props,'pair');
-if(pair&&typeof pair==='string'){
+if(typeof pair==='string'&&/[A-Z]{3,8}[A-Z]{3,8}/i.test(pair)){
 R.pair=pair;
 }
 inspectObject(props,found,'PROPS',0,new WeakSet());
@@ -195,9 +193,7 @@ const v=x.v;
 if(!v||typeof v!=='object'||x.d>maxDepth||seen.has(v))continue;
 seen.add(v);
 
-try{
-if(fn(v,x.path))return {obj:v,path:x.path};
-}catch(e){}
+try{if(fn(v,x.path))return {obj:v,path:x.path}}catch(e){}
 
 let keys;
 try{keys=Object.keys(v).slice(0,100)}catch(e){continue}
@@ -240,28 +236,22 @@ let obj=best.obj;
 const current=read(obj,'current');
 
 if(current&&typeof current==='object'){
-if(read(current,'quotes')||read(current,'chartSettings')||read(current,'graph')){
-obj=current;
+if(read(current,'quotes')||read(current,'chartSettings')||read(current,'graph'))obj=current;
 }
-}
-
-const store=best.obj;
 
 try{
-const getState=read(store,'getState');
-const dispatch=read(store,'dispatch');
-const subscribe=read(store,'subscribe');
+const getState=read(best.obj,'getState');
+const dispatch=read(best.obj,'dispatch');
+const subscribe=read(best.obj,'subscribe');
 
 if(typeof getState==='function'&&typeof dispatch==='function'&&typeof subscribe==='function'){
-const state=getState.call(store);
+const state=getState.call(best.obj);
 if(state&&typeof state==='object'){
 R.storeFound=true;
 return {state,source:'REDUX getState'};
 }
 }
-}catch(e){
-err('Store read: '+e);
-}
+}catch(e){err('Store read: '+e)}
 
 R.storeFound=!!(
 read(obj,'quotes')||
@@ -274,21 +264,14 @@ return {state:obj,source:best.source+' SNAPSHOT'};
 }
 
 function getChartPair(state){
-let pair=null;
-
 const found=walkFind(state,o=>{
 const symbol=read(o,'symbol');
 return typeof symbol==='string'&&/[A-Z]{3,8}[A-Z]{3,8}/i.test(symbol);
 });
+if(found)return read(found.obj,'symbol');
 
-if(found)pair=read(found.obj,'symbol');
-
-if(!pair){
 const url=location.href.match(/[A-Z]{3,8}[A-Z]{3,8}_otc/i);
-if(url)pair=url[0];
-}
-
-return pair;
+return url?url[0]:null;
 }
 
 function readMarket(){
@@ -297,7 +280,6 @@ if(!result)return null;
 
 const state=result.state;
 const chartPair=getChartPair(state);
-
 if(chartPair)R.pair=chartPair;
 
 const quoteResult=walkFind(state,o=>{
@@ -332,12 +314,7 @@ const a=read(o,'currentAsset');
 return !!(a&&typeof a==='object');
 });
 
-let asset=null;
-if(assetResult){
-asset=read(assetResult.obj,'currentAsset');
-const symbol=read(asset,'symbol');
-if(symbol&&typeof symbol==='string'&&!R.pair)R.pair=symbol;
-}
+const asset=assetResult?read(assetResult.obj,'currentAsset'):null;
 
 const quotePrice=quote?(
 num(read(quote,'price'))??
@@ -352,15 +329,11 @@ num(read(asset,'value'))
 ):null;
 
 const price=quotePrice??assetPrice;
-
-if(price===null){
-return {
+if(price===null)return {
 price:null,
 source:'NO PRICE FIELD',
-storeSource:result.source,
-quotePath
+storeSource:result.source
 };
-}
 
 const rawTime=quote?(
 read(quote,'time')??
@@ -380,10 +353,8 @@ storeSource:result.source
 function normalizeTime(raw){
 const n=num(raw);
 if(n===null)return null;
-
 if(n>1e12&&n<1e14)return {time:n,unit:'ms'};
 if(n>1e9&&n<1e11)return {time:n*1000,unit:'seconds'};
-
 return null;
 }
 
@@ -395,10 +366,8 @@ function addSeen(key){
 if(seen.has(key))return false;
 seen.add(key);
 seenQueue.push(key);
-
 if(seenQueue.length>MAX_SEEN){
-const old=seenQueue.shift();
-seen.delete(old);
+seen.delete(seenQueue.shift());
 }
 return true;
 }
@@ -419,7 +388,8 @@ firstTime:Infinity,
 lastTime:-Infinity,
 observations:0,
 priceChanges:0,
-timeSource:'QUOTE'
+timeSource:'QUOTE',
+lastObservedPrice:null
 };
 buckets.set(key,b);
 }
@@ -446,16 +416,46 @@ b.lastTime=eventTime;
 b.close=price;
 }
 
+if(b.lastObservedPrice!==null&&b.lastObservedPrice!==price){
+b.priceChanges++;
+}
+b.lastObservedPrice=price;
+
 if(timeSource!=='QUOTE')b.timeSource='BROWSER FALLBACK';
+
+if(buckets.size>MAX_BUCKETS){
+const first=buckets.keys().next().value;
+buckets.delete(first);
+}
 
 const list=[...buckets.values()]
 .filter(x=>x.pair===pair)
 .sort((a,b)=>a.time-b.time);
 
-const latest=list[list.length-1]||null;
-currentCandle=latest;
+currentCandle=list[list.length-1]||null;
+R.candles=list.filter(x=>x!==currentCandle).slice(-MAX_CANDLES);
+}
 
-R.candles=list.filter(x=>x!==latest).slice(-MAX_CANDLES);
+function resetPair(pair){
+lastPrice=null;
+lastSignature='';
+seen.clear();
+seenQueue=[];
+tickLog=[];
+buckets.clear();
+R.observations=0;
+R.uniqueQuotes=0;
+R.priceChanges=0;
+R.duplicates=0;
+R.invalidTimes=0;
+R.fallbackTimes=0;
+R.outOfOrder=0;
+R.lateQuotes=0;
+R.candles=[];
+R.samples=[];
+currentCandle=null;
+activeEventTime=0;
+lastPair=pair;
 }
 
 function addTick(data){
@@ -482,26 +482,11 @@ return;
 }
 
 if(lastPair&&pair!==lastPair){
-lastPrice=null;
-lastSignature='';
-seen.clear();
-seenQueue=[];
-tickLog=[];
-buckets.clear();
-R.observations=0;
-R.uniqueQuotes=0;
-R.priceChanges=0;
-R.duplicates=0;
-R.invalidTimes=0;
-R.fallbackTimes=0;
-R.outOfOrder=0;
-R.candles=[];
-currentCandle=null;
+resetPair(pair);
 }
 
 lastPair=pair;
 R.pair=pair;
-
 R.observations++;
 
 const signature=pair+'|'+eventTime+'|'+data.price;
@@ -517,9 +502,12 @@ if(lastPrice!==null&&data.price!==lastPrice){
 R.priceChanges++;
 }
 
-if(tickLog.length&&eventTime<tickLog[tickLog.length-1].eventTime){
+if(activeEventTime&&eventTime<activeEventTime){
 R.outOfOrder++;
+R.lateQuotes++;
 }
+
+activeEventTime=Math.max(activeEventTime,eventTime);
 
 updateCandle(data.price,eventTime,pair,timeSource);
 
@@ -542,18 +530,15 @@ lastSignature=signature;
 
 function calculateQuality(){
 let score=0;
-
-if(R.storeFound)score+=15;
+if(R.storeFound)score+=10;
 if(R.pair&&R.pair!=='UNKNOWN')score+=10;
 if(R.source.includes('QUOTE'))score+=15;
 if(R.uniqueQuotes>=20)score+=10;
 if(R.priceChanges>=10)score+=10;
 if(R.candles.length>=3)score+=10;
-if(R.invalidTimes===0)score+=10;
-if(R.fallbackTimes===0&&R.uniqueQuotes>0)score+=10;
-if(R.outOfOrder===0&&R.uniqueQuotes>0)score+=5;
-if(R.duplicates<R.observations*.5)score+=5;
-
+if(R.fallbackTimes===0&&R.uniqueQuotes>0)score+=15;
+if(R.outOfOrder===0&&R.uniqueQuotes>0)score+=10;
+if(R.invalidTimes===0&&R.uniqueQuotes>0)score+=10;
 return Math.min(100,score);
 }
 
@@ -570,7 +555,7 @@ return;
 
 if(!data.pair)data.pair=R.pair||'UNKNOWN';
 
-const signature=data.pair+'|'+data.price+'|'+String(data.rawTime);
+const signature=data.pair+'|'+String(data.rawTime)+'|'+data.price;
 
 if(signature!==lastSignature){
 addTick(data);
@@ -605,12 +590,12 @@ return new Date(c.time).toLocaleTimeString()+
 ' L:'+c.low+
 ' C:'+c.close+
 ' Q:'+c.observations+
+' Δ:'+c.priceChanges+
 ' '+c.timeSource;
 }
 
 function render(){
 S.textContent=R.status;
-
 const c=currentCandle;
 
 O.textContent=[
@@ -625,8 +610,8 @@ O.textContent=[
 'PRICE CHANGES: '+R.priceChanges,
 'DUPLICATES: '+R.duplicates,
 'OUT OF ORDER: '+R.outOfOrder,
+'LATE QUOTES: '+R.lateQuotes,
 '',
-'TIMESTAMP:',
 'FALLBACK TIMES: '+R.fallbackTimes,
 'INVALID TIMES: '+R.invalidTimes,
 '',
@@ -639,6 +624,7 @@ c?[
 'LOW: '+c.low,
 'CLOSE: '+c.close,
 'OBSERVATIONS: '+c.observations,
+'PRICE CHANGES: '+c.priceChanges,
 'TIME SOURCE: '+c.timeSource
 ].join('\n'):'WAITING',
 '',
@@ -648,8 +634,7 @@ c?[
 'RECENT QUOTES:',
 ...R.samples.slice(-6).map(x=>
 new Date(x.receiveTime).toLocaleTimeString()+
-' | '+x.price+
-' | '+x.pair
+' | '+x.price+' | '+x.pair
 ),
 '',
 'ERRORS: '+R.errors.length,
@@ -664,10 +649,11 @@ currentCandle,
 closedCandles:R.candles,
 recentTicks:tickLog.slice(-100),
 recentSamples:R.samples,
-timestampPolicy:'Quote timestamp used when valid; browser receive time used only as fallback.',
-tickPolicy:'Unique observed quote signatures; not guaranteed to represent every server tick.',
-candlePolicy:'OHLC grouped by event timestamp into one-minute buckets.',
-warning:'Read-only browser-visible data. Not broker private server algorithm.'
+timestampPolicy:'Valid quote event timestamp is preferred; browser receive time is fallback.',
+duplicatePolicy:'Identical pair+eventTime+price signatures are duplicates.',
+candlePolicy:'OHLC sorted by event time; priceChanges count distinct consecutive observed prices.',
+lateQuotePolicy:'Older event timestamps are counted separately and update their original minute bucket.',
+warning:'Observed browser-visible quotes only. Not all server ticks. Not broker private algorithm.'
 },null,2);
 }
 
@@ -683,7 +669,7 @@ render();
 },1000);
 }
 
-P.querySelector('#m67c').onclick=()=>{
+P.querySelector('#m671c').onclick=()=>{
 const data=report();
 if(navigator.clipboard?.writeText){
 navigator.clipboard.writeText(data)
@@ -694,14 +680,14 @@ prompt('Copy report:',data);
 }
 };
 
-P.querySelector('#m67r').onclick=()=>{
+P.querySelector('#m671r').onclick=()=>{
 stateObjects=[];
 lastStateScan=0;
 lastSignature='';
 start();
 };
 
-P.querySelector('#m67x').onclick=()=>{
+P.querySelector('#m671x').onclick=()=>{
 running=false;
 clearInterval(timer);
 clearInterval(uiTimer);
@@ -709,10 +695,10 @@ P.remove();
 };
 
 let drag=false,dx=0,dy=0;
+const head=P.querySelector('#m671head');
+head.style.cursor='move';
 
-P.querySelector('#m67head').style.cursor='move';
-
-P.querySelector('#m67head').addEventListener('touchstart',e=>{
+head.addEventListener('touchstart',e=>{
 const t=e.touches[0];
 drag=true;
 dx=t.clientX-P.offsetLeft;
