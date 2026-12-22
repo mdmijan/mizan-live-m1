@@ -433,16 +433,35 @@ return col+' x'+n;
 {name:'টিক অ্যাক্টিভিটি',length:11,key:(r,i)=>color(r[i])+' '+(r[i].ticks>avgOf(r,i,x=>x.ticks)?'বেশি টিক':'কম টিক')}
 ];
 
+/* ===== আরো ১০০টি কম্বিনেশন প্যাটার্ন: ৪৫ + ১০ + ৪৫ ===== */
+const BASE=EXTRA_PATTERNS.slice(0,10);
+let memoRows=null;
+let memo=[];
+function feature(r,i,k){
+if(memoRows!==r){memoRows=r;memo=BASE.map(()=>[]);}
+return memo[k][i]||(memo[k][i]=BASE[k].key(r,i));
+}
+for(let a=0;a<10;a++){
+for(let b=a+1;b<10;b++){
+EXTRA_PATTERNS.push({name:BASE[a].name+' + '+BASE[b].name,length:Math.max(BASE[a].length,BASE[b].length),lag:0,key:(r,i)=>feature(r,i,a)+' | '+feature(r,i,b)});
+EXTRA_PATTERNS.push({name:'আগের '+BASE[a].name+' → এখন '+BASE[b].name,length:Math.max(BASE[a].length+1,BASE[b].length),lag:1,key:(r,i)=>feature(r,i-1,a)+' → '+feature(r,i,b)});
+}
+}
+for(let a=0;a<10;a++){
+EXTRA_PATTERNS.push({name:'৩ ধাপ '+BASE[a].name,length:BASE[a].length+2,lag:2,key:(r,i)=>[i-2,i-1,i].map(j=>feature(r,j,a)).join(' → ')});
+}
+
 function extraPatterns(rows){
 const out=[];
 const last=rows.length-1;
-const usable=i=>i>=10&&continuous(rows,i-10,i)&&color(rows[i])!=='D';
+const usable=(i,lag)=>i>=10+lag&&continuous(rows,i-10-lag,i)&&color(rows[i])!=='D';
 for(const def of EXTRA_PATTERNS){
-if(!usable(last))break;
+const lag=def.lag||0;
+if(!usable(last,lag))continue;
 const key=def.key(rows,last);
 const s=newStat();
 for(let i=11;i<rows.length;i++){
-if(!continuous(rows,i-1,i)||!usable(i-1))continue;
+if(!continuous(rows,i-1,i)||!usable(i-1,lag))continue;
 if(def.key(rows,i-1)!==key)continue;
 const o=color(rows[i]);
 s.n++;
@@ -630,7 +649,7 @@ Green rate: ${pct(p.greenRate)} · Red rate: ${pct(p.redRate)}
 </div>`;
 }
 
-html+='<div style="margin-top:10px"><b>নতুন ১০টি প্যাটার্ন</b></div>';
+html+='<div style="margin-top:10px"><b>অতিরিক্ত প্যাটার্ন</b></div>';
 for(const p of analysis.extra){
 html+=`
 <div class="tile" style="margin-top:5px">
