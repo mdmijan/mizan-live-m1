@@ -293,6 +293,12 @@ direction
 });
 }
 
+const extra=extraPatterns(rows);
+for(const p of extra){
+if(p.samples<MIN_SAMPLE)continue;
+candidates.push({length:p.length,pattern:p.name+': '+p.key,samples:p.samples,greenRate:p.greenRate,redRate:p.redRate,confidence:Math.max(p.greenRate,p.redRate),direction:p.greenRate>p.redRate?'GREEN':'RED'});
+}
+
 candidates.sort((a,b)=>
 b.confidence-a.confidence||
 b.samples-a.samples||
@@ -355,6 +361,7 @@ candleCount:rows.length,
 validSequences,
 patternCount:top.length,
 current,
+extra,
 candidates,
 best,
 signal,
@@ -363,6 +370,90 @@ greenVotes,
 redVotes,
 top:top.slice(0,100)
 };
+}
+
+/* ===== নতুন ১০টি ভিন্ন প্যাটার্ন ===== */
+function avgOf(rows,i,fn){
+let s=0;
+for(let j=i-10;j<i;j++)s+=fn(rows[j]);
+return s/10;
+}
+function bodyOf(c){return Math.abs(c.close-c.open);}
+function rangeOf(c){return c.high-c.low;}
+
+const EXTRA_PATTERNS=[
+{name:'বডি সাইজ',length:2,key:(r,i)=>{
+const a=avgOf(r,i,bodyOf);
+return [i-1,i].map(j=>color(r[j])+(bodyOf(r[j])>a?'বড়':'ছোট')).join('-');
+}},
+{name:'উইক রিজেকশন',length:2,key:(r,i)=>[i-1,i].map(j=>{
+const c=r[j];
+const up=c.high-Math.max(c.open,c.close);
+const down=Math.min(c.open,c.close)-c.low;
+return color(c)+(up>bodyOf(c)&&up>down?'↑':down>bodyOf(c)&&down>up?'↓':'•');
+}).join('-')},
+{name:'ক্লোজ পজিশন',length:2,key:(r,i)=>[i-1,i].map(j=>{
+const c=r[j];
+const x=rangeOf(c)?(c.close-c.low)/rangeOf(c):0.5;
+return color(c)+(x>0.67?'উপরে':x<0.33?'নিচে':'মাঝে');
+}).join('-')},
+{name:'এনগালফিং/হারামি',length:2,key:(r,i)=>{
+const a=r[i-1],b=r[i];
+const ah=Math.max(a.open,a.close),al=Math.min(a.open,a.close);
+const bh=Math.max(b.open,b.close),bl=Math.min(b.open,b.close);
+const type=bh>=ah&&bl<=al&&bh-bl>ah-al?'এনগালফ':bh<=ah&&bl>=al?'হারামি':'সাধারণ';
+return color(a)+color(b)+' '+type;
+}},
+{name:'ইনসাইড/আউটসাইড বার',length:2,key:(r,i)=>{
+const a=r[i-1],b=r[i];
+const h=b.high>a.high,l=b.low<a.low;
+return color(b)+' '+(h&&l?'আউটসাইড':h?'হায়ার-হাই':l?'লোয়ার-লো':'ইনসাইড');
+}},
+{name:'ব্রেকআউট',length:6,key:(r,i)=>{
+const prev=r.slice(i-5,i);
+const c=r[i];
+const type=c.close>Math.max(...prev.map(x=>x.high))?'উপরে ব্রেক':c.close<Math.min(...prev.map(x=>x.low))?'নিচে ব্রেক':'রেঞ্জে';
+return color(c)+' '+type;
+}},
+{name:'ট্রেন্ড অবস্থান',length:11,key:(r,i)=>{
+const now=avgOf(r,i+1,x=>x.close);
+const old=avgOf(r,i,x=>x.close);
+return color(r[i])+' '+(r[i].close>now?'গড়ের উপরে':'গড়ের নিচে')+' '+(now>old?'ঊর্ধ্বমুখী':'নিম্নমুখী');
+}},
+{name:'ভোলাটিলিটি',length:11,key:(r,i)=>{
+const x=rangeOf(r[i]),a=avgOf(r,i,rangeOf);
+return color(r[i])+' '+(x>a*1.5?'বিস্তৃত':x<a*0.7?'সংকুচিত':'স্বাভাবিক');
+}},
+{name:'টানা রঙ (স্ট্রিক)',length:5,key:(r,i)=>{
+const col=color(r[i]);
+let n=1;
+while(n<5&&color(r[i-n])===col)n++;
+return col+' x'+n;
+}},
+{name:'টিক অ্যাক্টিভিটি',length:11,key:(r,i)=>color(r[i])+' '+(r[i].ticks>avgOf(r,i,x=>x.ticks)?'বেশি টিক':'কম টিক')}
+];
+
+function extraPatterns(rows){
+const out=[];
+const last=rows.length-1;
+const usable=i=>i>=10&&continuous(rows,i-10,i)&&color(rows[i])!=='D';
+for(const def of EXTRA_PATTERNS){
+if(!usable(last))break;
+const key=def.key(rows,last);
+const s=newStat();
+for(let i=11;i<rows.length;i++){
+if(!continuous(rows,i-1,i)||!usable(i-1))continue;
+if(def.key(rows,i-1)!==key)continue;
+const o=color(rows[i]);
+s.n++;
+if(o==='G')s.g++;
+else if(o==='R')s.r++;
+else s.d++;
+}
+if(!s.n)continue;
+out.push({name:def.name,length:def.length,key,samples:s.n,green:s.g,red:s.r,draw:s.d,greenRate:100*s.g/s.n,redRate:100*s.r/s.n});
+}
+return out;
 }
 
 function signature(ticks){
@@ -535,6 +626,16 @@ html+=`
 <div class="tile" style="margin-top:5px">
 <b>${length} Candle Pattern: ${esc(p.key)}</b><br>
 Samples: ${p.n} · Green: ${p.green} · Red: ${p.red} · Draw: ${p.draw}<br>
+Green rate: ${pct(p.greenRate)} · Red rate: ${pct(p.redRate)}
+</div>`;
+}
+
+html+='<div style="margin-top:10px"><b>নতুন ১০টি প্যাটার্ন</b></div>';
+for(const p of analysis.extra){
+html+=`
+<div class="tile" style="margin-top:5px">
+<b>${esc(p.name)}: ${esc(p.key)}</b><br>
+Samples: ${p.samples} · Green: ${p.green} · Red: ${p.red} · Draw: ${p.draw}<br>
 Green rate: ${pct(p.greenRate)} · Red rate: ${pct(p.redRate)}
 </div>`;
 }
