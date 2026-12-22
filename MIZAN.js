@@ -329,8 +329,8 @@ reason='প্যাটার্নের সম্ভাবনা কম';
 }else if(agreement<2){
 reason='একাধিক প্যাটার্নের সমর্থন নেই';
 }else{
-signal=best.direction==='GREEN'?'BUY':'SELL';
-reason='একাধিক ঐতিহাসিক প্যাটার্ন সমর্থন করছে';
+signal=best.direction==='GREEN'?'SELL':'BUY'; /* উল্টো মোড */
+reason='উল্টো মোড: প্যাটার্ন যা বলছে তার বিপরীত সিগন্যাল';
 }
 }
 
@@ -514,6 +514,7 @@ const out=color(rows[i]);
 
 if(best&&continuous(rows,end,i)&&best.confidence>=MIN_CONFIDENCE&&(best.up?green:red)>=2){
 res.signals++;
+best.up=!best.up; /* উল্টো মোড */
 if(out==='D')res.draw++;
 else if((out==='G')===best.up){res.win++;streak=0;}
 else{res.loss++;streak++;res.maxLossStreak=Math.max(res.maxLossStreak,streak);}
