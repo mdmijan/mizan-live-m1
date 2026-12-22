@@ -1,1 +1,177 @@
-javascript:(()=>{'use strict';const ID='qcp';document.getElementById(ID)?.remove();let TF=60,PAIR='',TICKS=[],STORE=null,MIN=false,RAF=0,LAST='',AUTO=true;const $=id=>document.getElementById(id);const norm=s=>(s||'').toLowerCase().replace(/\s+/g,'').replace(/minute|minutes/g,'m');function store(){let root=document.querySelector('#graph');if(!root)return null;let nodes=[root,...root.querySelectorAll('*')];for(let el of nodes)for(let k of Object.keys(el)){if(!k.startsWith('__react'))continue;for(let f=el[k];f;f=f.return){let v=f.memoizedProps?.store;if(v?.getState)return v;for(let h=f.memoizedState;h;h=h.next){let x=h.memoizedState,s=x?.[1]?.[0]||x?.store||x;if(s?.getState)return s}}}return null}function detect(st){let g=st?.chartSettings?.chartById?.graph;if(!g)return 0;let objects=[g,g.settings,st.chartSettings];for(let o of objects)if(o&&typeof o==='object')for(let k of Object.keys(o)){if(!/time.?frame|interval|period|duration|candle.?time/i.test(k))continue;let v=o[k],s=norm(String(v));if(v===300||s==='5m'||s==='m5'||s==='5')return 300;if(v===60||s==='1m'||s==='m1'||s==='1')return 60}let els=[...document.querySelectorAll('button,[role=button],[role=tab]')].filter(e=>!e.closest('#'+ID));for(let e of els){let s=norm(e.innerText||e.textContent);let active=e.getAttribute('aria-selected')==='true'||e.getAttribute('aria-pressed')==='true'||/active|selected|current/i.test(e.className+'');if(active){if(['5m','m5','5minute'].includes(s))return 300;if(['1m','m1','1minute'].includes(s))return 60}}return 0}function clickChart(tf){let names=tf===60?['1m','1 min','1 minute','m1']:['5m','5 min','5 minutes','m5'];let els=[...document.querySelectorAll('button,[role=button],[role=tab],div,span')].filter(e=>!e.closest('#'+ID)&&e.children.length<3&&names.includes(norm(e.innerText||e.textContent)));els.sort((a,b)=>a.getBoundingClientRect().width-b.getBoundingClientRect().width);if(els[0]){els[0].click();return true}return false}const p=document.createElement('div');p.id=ID;p.style.cssText='position:fixed;z-index:2147483647;top:8px;left:4px;width:min(96vw,520px);background:rgba(5,12,18,.94);color:#d8f5e4;border:1px solid #42636a;border-radius:9px;padding:7px;font:12px monospace;box-shadow:0 3px 18px #0009;touch-action:pan-y';p.innerHTML='<div id="qhead" style="display:flex;align-items:center;gap:7px;cursor:move;font-weight:bold;color:#8cff9b"><span style="flex:1">QTICK · M1 / M5</span><span id="qpair">---</span><button id="qmin">−</button><button id="qclose">×</button></div><div id="qbody"><div style="display:flex;gap:5px;margin:7px 0"><button id="qm1">M1 · 60s</button><button id="qm5">M5 · 300s</button><span id="qsource" style="margin-left:auto;color:#9baeb5">AUTO</span></div><div style="display:flex;justify-content:space-between;gap:5px"><span>COUNTDOWN <b id="qcd">--:--</b></span><span>CANDLES <b id="qnum">0</b></span><span>TICKS <b id="qticks">0</b></span></div><canvas id="qc" style="width:100%;height:250px;display:block;margin-top:5px"></canvas><div style="display:flex;justify-content:space-between;gap:5px;margin-top:5px"><span>SIGNAL <b id="qsig">WAIT</b></span><span>CONF <b id="qconf">--</b></span><span>BT <b id="qbt">0/0</b></span></div><div id="qinfo" style="margin-top:5px;color:#9db0b8">Waiting for chart data...</div></div>';document.body.appendChild(p);for(let id of ['qm1','qm5'])$(id).style.cssText='background:#20343b;color:#dff;border:1px solid #52747b;border-radius:5px;padding:5px 12px;font-weight:bold';$('qclose').onclick=()=>{cancelAnimationFrame(RAF);p.remove()};$('qmin').onclick=()=>{MIN=!MIN;$('qbody').style.display=MIN?'none':'block';$('qmin').textContent=MIN?'+':'−'};function setTF(tf,fromChart=false){TF=tf;AUTO=!fromChart;if(!fromChart)clickChart(tf);$('qm1').style.background=tf===60?'#16834b':'#20343b';$('qm5').style.background=tf===300?'#16834b':'#20343b';$('qsource').textContent=fromChart?'CHART':'DASHBOARD';draw()}$('qm1').onclick=()=>setTF(60);$('qm5').onclick=()=>setTF(300);let drag=null,ox=0,oy=0;$('qhead').addEventListener('pointerdown',e=>{if(e.target.tagName==='BUTTON')return;drag=true;ox=e.clientX-p.offsetLeft;oy=e.clientY-p.offsetTop;p.setPointerCapture(e.pointerId)});$('qhead').addEventListener('pointermove',e=>{if(!drag)return;p.style.left=Math.max(0,e.clientX-ox)+'px';p.style.top=Math.max(0,e.clientY-oy)+'px'});$('qhead').addEventListener('pointerup',()=>drag=false);function getTicks(st){let g=st?.chartSettings?.chartById?.graph;if(!g)return[];let pair=g.symbol||'';if(pair&&pair!==PAIR){PAIR=pair;TICKS=[];LAST=''}let h=Array.isArray(g.historyPoints)?g.historyPoints:[];let q=st.quotes?.quoteBySymbol?.[pair];let a=h.concat(TICKS);if(q){let t=Number(q.time),v=Number(q.price);if(t>0&&Number.isFinite(v)){if(t>1e11)t/=1000;let key=t+'_'+v;if(key!==LAST){TICKS.push({time:t,value:v});if(TICKS.length>50000)TICKS.splice(0,10000);LAST=key}}}let out=[],seen=new Set();for(let x of a){let t=Number(x.time??x.timestamp??x.t),v=Number(x.value??x.price??x.close??x.y);if(t>1e11)t/=1000;if(t>0&&Number.isFinite(v)){let k=t+'_'+v;if(!seen.has(k)){seen.add(k);out.push({time:t,value:v})}}}out.sort((a,b)=>a.time-b.time);return out}function candles(ticks,sec){let map=new Map;for(let x of ticks){let start=Math.floor(x.time/sec)*sec,c=map.get(start);if(!c)map.set(start,c={t:start,o:x.value,h:x.value,l:x.value,c:x.value,p:[x.value]});else{c.h=Math.max(c.h,x.value);c.l=Math.min(c.l,x.value);c.c=x.value;c.p.push(x.value)}}return[...map.values()].sort((a,b)=>a.t-b.t)}function score(a){if(a.length<16)return 0;let c=a.map(x=>x.c),ema=(arr,n)=>{let k=2/(n+1),v=arr[0];for(let x of arr.slice(1))v=x*k+v*(1-k);return v};let e5=ema(c.slice(-25),5),e13=ema(c.slice(-35),13),r=a.slice(-10).reduce((s,x)=>s+x.h-x.l,0)/10||1;let q=(e5-e13)/r*2+(c.at(-1)-c.at(-5))/r;let up=0,down=0;for(let i=c.length-14;i<c.length-1;i++){let d=c[i+1]-c[i];if(d>0)up+=d;else down-=d}let rs=down===0?100:100-100/(1+up/down);q+=(rs-50)/25;let last=a.at(-1),body=(last.c-last.o)/(last.h-last.l||1);q+=body*.7;let streak=0;for(let i=a.length-1;i>0;i--){let d=Math.sign(a[i].c-a[i].o),prev=Math.sign(a[i-1].c-a[i-1].o);if(!d||d!==prev)break;streak+=d}q+=streak*.35;return Math.max(-8,Math.min(8,q))}function draw(){let st;try{st=STORE?.getState()}catch(e){}if(!st){STORE=store();try{st=STORE?.getState()}catch(e){}}if(!st){$('qinfo').textContent='Chart store not detected';return}let actual=detect(st);if(actual&&actual!==TF){TF=actual;$('qsource').textContent='CHART AUTO'}$('qm1').style.background=TF===60?'#16834b':'#20343b';$('qm5').style.background=TF===300?'#16834b':'#20343b';let ticks=getTicks(st),a=candles(ticks,TF),last=a.at(-1),now=Date.now()/1000,remain=last?Math.max(0,TF-(now%TF)):TF;$('qpair').textContent=PAIR||'---';$('qcd').textContent=String(Math.floor(remain/60)).padStart(2,'0')+':'+String(Math.floor(remain%60)).padStart(2,'0');$('qnum').textContent=a.length;$('qticks').textContent=last?.p.length||0;if(!last){$('qinfo').textContent='Waiting for tick history';return}let q=score(a),sig=q>.45?'UP':q<-.45?'DOWN':'WAIT',conf=Math.round(50+Math.min(5,Math.abs(q))*9);let wins=0,loss=0;for(let i=16;i<a.length-1;i++){let z=score(a.slice(0,i));if(Math.abs(z)<.45)continue;let d=Math.sign(a[i+1].c-a[i+1].o),s=Math.sign(z);if(d===s)wins++;else loss++}$('qsig').textContent=sig;$('qsig').style.color=sig==='UP'?'#54ff8b':sig==='DOWN'?'#ff6a6a':'#ffd36b';$('qconf').textContent=sig==='WAIT'?'--':conf+'%';$('qbt').textContent=wins+'/'+loss;$('qinfo').textContent=(TF===60?'M1':'M5')+' · '+ticks.length+' ticks · '+a.length+' candles · '+(last.c).toFixed(5);let cv=$('qc'),r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1,w=Math.max(300,r.width),h=250;cv.width=w*dpr;cv.height=h*dpr;let x=cv.getContext('2d');x.scale(dpr,dpr);x.clearRect(0,0,w,h);let data=a.slice(-32),lo=Math.min(...data.map(c=>c.l)),hi=Math.max(...data.map(c=>c.h)),pad=(hi-lo)*.12||.0001;lo-=pad;hi+=pad;let Y=v=>h-20-(v-lo)/(hi-lo)*(h-35),step=w/data.length,cw=Math.max(3,step*.48);x.font='10px monospace';x.fillStyle='#71868d';for(let i=0;i<5;i++){let y=12+i*(h-30)/4;x.strokeStyle='#24353b';x.beginPath();x.moveTo(0,y);x.lineTo(w,y);x.stroke()}let prev=null,level=null,dir=null;data.forEach((c,i)=>{let xx=i*step+step/2,green=c.c>=c.o,nd=green?1:-1,top=Y(Math.max(c.o,c.c)),bot=Y(Math.min(c.o,c.c));x.strokeStyle=green?'#43e88a':'#ff626b';x.fillStyle=x.strokeStyle;x.beginPath();x.moveTo(xx,Y(c.h));x.lineTo(xx,Y(c.l));x.stroke();x.fillRect(xx-cw/2,top,cw,Math.max(1,bot-top));let up=0,dn=0;for(let j=1;j<c.p.length;j++){if(c.p[j]>c.p[j-1])up++;else if(c.p[j]<c.p[j-1])dn++}x.fillStyle='#61e9a0';x.fillText(up,xx-cw/2,Y(c.h)-4);x.fillStyle='#ff8585';x.fillText(dn,xx-cw/2,Y(c.l)+12);if(dir!==null&&nd!==dir)level=prev;x.strokeStyle='#f5d76e';x.setLineDash([3,3]);if(level!==null){x.beginPath();x.moveTo(xx-step/2,Y(level));x.lineTo(xx+step/2,Y(level));x.stroke()}x.setLineDash([]);dir=nd;prev=c.c});x.strokeStyle='#fff';x.setLineDash([4,4]);x.beginPath();x.moveTo(w-step/2,0);x.lineTo(w-step/2,h);x.stroke();x.setLineDash([])}function loop(){draw();RAF=requestAnimationFrame(()=>setTimeout(loop,1000))}setTF(60,true);loop()})();
+// qtick — সবুজ/লাল টিক + ৩ ক্যান্ডেল স্ট্র্যাটেজি + অতীত/লাইভ উইন রেট (2026-12-22)
+// Timeframe: Quotex চার্টে 1m সিলেক্ট করলে ১ মিনিটের, 5m সিলেক্ট করলে ৫ মিনিটের ক্যান্ডেলের টিক।
+// চার্টের timeframe অটো ধরার চেষ্টা হয়; না পারলে প্যানেলের [1m] [5m] বোতামে হাতে বদলানো যায়।
+// উপরে সবুজ টিক (lime), নিচে লাল টিক (#f88)। সবুজ+লাল = মোট টিক।
+// নিয়ম — শুধু ব্যবহারকারীর নিজের নিয়ম (শেষ ৩ শেষ-হওয়া, একটানা ক্যান্ডেল):
+//  সবুজ টিক বাড়ছে (g1<g2<g3) + অন্তত ২ সবুজ ক্যান্ডেল -> UP
+//  লাল টিক বাড়ছে (r1<r2<r3) + অন্তত ২ লাল ক্যান্ডেল -> DOWN
+//  নইলে WAIT। টিক কমা (falling/DEC) দিয়ে কোনো সিগনাল নয়।
+//  উদাহরণ: 30/52, 35/45, 44/40 -> UP। সবুজ 72,75,58 -> WAIT।
+// ন্যূনতম টিক: 1m ক্যান্ডেলে >=30, 5m ক্যান্ডেলে >=50 (পুরনো sampled ডাটা বাদ দিতে)।
+// অতীত = লোড হওয়া পুরনো ক্যান্ডেলের হিসাব (in-sample, প্রমাণ নয়)।
+// লাইভ = সিগনালের আসল ফল (localStorage, পেয়ার + timeframe অনুযায়ী আলাদা)।
+// পুরনো 1m লগ আগের জায়গাতেই থাকে; পুরনো DEC সিগনাল মোছা হয় না, হিসাবে গোনা হয় না।
+// Doji জয় নয়, আলাদা গোনা। 80% পেআউটে ব্রেক-ইভেন 55.6%। ডেমো টেস্টের জন্য।
+(()=>{try{
+let{max:A,min:Z,abs:B,floor:F}=Math,D=document,W=innerWidth*.96-10|0,H=innerHeight*.55-34|0,d=D.createElement('div');
+D.getElementById('qcp')?.remove();d.id='qcp';
+d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:1px solid lime;font:11px monospace;touch-action:none;width:'+(W+2)+'px';
+d.innerHTML='<b id=qi style="font-size:15px">qtick</b><span id=qt style=float:right;color:#ff0>--</span><button id=qx style=float:right>x</button><button id=qr style=float:right>R</button>'
++'<div><button id=qauto>অটো</button> <button id=q1>1m</button> <button id=q5>5m</button> <span id=qsrc style="color:#bbb"></span></div>'
++'<div id=qs style="font-size:12px;color:#ff0"></div><div id=qd style="font-size:10px;color:#bbb;line-height:1.35"></div><canvas id=qc width='+W+' height='+H+' style=display:block>';
+D.body.append(d);
+let c=d.children,I=c[0],T=c[1],TFROW=c[4],ST=c[5],DT=c[6],x=c[7].getContext('2d'),
+BA=TFROW.children[0],B1=TFROW.children[1],B5=TFROW.children[2],SRC=TFROW.children[3],
+S,Y,PF,L=[],j,K='',n=0,R,CM=0,PR='',TF=60,MAN=0,DET=0,
+E=s=>I.textContent=s,V=setInterval(U,500);
+c[2].onclick=()=>{clearInterval(V);d.remove()};
+c[3].onclick=()=>{if(PR&&confirm((TF==300?'5m':'1m')+' LIVE হিসাব মুছে নতুন করে শুরু করবে?')){
+ localStorage.setItem(logKey(PR,TF),JSON.stringify({s:CM,l:[]}));U()}};
+BA.onclick=()=>{MAN=0;U()};B1.onclick=()=>{MAN=60;U()};B5.onclick=()=>{MAN=300;U()};
+d.ontouchstart=e=>{let t=e.touches[0],r=d.getBoundingClientRect();
+ if(e.target.tagName!='BUTTON')R=[t.clientX-r.left,t.clientY-r.top]};
+d.ontouchmove=e=>{if(R){let t=e.touches[0];d.style.left=t.clientX-R[0]+'px';
+ d.style.top=t.clientY-R[1]+'px';e.preventDefault()}};
+d.ontouchend=()=>R=0;
+function logKey(m,tf){return tf==300?'qtick3-5m:'+m:'qtick3:'+m} // 1m = পুরনো key, লগ অক্ষত
+// timeframe মান পড়া: 60/300 সেকেন্ড, 1/5 মিনিট, '1m'/'5m'/'M1'/'M5'/'300' ইত্যাদি
+function parseTF(v){
+ if(v==null)return 0;
+ if(typeof v=='number'){if(v==60||v==1)return 60;if(v==300||v==5)return 300;return 0}
+ let s=String(v).trim().toLowerCase();
+ if(s=='60'||s=='1'||s=='1m'||s=='m1'||s=='1min'||s=='60s')return 60;
+ if(s=='300'||s=='5'||s=='5m'||s=='m5'||s=='5min'||s=='300s')return 300;
+ return 0;
+}
+// কোনো object-এর timeframe-জাতীয় ঘর খোঁজা (এক স্তর ভেতর পর্যন্ত)
+function findTF(o,depth){
+ if(!o||typeof o!='object'||depth<0)return 0;
+ for(let k of Object.keys(o)){
+  if(/period|interval|timeframe|time_frame|resolution|candle/i.test(k)){
+   let v=parseTF(o[k]);if(v)return v;
+   if(o[k]&&typeof o[k]=='object'){v=findTF(o[k],depth-1);if(v)return v}
+  }
+ }
+ if(depth>0)for(let k of Object.keys(o)){
+  if(o[k]&&typeof o[k]=='object'&&!Array.isArray(o[k])){
+   let v=findTF(o[k],depth-1);if(v)return v}}
+ return 0;
+}
+function G(){let r=D.querySelector('#graph');if(!r)return;
+ for(let e of[r,...r.querySelectorAll('*')])
+  for(let k of Object.keys(e))
+   if(k.startsWith('__react'))
+    for(let f=e[k];f;f=f.return){
+     Y=f.memoizedProps?.symbol||Y;
+     PF=findTF(f.memoizedProps,1)||PF;
+     for(let h=f.memoizedState;h;h=h.next){
+      let v=h.memoizedState,s=v?.[1]?.[0];
+      if(s?.getState)return s;
+      if(v?.getState)return v;
+     }
+    }
+}
+// pattern on 3 candles -> {dir:1|-1|0, pats:[names]}
+function PA(a,b,c,tf,minN){
+ if(b.time-a.time!=tf||c.time-b.time!=tf||a.n<minN||b.n<minN||c.n<minN)return{dir:0,pats:[]};
+ let gr=[a,b,c].filter(k=>k.c>k.o).length,rd=[a,b,c].filter(k=>k.c<k.o).length,p=[];
+ if(a.g<b.g&&b.g<c.g&&gr>=2)p.push(['সবুজ-বাড়া',1]);
+ if(a.r<b.r&&b.r<c.r&&rd>=2)p.push(['লাল-বাড়া',-1]);
+ let up=p.some(k=>k[1]>0),dn=p.some(k=>k[1]<0);
+ return{dir:up&&dn?0:up?1:dn?-1:0,pats:p,conf:up&&dn};
+}
+let pc=(w,t)=>t?Math.round(w/t*100)+'%':'-';
+function U(){try{
+ if(++n%4<1||!S)S=G()||S;if(!S)return E('NO STORE');
+ let t=S.getState(),g=t.chartSettings.chartById.graph,m=Y||g.symbol,h=g.historyPoints,q=t.quotes.quoteBySymbol[m];
+ if(!m||!h||!q)return E('NO DATA');
+ if(j!=m){j=m;L=[];K=''}PR=m;
+ // timeframe: হাতে বাছা থাকলে সেটা, নইলে চার্ট থেকে অটো, নইলে 1m
+ DET=findTF(g,2)||findTF(t.chartSettings,2)||PF||0;
+ TF=MAN||DET||60;
+ let tf=TF,minN=tf==300?50:30,tfName=tf==300?'5m':'1m';
+ [BA,B1,B5].forEach((b,i)=>{let on=(i==0&&!MAN)||(i==1&&MAN==60)||(i==2&&MAN==300);
+  b.style.background=on?'lime':'#222';b.style.color=on?'#000':'#fff'});
+ SRC.textContent=tfName+(MAN?' (হাতে)':DET?' (অটো)':' (অটো পাওয়া যায়নি, 1m)');
+ let a=q.time>1e11?q.time/1000:+q.time,rem=tf-(F(a)%tf),k=a+'_'+q.price,O={},e={};
+ CM=F(a/tf)*tf;
+ T.textContent=F(rem/60)+':'+((rem%60)<10?'0':'')+(rem%60);
+ if(k!=K){K=k;L.push({time:a,value:+q.price})}
+ h.concat(L).forEach(p=>{let t=p.time>1e11?p.time/1000:+p.time,v=+p.value;
+  if(!isFinite(t+v)||v<=0||e[t+'_'+v])return;e[t+'_'+v]=1;
+  let k=F(t/tf)*tf,c=O[k]||(O[k]={time:k,o:v,h:v,l:v,c:v,n:0,p:[],g:0,r:0});
+  c.h=A(c.h,v);c.l=Z(c.l,v);c.n++;c.p.push([t,v])});
+ let b=Object.values(O).sort((a,c)=>a.time-c.time);
+ let p,z=1;
+ b.forEach((c,i)=>{c.p.sort((a,b)=>a[0]-b[0]);c.c=c.p[c.p.length-1][1];
+  c.o=i?b[i-1].c:c.p[0][1];c.h=A(c.h,c.o,c.c);c.l=Z(c.l,c.o,c.c);
+  c.p.forEach(q=>{let v=q[1];if(p!=null)v>p?z=1:v<p&&(z=0);z?c.g++:c.r++;p=v})});
+ let done=b.filter(c=>c.time<CM),last3=done.slice(-3);
+ // ---- অতীত (backtest) ----
+ let bt={w:0,l:0,d:0},pp={};
+ ['সবুজ-বাড়া','লাল-বাড়া'].forEach(s=>pp[s]={w:0,t:0});
+ for(let i=2;i<done.length-1;i++){
+  let r=PA(done[i-2],done[i-1],done[i],tf,minN),nx=done[i+1];
+  if(!r.dir||nx.time-done[i].time!=tf)continue;
+  let res=nx.c==nx.o?0:((nx.c>nx.o)==(r.dir>0)?1:-1);
+  res>0?bt.w++:res<0?bt.l++:bt.d++;
+  r.pats.forEach(s=>{pp[s[0]].t++;if(res>0)pp[s[0]].w++});
+ }
+ let btT=bt.w+bt.l+bt.d;
+ // ---- এখনকার সিগনাল + লাইভ লগ (timeframe অনুযায়ী আলাদা) ----
+ let sig=last3.length==3?PA(last3[0],last3[1],last3[2],tf,minN):{dir:0,pats:[]};
+ if(last3.length==3&&last3[2].time+tf!=CM)sig={dir:0,pats:[]};
+ let key=logKey(m,tf),db;
+ try{db=JSON.parse(localStorage.getItem(key))}catch(_){}
+ if(!db||!db.l){db={s:CM,l:[]};localStorage.setItem(key,JSON.stringify(db))}
+ let dirty=0;
+ if(sig.dir&&CM>=db.s&&!db.l.some(s=>s.t==CM)){
+  db.l.push({t:CM,dir:sig.dir,p:sig.pats.map(s=>s[0]).join('+'),
+   g:last3.map(c=>c.g),r:last3.map(c=>c.r),o:null});dirty=1}
+ db.l.forEach(s=>{if(s.o==null&&s.t<CM){let cd=b.find(c=>c.time==s.t);
+  if(cd){s.o=cd.c==cd.o?0:((cd.c>cd.o)==(s.dir>0)?1:-1);dirty=1}}});
+ if(dirty)localStorage.setItem(key,JSON.stringify(db));
+ let okLog=s=>{let p=String(s.p||'');
+   if(p.includes('INC')||p.includes('বাড়া'))return 1;
+   if(p.includes('DEC'))return 0;
+   if(s.dir>0&&s.g&&s.g[0]<s.g[1]&&s.g[1]<s.g[2])return 1;
+   if(s.dir<0&&s.r&&s.r[0]<s.r[1]&&s.r[1]<s.r[2])return 1;
+   return 0};
+ let live=db.l.filter(okLog),excl=db.l.length-live.length;
+ let lw=live.filter(s=>s.o>0).length,ll=live.filter(s=>s.o<0).length,
+     ld=live.filter(s=>s.o==0).length,lt=lw+ll+ld,pend=live.length-lt;
+ // ---- header ----
+ let nums=last3.length==3?' G '+last3.map(c=>c.g).join('/')+' R '+last3.map(c=>c.r).join('/'):'';
+ E('['+tfName+'] '+(sig.dir>0?'UP ↑':sig.dir<0?'DOWN ↓':sig.conf?'WAIT (দুই দিক)':'WAIT')+
+   (sig.pats.length?' '+sig.pats.map(s=>s[0]).join('+'):'')+nums);
+ I.style.color=sig.dir>0?'lime':sig.dir<0?'#f88':'#fff';
+ ST.textContent='অতীত '+bt.w+'/'+btT+' '+pc(bt.w,btT)+' · লাইভ '+lw+'/'+lt+' '+pc(lw,lt)+
+  ' (হার '+ll+(ld?' doji '+ld:'')+(pend?' চলছে '+pend:'')+')'+
+  (excl?' · পুরনো ভুল-নিয়মের '+excl+'টা বাদ':'');
+ DT.textContent=Object.keys(pp).map(s=>s+' '+pp[s].w+'/'+pp[s].t+' '+pc(pp[s].w,pp[s].t)).join(' · ')+
+  ' | '+tfName+' ক্যান্ডেল '+done.filter(c=>c.n>=minN).length+' (টিক>='+minN+')'+
+  ' · চার্ট TF '+(DET?(DET==300?'5m':'1m'):'পাওয়া যায়নি')+
+  ' · ব্রেক-ইভেন 55.6% (80% পেআউট)'+
+  (btT<30?' · অতীতের নমুনা কম':'')+' · অতীত প্রমাণ নয়, ডেমো';
+ // ---- chart ----
+ let Q=b.slice(-30);m=Q.length;if(!m)return;
+ x.clearRect(0,0,W,H);
+ let u=A(...Q.map(c=>c.h)),v=Z(...Q.map(c=>c.l));if(u==v){u+=.0001;v-=.0001}
+ let w=W-56,y=s=>42+(u-s)/(u-v)*(H-92),s=w/m,
+ J=(a,b,c,e)=>{x.beginPath();x.moveTo(a,b);x.lineTo(c,e);x.stroke()};
+ x.lineWidth=1;x.strokeStyle='orange';
+ for(let a=1;a<m;a++){let c=Q[a-1],e=Q[a],g=c.c>=c.o;if(g==(e.c>=e.o))continue;
+  let t=g?A(c.c,e.o):Z(c.c,e.o),r=w;
+  for(let b=a+1;b<m;b++)if(g?A(Q[b].o,Q[b].c)>t:Z(Q[b].o,Q[b].c)<t){r=s*b+s/2;break}
+  J(s*(a-1)+s/2,y(t),r,y(t))}
+ x.strokeStyle='#666';x.setLineDash([4,4]);J(w-s/2,0,w-s/2,H);x.setLineDash([]);
+ x.font='bold 10px Arial';x.textAlign='center';x.fillStyle='#ff0';x.fillText('LIVE',W-28,14);
+ if(sig.dir){x.font='bold 20px Arial';x.fillStyle=sig.dir>0?'lime':'#f88';
+  x.fillText(sig.dir>0?'↑':'↓',W-28,42);x.font='bold 10px Arial'}
+ let N=(t,a,b,c)=>{x.lineWidth=3;x.strokeStyle='#000';x.strokeText(t,a,b);x.fillStyle=c;x.fillText(t,a,b)};
+ Q.forEach((c,i)=>{let a=s*i+s/2,o=i%2*11;
+  x.lineWidth=1;x.strokeStyle=x.fillStyle=c.c>=c.o?'lime':'red';J(a,y(c.h),a,y(c.l));
+  let t=y(A(c.o,c.c));x.fillRect(a-2.5,t,5,A(2,y(Z(c.o,c.c))-t));
+  N(c.g,a,A(10,y(c.h)-4-o),'lime');N(c.r,a,Z(H-3,y(c.l)+13+o),'#f88')});
+}catch(e){E(e.message)}}
+U()}catch(e){alert('qtick: '+e.message)}})();
