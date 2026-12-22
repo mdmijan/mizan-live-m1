@@ -475,6 +475,81 @@ out.push({name:def.name,length:def.length,key,samples:s.n,green:s.g,red:s.r,draw
 return out;
 }
 
+/* ===== ব্যাকটেস্ট: প্রতিটা ক্যান্ডেলে শুধু আগের ডেটা দিয়ে সিগন্যাল যাচাই ===== */
+function backtest(rows){
+const stats=new Map();
+const res={signals:0,win:0,loss:0,draw:0,maxLossStreak:0};
+let streak=0;
+
+for(let i=1;i<rows.length;i++){
+const end=i-1;
+const active=[];
+
+for(let length=1;length<=MAX_PATTERN;length++){
+const key=pattern(rows,end,length);
+if(key)active.push({id:'L'+length+'|'+key,length,learn:continuous(rows,i-length,i)});
+}
+
+EXTRA_PATTERNS.forEach((def,k)=>{
+const lag=def.lag||0;
+if(end<10+lag||!continuous(rows,end-10-lag,end)||color(rows[end])==='D')return;
+active.push({id:'E'+k+'|'+def.key(rows,end),length:def.length,learn:end>=10&&continuous(rows,end,i)});
+});
+
+let best=null;
+let green=0;
+let red=0;
+for(const a of active){
+const s=stats.get(a.id);
+if(!s||s.n<MIN_SAMPLE)continue;
+const confidence=100*Math.max(s.g,s.r)/s.n;
+const up=s.g>s.r;
+if(up)green++;else red++;
+if(!best||confidence>best.confidence||(confidence===best.confidence&&(s.n>best.n||(s.n===best.n&&a.length>best.length)))){
+best={confidence,n:s.n,length:a.length,up};
+}
+}
+
+const out=color(rows[i]);
+
+if(best&&continuous(rows,end,i)&&best.confidence>=MIN_CONFIDENCE&&(best.up?green:red)>=2){
+res.signals++;
+if(out==='D')res.draw++;
+else if((out==='G')===best.up){res.win++;streak=0;}
+else{res.loss++;streak++;res.maxLossStreak=Math.max(res.maxLossStreak,streak);}
+}
+
+for(const a of active){
+if(!a.learn)continue;
+let s=stats.get(a.id);
+if(!s){s=newStat();stats.set(a.id,s);}
+s.n++;
+if(out==='G')s.g++;
+else if(out==='R')s.r++;
+else s.d++;
+}
+}
+
+const decided=res.win+res.loss;
+res.winRate=decided?100*res.win/decided:0;
+return res;
+}
+
+function backtestHtml(b){
+const decided=b.win+b.loss;
+let verdict='এখনো যথেষ্ট সিগন্যাল নেই (কমপক্ষে ১০০ দরকার)';
+if(decided>=100)verdict=b.winRate>58?'অতীতে ৫৮% এর ওপরে, তবু ডেমোতে যাচাই করুন':'লাভ করার মতো সুবিধা দেখা যাচ্ছে না, টাকা লাগাবেন না';
+return `
+<div class="tile" style="margin-top:7px;border:1px solid #d99a00">
+<b>আসল যাচাই (BACKTEST)</b><br>
+সিগন্যাল: ${b.signals} · জিত: ${b.win} · হার: ${b.loss} · ড্র: ${b.draw}<br>
+<b>জয়ের হার: ${decided?pct(b.winRate):'—'}</b><br>
+টানা সর্বোচ্চ হার: ${b.maxLossStreak}<br>
+৮০% পেআউটে সমান থাকতে লাগে: 55.6%<br>
+<span class="muted">${verdict}. RANDOM সিগন্যাল এই হিসাবে নেই।</span>
+</div>`;
+}
+
 function signature(ticks){
 if(!ticks.length)return '';
 const a=ticks[0];
@@ -590,6 +665,9 @@ $('head').addEventListener('pointerup',()=>drag=false);
 $('head').addEventListener('pointercancel',()=>drag=false);
 }
 
+let randomTime=0;
+let randomPick='';
+
 function render(pair,source,tickCount,candles,analysis,truncated){
 $('status').innerHTML=`
 <b>PAIR:</b> ${esc(pair)}<br>
@@ -609,17 +687,30 @@ signalColor='#e34e5c';
 signalText='SELL · RED';
 }
 
+/* প্যাটার্ন থেকে সিগন্যাল না এলে র‍্যান্ডম অনুমান, প্রতি ক্যান্ডেলে একবার */
+const isRandom=analysis.signal==='WAIT';
+if(isRandom){
+const t=candles[candles.length-1].time;
+if(t!==randomTime){
+randomTime=t;
+randomPick=Math.random()<0.5?'BUY':'SELL';
+}
+signalColor='#d99a00';
+signalText='RANDOM: '+randomPick;
+}
+
 $('signal').innerHTML=`
 <div style="background:#1a293d;border:1px solid ${signalColor};border-radius:9px;padding:12px;text-align:center">
 <div style="font-size:10px;color:#aab8ca">NEXT 1-MINUTE CANDLE</div>
 <div style="font-size:23px;font-weight:bold;color:${signalColor};margin:5px">${signalText}</div>
+${isRandom?'<div><b>এটি প্যাটার্ন নয়, শুধু টস করার মতো অনুমান (৫০/৫০)</b></div>':''}
 ${best?`
 <div>Pattern: <b>${esc(best.pattern)}</b> · Length ${best.length}</div>
 <div>Historical samples: <b>${best.samples}</b></div>
 <div>Green: ${pct(best.greenRate)} · Red: ${pct(best.redRate)}</div>
 <div>Matching patterns agreeing: ${analysis.candidates.filter(x=>x.direction===best.direction).length}</div>
 `:'পর্যাপ্ত ঐতিহাসিক প্যাটার্ন পাওয়া যায়নি'}
-<div class="muted" style="margin-top:5px">${esc(analysis.reason)}</div>
+<div class="muted" style="margin-top:5px">${esc(isRandom?'র‍্যান্ডম অনুমান: '+analysis.reason:analysis.reason)}</div>
 </div>
 `;
 
@@ -671,6 +762,7 @@ Green: ${pct(p.greenRate)} · Red: ${pct(p.redRate)}
 }
 
 $('patterns').innerHTML=html;
+$('stats').innerHTML+=backtestHtml(analysis.backtest);
 }
 
 function run(){
@@ -714,6 +806,7 @@ return;
 }
 
 const analysis=analyse(candles);
+analysis.backtest=backtest(candles);
 const pair=selected.pair||'AUTO DETECTED';
 lastPair=pair;
 lastCandles=candles;
