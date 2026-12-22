@@ -1,147 +1,216 @@
-javascript:(async()=>{
+javascript:(()=>{
 'use strict';
-const ID='mizan-deep-fiber-v4';
+
+const ID='mizan-targeted-scanner-v5';
 document.getElementById(ID)?.remove();
+
 const box=document.createElement('div');
 box.id=ID;
-box.style.cssText='position:fixed;z-index:2147483647;top:55px;left:5px;width:320px;max-height:80vh;overflow:auto;background:rgba(8,17,29,.97);color:#eee;border:1px solid #3999d5;border-radius:10px;padding:11px;font:12px Arial;box-shadow:0 5px 25px #0009';
+box.style.cssText='position:fixed;z-index:2147483647;top:60px;left:5px;width:320px;max-height:78vh;overflow:auto;background:rgba(8,17,29,.97);color:#eee;border:1px solid #3999d5;border-radius:10px;padding:11px;font:12px Arial;box-shadow:0 5px 25px #0009';
 document.documentElement.appendChild(box);
-let report={},samples=[],seconds=30,active=true;
-const safe=(f,d=null)=>{try{return f()}catch(e){return d}};
-const add=(o,k)=>{if(o&&!o[k])return;};
-const type=v=>Array.isArray(v)?'array':v===null?'null':typeof v;
-const summary=o=>{
-if(!o||typeof o!=='object')return null;
-const keys=safe(()=>Object.keys(o),[]);
-const arrays=[];
-for(const k of keys.slice(0,300)){
-const v=safe(()=>o[k]);
-if(Array.isArray(v))arrays.push({key:k,length:v.length,itemKeys:v.length&&v[0]&&typeof v[0]==='object'?safe(()=>Object.keys(v[0]),[]):[]});
-}
-return {type:type(o),keys:keys.slice(0,150),arrays};
-};
-const reactScan=()=>{
-const roots=[];
-const els=[...document.querySelectorAll('*')].slice(0,12000);
-const seen=new WeakSet();
-let count=0;
+
+let samples=[],report={},seconds=20,active=true;
+const safe=(fn,d=null)=>{try{return fn()}catch(e){return d}};
+const graph=()=>document.querySelector('#graph');
+
+function getRoots(){
+const g=graph();
+if(!g)return [];
+const roots=[],seen=new Set();
+const els=[g,...g.querySelectorAll('*')].slice(0,3000);
 for(const el of els){
 for(const k of Object.keys(el)){
 if(!k.startsWith('__react'))continue;
 const f=safe(()=>el[k]);
+if(f&&typeof f==='object'&&!seen.has(f)){
+seen.add(f);
+roots.push({fiber:f,element:el,key:k});
+}
+}
+}
+return roots;
+}
+
+function scanFiber(){
+const roots=getRoots();
+const queue=roots.map(x=>x.fiber);
+const seen=new WeakSet();
+const nodes=[];
+let count=0;
+
+while(queue.length&&count<5000){
+const f=queue.shift();
 if(!f||typeof f!=='object'||seen.has(f))continue;
 seen.add(f);
-roots.push({fiber:f,element:el,source:k});
-}
-}
-const nodes=[],visited=new WeakSet();
-const queue=roots.map(x=>x.fiber);
-while(queue.length&&nodes.length<10000){
-const f=queue.shift();
-if(!f||typeof f!=='object'||visited.has(f))continue;
-visited.add(f);count++;
+count++;
+
 const p=f.memoizedProps;
 const s=f.memoizedState;
-const item={
-tag:f.tag,
-key:f.key,
-typeName:safe(()=>typeof f.type==='string'?f.type:f.type?.displayName||f.type?.name||null),
-elementName:safe(()=>f.stateNode?.nodeName||null),
-propsKeys:p&&typeof p==='object'?safe(()=>Object.keys(p).slice(0,100),[]):[],
-stateKeys:s&&typeof s==='object'?safe(()=>Object.keys(s).slice(0,60),[]):[],
-arrays:[]
-};
+const arrays=[];
+
 if(p&&typeof p==='object'){
-for(const k of Object.keys(p).slice(0,150)){
+for(const k of Object.keys(p).slice(0,200)){
 const v=safe(()=>p[k]);
 if(Array.isArray(v)){
-item.arrays.push({key:k,length:v.length,itemKeys:v.length&&v[0]&&typeof v[0]==='object'?safe(()=>Object.keys(v[0]),[]):[],tail:v.slice(-2).map(x=>x&&typeof x==='object'?{time:x.time,value:x.value,tick:x.tick}:x)});
+arrays.push({
+key:k,
+length:v.length,
+itemKeys:v.length&&v[0]&&typeof v[0]==='object'?safe(()=>Object.keys(v[0]),[]):[],
+first:v.length?point(v[0]):null,
+last:v.length?point(v[v.length-1]):null
+});
 }
 }
 }
-if(item.propsKeys.length||item.arrays.length)nodes.push(item);
+
+const propsKeys=p&&typeof p==='object'?safe(()=>Object.keys(p),[]):[];
+
+if(propsKeys.some(k=>/symbol|history|chart|quote|price|candle|tick|period|initial/i.test(k))||arrays.length){
+nodes.push({
+tag:f.tag,
+type:safe(()=>typeof f.type==='string'?f.type:f.type?.displayName||f.type?.name||null),
+propsKeys,
+stateKeys:s&&typeof s==='object'?safe(()=>Object.keys(s),[]):[],
+props:{
+symbol:p?.symbol??null,
+chartId:p?.chartId??null,
+chartType:p?.chartType??null,
+chartPeriod:p?.chartPeriod??null
+},
+arrays
+});
+}
+
 if(f.child)queue.push(f.child);
 if(f.sibling)queue.push(f.sibling);
-if(f.return&&roots.length===0)queue.push(f.return);
+if(f.alternate)queue.push(f.alternate);
 }
-return {rootCount:roots.length,fiberCount:count,nodes:nodes.slice(0,1500)};
+
+return {rootCount:roots.length,fiberCount:count,nodes};
+}
+
+function point(x){
+if(!x||typeof x!=='object')return x??null;
+return {
+time:x.time??x.t??null,
+value:x.value??x.price??null,
+tick:x.tick??null,
+keys:safe(()=>Object.keys(x),[])
 };
-const globals=()=>{
+}
+
+function inspectGlobals(){
 const out=[];
 for(const k of Object.keys(window)){
-if(/^q_chart_/i.test(k)){
+if(!/^q_chart_/i.test(k))continue;
 const v=safe(()=>window[k]);
-out.push({name:k,type:type(v),summary:typeof v==='function'?{
-name:safe(()=>v.name),
-length:safe(()=>v.length),
+out.push({
+name:k,
+type:typeof v,
 ownKeys:safe(()=>Object.getOwnPropertyNames(v),[]),
-sourcePreview:safe(()=>Function.prototype.toString.call(v).slice(0,300),'')
-}:summary(v)});
-}
-}
-return out;
-};
-const domInfo=()=>{
-const selectors=['#graph','[class*="price"]','[class*="quote"]','[class*="asset"]','[class*="symbol"]'];
-const out={};
-for(const sel of selectors){
-out[sel]=[...document.querySelectorAll(sel)].slice(0,15).map(e=>({
-tag:e.tagName,
-className:String(e.className||'').slice(0,150),
-text:(e.innerText||e.textContent||'').trim().slice(0,180)
-}));
+source:typeof v==='function'?safe(()=>Function.prototype.toString.call(v).slice(0,500),''):null
+});
 }
 return out;
-};
-const scan=()=>{
-const r=reactScan();
-const chart=r.nodes.filter(n=>n.propsKeys.some(k=>/symbol|history|chart|quote|price|candle|tick/i.test(k))||n.arrays.length);
+}
+
+function inspect(){
+const r=scanFiber();
+const g=graph();
 return {
 time:new Date().toISOString(),
-url:location.href,
-reactRoots:r.rootCount,
+pairCandidates:r.nodes.filter(n=>n.props.symbol).map(n=>n.props.symbol),
+chartIdCandidates:r.nodes.filter(n=>n.props.chartId).map(n=>n.props.chartId),
+graphFound:!!g,
+graphClass:g?.className??null,
+graphSize:g?{width:g.clientWidth,height:g.clientHeight}:null,
+rootCount:r.rootCount,
 fiberCount:r.fiberCount,
-candidateCount:chart.length,
-candidates:chart.slice(0,80),
-dom:domInfo(),
-globals:globals()
+candidateCount:r.nodes.length,
+candidates:r.nodes.slice(0,100),
+globals:inspectGlobals()
 };
-};
-const render=()=>{
+}
+
+function close(){
+active=false;
+box.remove();
+}
+
+function render(){
 if(!box.isConnected)return;
-box.innerHTML='<div style="display:flex;justify-content:space-between;color:#65c9ff;font-weight:bold"><span>MIZAN DEEP SCANNER V4</span><span id="m4x">✕</span></div><p>STATUS: <b style="color:#70e5a0">'+(active?'SCANNING':'COMPLETED')+'</b></p><p>TIME: '+seconds+'s | SAMPLES: '+samples.length+'</p><p>REACT ROOTS: '+(samples.at(-1)?.reactRoots??0)+'</p><p>FIBER NODES: '+(samples.at(-1)?.fiberCount??0)+'</p><p>CANDIDATES: '+(samples.at(-1)?.candidateCount??0)+'</p><button id="m4copy" style="background:#174c72;color:white;padding:8px;border:0;border-radius:5px">COPY FULL REPORT</button> <button id="m4close" style="background:#713c45;color:white;padding:8px;border:0;border-radius:5px">CLOSE</button>';
-document.getElementById('m4x').onclick=close;
-document.getElementById('m4close').onclick=close;
-document.getElementById('m4copy').onclick=()=>{
+const last=samples.at(-1);
+box.innerHTML=
+'<div id="m5head" style="display:flex;justify-content:space-between;color:#68caff;font-weight:bold;cursor:move"><span>MIZAN TARGETED SCANNER V5</span><span id="m5x">✕</span></div>'+
+'<p>STATUS: <b style="color:#75e5a4">'+(active?'SCANNING':'COMPLETED')+'</b></p>'+
+'<p>TIME: '+seconds+'s | SAMPLES: '+samples.length+'</p>'+
+'<hr style="border-color:#34516b">'+
+'<p>GRAPH: '+(last?.graphFound?'FOUND':'NOT FOUND')+'</p>'+
+'<p>REACT ROOTS: '+(last?.rootCount??0)+'</p>'+
+'<p>FIBER NODES: '+(last?.fiberCount??0)+'</p>'+
+'<p>CANDIDATES: '+(last?.candidateCount??0)+'</p>'+
+'<p>PAIR: '+(last?.pairCandidates.join(', ')||'NOT FOUND')+'</p>'+
+'<p>GLOBAL CHART FUNCTIONS: '+(last?.globals.length??0)+'</p>'+
+'<button id="m5copy" style="background:#17608c;color:white;border:0;padding:9px;border-radius:5px">COPY FULL REPORT</button> '+
+'<button id="m5close" style="background:#75404a;color:white;border:0;padding:9px;border-radius:5px">CLOSE</button>';
+
+document.getElementById('m5x').onclick=close;
+document.getElementById('m5close').onclick=close;
+
+document.getElementById('m5copy').onclick=()=>{
 const t=document.createElement('textarea');
 t.value=JSON.stringify(report,null,2);
-box.appendChild(t);t.select();
-safe(()=>document.execCommand('copy'));
+box.appendChild(t);
+t.select();
+const ok=safe(()=>document.execCommand('copy'),false);
 t.remove();
-alert('রিপোর্ট কপি করার চেষ্টা করা হয়েছে।');
+alert(ok?'রিপোর্ট কপি হয়েছে।':'কপি হয়নি। আবার চেষ্টা করুন।');
 };
-};
-const close=()=>{active=false;box.remove();};
-let start=Date.now();
-samples.push(scan());
+}
+
+let dragging=false,dx=0,dy=0;
+box.addEventListener('pointerdown',e=>{
+if(e.target.id!=='m5head')return;
+dragging=true;
+dx=e.clientX-box.offsetLeft;
+dy=e.clientY-box.offsetTop;
+box.setPointerCapture(e.pointerId);
+});
+box.addEventListener('pointermove',e=>{
+if(!dragging)return;
+box.style.left=Math.max(0,e.clientX-dx)+'px';
+box.style.top=Math.max(0,e.clientY-dy)+'px';
+});
+box.addEventListener('pointerup',()=>dragging=false);
+
+const start=Date.now();
+samples.push(inspect());
 render();
+
 const timer=setInterval(()=>{
-if(!box.isConnected){clearInterval(timer);return;}
-samples.push(scan());
-seconds=Math.max(0,30-Math.floor((Date.now()-start)/1000));
+if(!box.isConnected){
+clearInterval(timer);
+return;
+}
+
+samples.push(inspect());
+seconds=Math.max(0,20-Math.floor((Date.now()-start)/1000));
+
 report={
-diagnostic:'MIZAN DEEP FIBER SCANNER V4',
-durationSeconds:30,
-sampleCount:samples.length,
+diagnostic:'MIZAN TARGETED DATA SCANNER V5',
 page:location.href,
+durationSeconds:20,
+sampleCount:samples.length,
 initial:samples[0],
 final:samples.at(-1),
 samples
 };
+
 if(seconds===0){
 active=false;
 clearInterval(timer);
 }
 render();
 },1000);
+
 })();
