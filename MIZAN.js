@@ -1,10 +1,10 @@
 javascript:(()=>{
 'use strict';
 
-const ID='mizan-server-v672';
+const ID='mizan-server-v673';
 document.getElementById(ID)?.remove();
 
-const VERSION='6.7.2';
+const VERSION='6.7.3';
 const MAX_TICKS=12000;
 const MAX_SAMPLES=500;
 const POLL=500;
@@ -29,7 +29,12 @@ lastArrivalTime:0,
 lastObservedPrice:null,
 currentCandle:null,
 candles:[],
-quoteAge:{min:null,max:null,avg:null,count:0},
+ageValues:[],
+pollIntervals:[],
+lastPollTime:0,
+quoteAge:{min:null,max:null,avg:null,median:null,p95:null,count:0},
+relativeDelay:{min:null,max:null,avg:null,median:null,p95:null},
+gapMinutes:[],
 running:true,
 minimized:false
 };
@@ -86,6 +91,7 @@ function getReactRoots(){
 const roots=[];
 const nodes=[document.querySelector('#graph'),document.body];
 const used=new Set();
+
 for(const base of nodes){
 if(!base)continue;
 let el=base;
@@ -104,7 +110,6 @@ return roots;
 
 function getHookObjects(fiber){
 const out=[];
-const visited=new Set();
 let f=fiber;
 for(let depth=0;f&&depth<30;depth++,f=f.return){
 let h=f.memoizedState;
@@ -141,16 +146,13 @@ source='quoteBySymbol';
 storeName='HOOK SNAPSHOT';
 }
 if(!graphSymbol){
-safeWalk(o,x=>{
-if(graphSymbol)return;
 for(const k of ['symbol','asset','activeSymbol','currentSymbol','pair']){
-const v=x[k];
+const v=o[k];
 if(typeof v==='string'&&/_otc$/i.test(v)){
 graphSymbol=v;
 break;
 }
 }
-},5,2500);
 }
 },8,8000);
 if(quoteMap&&graphSymbol)break;
@@ -173,13 +175,22 @@ if(!pair)return {quoteMap,pair:'',source,storeName,keys};
 return {quoteMap,pair,quote:quoteMap[pair],source,storeName,keys};
 }
 
-function addAge(age){
-if(!Number.isFinite(age))return;
-const a=R.quoteAge;
-a.count++;
-a.min=a.min===null?age:Math.min(a.min,age);
-a.max=a.max===null?age:Math.max(a.max,age);
-a.avg=a.avg===null?age:a.avg+(age-a.avg)/a.count;
+function percentile(values,p){
+if(!values.length)return null;
+const a=values.slice().sort((x,y)=>x-y);
+const index=Math.min(a.length-1,Math.max(0,Math.ceil(p*a.length)-1));
+return a[index];
+}
+
+function stats(values){
+if(!values.length)return {min:null,max:null,avg:null,median:null,p95:null};
+return {
+min:Math.min(...values),
+max:Math.max(...values),
+avg:values.reduce((a,b)=>a+b,0)/values.length,
+median:percentile(values,.5),
+p95:percentile(values,.95)
+};
 }
 
 function resetPair(pair){
@@ -202,7 +213,25 @@ R.lastArrivalTime=0;
 R.lastObservedPrice=null;
 R.currentCandle=null;
 R.candles=[];
-R.quoteAge={min:null,max:null,avg:null,count:0};
+R.ageValues=[];
+R.pollIntervals=[];
+R.lastPollTime=0;
+R.quoteAge={min:null,max:null,avg:null,median:null,p95:null,count:0};
+R.relativeDelay={min:null,max:null,avg:null,median:null,p95:null};
+R.gapMinutes=[];
+}
+
+function updateTimeStats(){
+const raw=stats(R.ageValues);
+R.quoteAge={...raw,count:R.ageValues.length};
+
+if(R.ageValues.length){
+const baseline=raw.min;
+const relative=R.ageValues.map(x=>Math.max(0,x-baseline));
+R.relativeDelay=stats(relative);
+}else{
+R.relativeDelay=stats([]);
+}
 }
 
 function addQuote(pair,q,source,store){
@@ -236,11 +265,12 @@ if(eventTime<R.lastArrivalTime)R.outOfOrder++;
 if(R.lastArrivalTime&&Math.floor(eventTime/60000)<Math.floor(R.lastArrivalTime/60000))R.lateQuotes++;
 R.lastArrivalTime=Math.max(R.lastArrivalTime,eventTime);
 
-if(R.lastObservedPrice!==null&&R.lastObservedPrice!==p){}
 R.lastObservedPrice=p;
 
 const age=receiveTime-eventTime;
-addAge(age);
+R.ageValues.push(age);
+if(R.ageValues.length>MAX_TICKS)R.ageValues.shift();
+updateTimeStats();
 
 const tick={
 pair,
@@ -248,7 +278,7 @@ eventTime,
 receiveTime,
 price:p,
 timeSource,
-age
+signedAge:age
 };
 
 R.ticks.push(tick);
@@ -266,7 +296,7 @@ eventTime,
 price:p,
 pair,
 timeSource,
-age
+signedAge:age
 });
 
 rebuildCandles();
@@ -283,6 +313,7 @@ groups.get(minute).push(t);
 
 const result=[];
 const minutes=Array.from(groups.keys()).sort((a,b)=>a-b);
+const latestMinute=minutes.length?minutes[minutes.length-1]:0;
 
 for(const minute of minutes){
 const list=groups.get(minute);
@@ -320,22 +351,74 @@ lastTime:last.eventTime,
 observations:list.length,
 priceChanges:changes,
 sameTimestampConflicts:conflicts,
-timeSource:first.timeSource==='QUOTE'?'QUOTE':'MIXED'
+timeSource:first.timeSource==='QUOTE'?'QUOTE':'MIXED',
+candleStatus:minute<latestMinute?'OBSERVED CLOSED':'CURRENT / INCOMPLETE'
 });
 }
 
 R.candles=result;
 R.currentCandle=result.length?result[result.length-1]:null;
+
 R.sameTimeConflicts=result.reduce((n,c)=>n+c.sameTimestampConflicts,0);
+
+R.gapMinutes=[];
+for(let i=1;i<minutes.length;i++){
+const gap=(minutes[i]-minutes[i-1])/60000;
+if(gap>1)R.gapMinutes.push({
+from:minutes[i-1],
+to:minutes[i],
+missingMinutes:gap-1
+});
+}
+}
+
+function poll(){
+const now=Date.now();
+if(R.lastPollTime){
+const interval=now-R.lastPollTime;
+R.pollIntervals.push(interval);
+if(R.pollIntervals.length>MAX_SAMPLES)R.pollIntervals.shift();
+}
+R.lastPollTime=now;
+}
+
+function dataSufficiency(){
+const span=R.candles.length>1?
+(R.candles[R.candles.length-1].time-R.candles[0].time)/60000:0;
+
+const closed=R.candles.filter(c=>c.candleStatus==='OBSERVED CLOSED').length;
+
+const enough=
+R.uniqueQuotes>=100&&
+closed>=10&&
+span>=10;
+
+return {
+status:enough?'DATA SUFFICIENT FOR NEXT VALIDATION':'INSUFFICIENT DATA',
+uniqueQuotes:R.uniqueQuotes,
+closedObservedCandles:closed,
+candleCount:R.candles.length,
+spanMinutes:span,
+minimumQuotes:100,
+minimumClosedCandles:10,
+minimumSpanMinutes:10
+};
 }
 
 function qualityScore(){
+const suff=dataSufficiency();
+if(suff.status!=='DATA SUFFICIENT FOR NEXT VALIDATION')return null;
+
 let score=100;
-if(!R.uniqueQuotes)score-=50;
-if(R.fallbackTimes)score-=Math.min(25,R.fallbackTimes*2);
-if(R.invalidTimes)score-=Math.min(20,R.invalidTimes*2);
-if(R.outOfOrder)score-=Math.min(20,R.outOfOrder);
-if(R.sameTimeConflicts)score-=Math.min(15,R.sameTimeConflicts);
+score-=Math.min(25,R.fallbackTimes*2);
+score-=Math.min(20,R.invalidTimes*2);
+score-=Math.min(15,R.outOfOrder);
+score-=Math.min(15,R.sameTimeConflicts);
+score-=Math.min(20,R.gapMinutes.length*3);
+
+const pollStats=stats(R.pollIntervals);
+if(pollStats.max!==null&&pollStats.max>1500)score-=Math.min(10,Math.floor(pollStats.max/1000));
+
 return Math.max(0,Math.min(100,score));
 }
 
@@ -354,13 +437,18 @@ fallbackTimes:R.fallbackTimes,
 outOfOrder:R.outOfOrder,
 lateQuotes:R.lateQuotes,
 sameTimestampConflicts:R.sameTimeConflicts,
-quoteAge:R.quoteAge,
+quoteAgeSigned:R.quoteAge,
+relativeDelay:R.relativeDelay,
+relativeDelayNote:'Relative to the minimum observed signed age. Not actual network latency.',
+pollingInterval:stats(R.pollIntervals),
 candles:R.candles.slice(-120),
 currentCandle:R.currentCandle,
+minuteGaps:R.gapMinutes,
+dataSufficiency:dataSufficiency(),
+diagnosticScore:qualityScore(),
+scoreNote:'Score is available only after minimum data requirements. It is not prediction accuracy or win rate.',
 recentTicks:R.ticks.slice(-100),
 recentSamples:R.samples.slice(-80),
-diagnosticScore:qualityScore(),
-scoreNote:'Rule-based diagnostic score, not prediction accuracy or win rate.',
 errors:R.errors
 };
 }
@@ -371,10 +459,11 @@ return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','
 
 const panel=document.createElement('div');
 panel.id=ID;
-panel.style.cssText='position:fixed;z-index:2147483647;top:65px;left:6px;width:300px;max-width:calc(100vw - 12px);max-height:78vh;overflow:auto;background:rgba(12,18,29,.94);color:#eaf2ff;border:1px solid #53657c;border-radius:12px;padding:10px;font:12px Arial,sans-serif;box-shadow:0 5px 25px #0008;backdrop-filter:blur(10px);';
+panel.style.cssText='position:fixed;z-index:2147483647;top:65px;left:6px;width:310px;max-width:calc(100vw - 12px);max-height:78vh;overflow:auto;background:rgba(12,18,29,.94);color:#eaf2ff;border:1px solid #53657c;border-radius:12px;padding:10px;font:12px Arial,sans-serif;box-shadow:0 5px 25px #0008;backdrop-filter:blur(10px);';
+
 panel.innerHTML=`
 <div id="${ID}-head" style="display:flex;justify-content:space-between;align-items:center;gap:6px;cursor:move">
-<b style="font-size:13px">MIZAN SERVER V6.7.2</b>
+<b style="font-size:13px">MIZAN SERVER V6.7.3</b>
 <div>
 <button id="${ID}-min">−</button>
 <button id="${ID}-close">×</button>
@@ -397,7 +486,15 @@ const style=document.createElement('style');
 style.textContent='#'+ID+' button{background:#26384e;color:#fff;border:1px solid #60748e;border-radius:5px;padding:5px 8px;font-size:10px}';
 document.head.appendChild(style);
 
-$('close').onclick=()=>{R.running=false;panel.remove();style.remove();clearInterval(timer)};
+let timer=null;
+
+$('close').onclick=()=>{
+R.running=false;
+if(timer)clearInterval(timer);
+panel.remove();
+style.remove();
+};
+
 $('min').onclick=()=>{
 R.minimized=!R.minimized;
 $('body').style.display=R.minimized?'none':'block';
@@ -426,61 +523,88 @@ render();
 };
 
 let drag=null;
+
 $('head').addEventListener('pointerdown',e=>{
 if(e.target.tagName==='BUTTON')return;
 drag={x:e.clientX-panel.offsetLeft,y:e.clientY-panel.offsetTop};
 $('head').setPointerCapture(e.pointerId);
 });
+
 $('head').addEventListener('pointermove',e=>{
 if(!drag)return;
 panel.style.left=Math.max(0,Math.min(innerWidth-panel.offsetWidth,e.clientX-drag.x))+'px';
 panel.style.top=Math.max(0,Math.min(innerHeight-40,e.clientY-drag.y))+'px';
 });
+
 $('head').addEventListener('pointerup',()=>drag=null);
 $('head').addEventListener('pointercancel',()=>drag=null);
 
 function render(){
 if(!document.getElementById(ID))return;
+
 const c=R.currentCandle;
+const suff=dataSufficiency();
+const score=qualityScore();
+const delay=R.relativeDelay;
+const pollStats=stats(R.pollIntervals);
+
 $('status').textContent=R.pair?'LIVE · '+R.pair:'PAIR NOT DETECTED';
+
 $('stats').innerHTML=
 `Source: ${esc(R.source||'Searching...')}<br>`+
 `Store: ${esc(R.store||'—')}<br>`+
 `Observations: ${R.observations} | Unique: ${R.uniqueQuotes}<br>`+
 `Duplicates: ${R.duplicates} | Changes: ${R.candles.reduce((n,x)=>n+x.priceChanges,0)}<br>`+
 `Out of order: ${R.outOfOrder} | Late: ${R.lateQuotes}<br>`+
-`Invalid time: ${R.invalidTimes} | Fallback: ${R.fallbackTimes}<br>`+
-`Same-time conflicts: ${R.sameTimeConflicts}<br>`+
-`Quote delay avg: ${R.quoteAge.avg===null?'—':Math.round(R.quoteAge.avg)+' ms'}<br>`+
-`Diagnostic score: ${qualityScore()}/100`;
+`Invalid: ${R.invalidTimes} | Fallback: ${R.fallbackTimes}<br>`+
+`Timestamp conflicts: ${R.sameTimeConflicts}<br>`+
+`Signed age avg: ${R.quoteAge.avg===null?'—':Math.round(R.quoteAge.avg)+' ms'}<br>`+
+`Relative delay median: ${delay.median===null?'—':Math.round(delay.median)+' ms'}<br>`+
+`Relative delay P95: ${delay.p95===null?'—':Math.round(delay.p95)+' ms'}<br>`+
+`Polling max: ${pollStats.max===null?'—':Math.round(pollStats.max)+' ms'}<br>`+
+`Missing minutes: ${R.gapMinutes.reduce((n,x)=>n+x.missingMinutes,0)}`;
 
-$('candle').innerHTML=c?
+$('candle').innerHTML=
+`<b>DATA VALIDATION</b><br>`+
+`Status: ${esc(suff.status)}<br>`+
+`Quotes: ${suff.uniqueQuotes}/${suff.minimumQuotes}<br>`+
+`Closed observed candles: ${suff.closedObservedCandles}/${suff.minimumClosedCandles}<br>`+
+`Time span: ${suff.spanMinutes.toFixed(1)}/${suff.minimumSpanMinutes} min<br>`+
+`Diagnostic score: ${score===null?'INSUFFICIENT DATA':score+'/100'}<br><br>`+
+(c?
 `<b>EVENT-TIME CANDLE</b><br>`+
 `Time: ${new Date(c.time).toLocaleTimeString()}<br>`+
 `O: ${c.open} | H: ${c.high}<br>`+
 `L: ${c.low} | C: ${c.close}<br>`+
 `Ticks: ${c.observations} | Changes: ${c.priceChanges}<br>`+
-`Timestamp conflicts: ${c.sameTimestampConflicts}`:
-'Waiting for quote data...';
+`Status: ${c.candleStatus}`:
+'Waiting for quote data...');
 }
 
 function scan(){
 if(!R.running||!document.getElementById(ID))return;
+poll();
+
 try{
 const data=findData();
+
 if(!data){
 $('status').textContent='REACT QUOTE SOURCE NOT FOUND';
 return;
 }
+
 if(!data.pair){
 $('status').textContent='QUOTE MAP FOUND · ACTIVE PAIR UNKNOWN';
 R.source=data.source;
 R.store=data.storeName;
 return;
 }
+
 if(R.pair!==data.pair)resetPair(data.pair);
+
 addQuote(data.pair,data.quote,data.source,data.storeName);
 render();
+
 }catch(e){
 R.errors.push(String(e));
 if(R.errors.length>20)R.errors.shift();
@@ -489,8 +613,9 @@ $('status').textContent='SCAN ERROR · '+String(e).slice(0,70);
 }
 
 scan();
-const timer=setInterval(scan,POLL);
-window.__MIZAN_SERVER_V672__={
+timer=setInterval(scan,POLL);
+
+window.__MIZAN_SERVER_V673__={
 report,
 stop:()=>{
 R.running=false;
