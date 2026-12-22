@@ -1,698 +1,540 @@
 javascript:(()=>{
 'use strict';
-
-const ID='mizan-behaviour-v681';
+const ID='mizan-behaviour-v70';
 document.getElementById(ID)?.remove();
+window.__MIZAN_V70__?.stop?.();
 
-const VERSION='6.8.1';
-const DURATION=5*60*1000;
-const POLL=500;
-const MAX_TICKS=2500;
-const TARGET_PAIR='USDBDT_otc';
-const MAX_GAP=60000;
-
-const SEED=[
-[1797909900000,132.044,132.047,132.028,132.032,22],
-[1797909960000,132.030,132.035,131.955,131.957,68],
-[1797910020000,131.965,132.001,131.951,131.999,55],
-[1797910080000,132.004,132.009,131.983,131.991,47],
-[1797910140000,131.999,131.999,131.957,131.966,46],
-[1797910200000,131.962,132.006,131.949,132.006,50],
-[1797910260000,132.003,132.018,131.978,132.016,53],
-[1797910320000,132.031,132.049,132.007,132.036,60],
-[1797910380000,132.038,132.046,132.011,132.011,56],
-[1797910440000,132.013,132.017,131.999,132.007,54],
-[1797910500000,132.004,132.073,132.004,132.048,68]
-];
-
-const R={
-pair:TARGET_PAIR,
-source:'',
-store:'',
-start:Date.now(),
-end:Date.now()+DURATION,
-running:true,
-finished:false,
-ticks:[],
-seen:new Set(),
-observations:0,
-duplicates:0,
-errors:[],
-liveCandles:[],
-allCandles:[],
-lastEvent:0,
-lastPrice:null,
-timer:null
-};
-
-function seedCandles(){
-return SEED.map(x=>({
-pair:TARGET_PAIR,
-time:x[0],
-open:x[1],
-high:x[2],
-low:x[3],
-close:x[4],
-observations:x[5],
-priceChanges:null,
-origin:'HISTORICAL GIST',
-status:'CLOSED'
-}));
-}
-
-R.allCandles=seedCandles();
+const VERSION='7.0';
+const PREFIX='MIZAN_BI_V70_';
+const MAX_TICKS=12000;
+const MAX_CANDLES=3000;
+const SCAN_MS=500;
+const MIN_WF=30;
+const PAYOUT=.90;
+const STAKE=1;
 
 const $=id=>document.getElementById(ID+'-'+id);
+const now=()=>Date.now();
+const num=v=>Number.isFinite(Number(v))?Number(v):null;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const pct=(a,b)=>b?+(100*a/b).toFixed(2):null;
+const safe=(v,n=100)=>String(v??'').slice(0,n);
+const store={
+get(k,d){try{return JSON.parse(localStorage.getItem(PREFIX+k))??d}catch{return d}},
+set(k,v){try{localStorage.setItem(PREFIX+k,JSON.stringify(v));return true}catch{return false}}
+};
 
-function normTime(v){
-let n=Number(v);
-if(!Number.isFinite(n)||n<=0)return null;
-if(n<1e12)n*=1000;
-if(n<1e11||n>1e14)return null;
-return Math.round(n);
-}
+const R={
+running:true,start:now(),pair:'UNKNOWN',source:'',storeSource:'',
+ticks:[],seen:new Set(),candles:[],closed:[],
+observations:0,duplicates:0,invalid:0,outOfOrder:0,
+late:0,errors:[],lastEvent:0,lastPrice:null,
+predictions:[],outcomes:[],patterns:{},models:{},
+session:{win:0,loss:0,draw:0},
+lastScan:0,quoteAge:[],pollIntervals:[],
+current:null,report:null,historyLoaded:0
+};
 
-function priceOf(q){
-if(!q||typeof q!=='object')return null;
-for(const k of ['price','value','rate','close','quote']){
-const n=Number(q[k]);
-if(Number.isFinite(n)&&n>0)return n;
-}
-return null;
-}
-
-function timeOf(q){
-if(!q||typeof q!=='object')return null;
-for(const k of ['time','timestamp','t','createdAt','date']){
-const t=normTime(q[k]);
-if(t)return t;
-}
-return null;
-}
-
-function walk(o,fn,depth=0,seen=new WeakSet()){
-if(!o||typeof o!=='object'||depth>8||seen.has(o))return;
-seen.add(o);
-try{fn(o)}catch(e){}
-let keys;
-try{keys=Object.keys(o)}catch(e){return}
+function walk(root,visit,max=9000){
+const stack=[root],seen=new WeakSet();let count=0;
+while(stack.length&&count<max){
+const o=stack.pop();
+if(!o||typeof o!=='object'||seen.has(o))continue;
+seen.add(o);count++;
+try{visit(o)}catch{}
+if(Array.isArray(o)){
+for(let i=0;i<Math.min(o.length,1500);i++)if(o[i]&&typeof o[i]==='object')stack.push(o[i]);
+}else{
+let keys=[];
+try{keys=Object.keys(o).slice(0,100)}catch{}
 for(const k of keys){
-let v;
-try{v=o[k]}catch(e){continue}
-if(v&&typeof v==='object')walk(v,fn,depth+1,seen);
+if(k==='parent'||k==='return'||k==='alternate'||k==='stateNode'||k==='__proto__')continue;
+try{const v=o[k];if(v&&typeof v==='object')stack.push(v)}catch{}
 }
+}
+}
+}
+
+function pairName(v){
+return typeof v==='string'&&/^[A-Z0-9]{3,20}_otc$/i.test(v)?v:null;
+}
+
+function readQuote(o){
+if(!o||typeof o!=='object')return null;
+const p=num(o.price??o.value??o.rate??o.close??o.quote);
+const t=num(o.time??o.timestamp??o.t??o.date);
+if(p===null||p<=0||t===null)return null;
+const ms=t<1e11?t*1000:t;
+if(!Number.isFinite(ms)||ms<1e12||ms>now()+60000)return null;
+return {time:ms,price:p};
 }
 
 function findData(){
-const bases=[document.querySelector('#graph'),document.body];
-const roots=[];
-const used=new Set();
-
-for(const base of bases){
-if(!base)continue;
-let el=base;
-for(let i=0;el&&i<8;i++,el=el.parentElement){
-for(const k of Object.keys(el)){
-if(k.startsWith('__reactFiber$')||k.startsWith('__reactInternalInstance$')){
-const f=el[k];
-if(f&&!used.has(f)){used.add(f);roots.push(f)}
-}
-}
-}
-}
-
-let quoteMap=null;
-let activePair='';
-
-for(const root of roots){
-let f=root;
-for(let d=0;f&&d<30;d++,f=f.return){
-let h=f.memoizedState;
-let guard=0;
-while(h&&typeof h==='object'&&guard++<100){
-const obj=h.memoizedState;
-if(obj&&typeof obj==='object'){
-walk(obj,o=>{
-if(!quoteMap&&o.quotes?.quoteBySymbol){
-quoteMap=o.quotes.quoteBySymbol;
-R.source='state.quotes.quoteBySymbol';
-R.store='HOOK SNAPSHOT';
-}
-if(!quoteMap&&o.quoteBySymbol){
-quoteMap=o.quoteBySymbol;
-R.source='quoteBySymbol';
-R.store='HOOK SNAPSHOT';
-}
+const root=document.querySelector('#graph')||document.body;
+let best=null,quoteMap=null,activePair=null,source='';
+walk(root,o=>{
 if(!activePair){
-for(const k of ['symbol','asset','activeSymbol','currentSymbol','pair']){
-if(typeof o[k]==='string'&&/_otc$/i.test(o[k])){
-activePair=o[k];
-break;
+for(const k of ['symbol','activeSymbol','currentSymbol','asset','currentAsset','pair']){
+const p=pairName(o[k]);if(p){activePair=p;break}
 }
 }
+if(!quoteMap&&o.quoteBySymbol&&typeof o.quoteBySymbol==='object'){
+quoteMap=o.quoteBySymbol;source='quoteBySymbol';
+}
+if(!quoteMap&&o.quotes&&typeof o.quotes==='object'){
+for(const k of Object.keys(o.quotes).slice(0,5)){
+const p=pairName(k);
+if(p&&readQuote(o.quotes[k])){quoteMap=o.quotes;source='quotes';break}
+}
+}
+if(!best&&Array.isArray(o.historyPoints)&&o.historyPoints.length>10){
+best={history:o.historyPoints,initial:o.plot?.initialPoints||[]};
+}
+if(!best&&Array.isArray(o.initialPoints)&&o.initialPoints.length>10){
+best={history:[],initial:o.initialPoints};
 }
 });
+if(!quoteMap){
+const fibers=[];
+walk(root,o=>{
+try{
+for(const k of Object.keys(o)){
+if(k.startsWith('__reactFiber$')||k.startsWith('__reactContainer$'))fibers.push(o[k]);
+}
+}catch{}
+},3000);
+for(const fiber of fibers){
+let f=fiber,depth=0;
+while(f&&depth++<80){
+let h=f.memoizedState,guard=0;
+while(h&&guard++<100){
+const s=h.memoizedState;
+if(s&&typeof s==='object'){
+walk(s,o=>{
+if(!quoteMap&&o.quoteBySymbol){quoteMap=o.quoteBySymbol;source='HOOK SNAPSHOT'}
+if(!activePair){
+for(const k of ['symbol','activeSymbol','currentSymbol','asset','currentAsset','pair']){
+const p=pairName(o[k]);if(p){activePair=p;break}
+}
+}
+if(!best&&Array.isArray(o.historyPoints)&&o.historyPoints.length>10)
+best={history:o.historyPoints,initial:o.plot?.initialPoints||[]};
+},1200);
 }
 h=h.next;
 }
+f=f.return;
 }
-if(quoteMap)break;
 }
-
+}
 if(!quoteMap)return null;
-
-const keys=Object.keys(quoteMap);
-let pair=activePair&&quoteMap[activePair]?activePair:'';
-
-if(!pair){
-const match=location.href.match(/[A-Z0-9]+_[A-Z0-9]+/i);
-if(match&&quoteMap[match[0]])pair=match[0];
+let pair=activePair;
+if(!pair||!quoteMap[pair]){
+const keys=Object.keys(quoteMap).filter(k=>pairName(k)&&readQuote(quoteMap[k]));
+if(keys.length===1)pair=keys[0];
+else if(keys.length)pair=keys[0];
 }
-if(!pair&&keys.length===1)pair=keys[0];
-
 if(!pair||!quoteMap[pair])return null;
-return {pair,quote:quoteMap[pair]};
+return {pair,quote:readQuote(quoteMap[pair]),source,storeSource:'REACT STATE SCAN',history:best};
 }
 
-function addQuote(pair,q){
-const price=priceOf(q);
-if(price===null)return;
-
-const eventTime=timeOf(q);
-if(!eventTime)return;
-
-const key=pair+'|'+eventTime+'|'+price;
-R.observations++;
-
-if(R.seen.has(key)){
-R.duplicates++;
-return;
+function addTick(q){
+if(!q||!q.time||!q.price){R.invalid++;return}
+const sig=q.time+'|'+q.price;
+if(R.seen.has(sig)){R.duplicates++;return}
+R.seen.add(sig);
+if(R.seen.size>MAX_TICKS*2)R.seen.delete(R.seen.values().next().value);
+if(R.lastEvent&&q.time<R.lastEvent)R.outOfOrder++;
+if(R.lastEvent&&q.time<R.lastEvent-3000)R.late++;
+if(R.lastEvent&&q.time>R.lastEvent)R.pollIntervals.push(q.time-R.lastEvent);
+if(R.pollIntervals.length>500)R.pollIntervals.shift();
+R.lastEvent=Math.max(R.lastEvent,q.time);
+R.ticks.push(q);
+if(R.ticks.length>MAX_TICKS)R.ticks.shift();
+R.lastPrice=q.price;
+R.quoteAge.push(now()-q.time);
+if(R.quoteAge.length>500)R.quoteAge.shift();
 }
 
-R.seen.add(key);
-R.ticks.push({pair,eventTime,price});
-
-if(R.ticks.length>MAX_TICKS){
-const old=R.ticks.shift();
-R.seen.delete(old.pair+'|'+old.eventTime+'|'+old.price);
+function buildCandles(){
+const ticks=R.ticks.slice().sort((a,b)=>a.time-b.time);
+const map=new Map();
+for(const t of ticks){
+const tm=Math.floor(t.time/60000)*60000;
+let c=map.get(tm);
+if(!c){c={time:tm,open:t.price,high:t.price,low:t.price,close:t.price,ticks:0,changes:0,origin:'LIVE'};map.set(tm,c)}
+else{
+if(t.price!==c.close)c.changes++;
+c.high=Math.max(c.high,t.price);
+c.low=Math.min(c.low,t.price);
+c.close=t.price;
 }
-
-R.lastEvent=Math.max(R.lastEvent,eventTime);
-R.lastPrice=price;
-rebuildLive();
+c.ticks++;
 }
-
-function rebuildLive(){
-const groups=new Map();
-
-for(const t of R.ticks){
-const minute=Math.floor(t.eventTime/60000)*60000;
-if(!groups.has(minute))groups.set(minute,[]);
-groups.get(minute).push(t);
-}
-
-const minutes=Array.from(groups.keys()).sort((a,b)=>a-b);
-const out=[];
-
-for(const minute of minutes){
-const list=groups.get(minute).sort((a,b)=>a.eventTime-b.eventTime);
-let high=-Infinity,low=Infinity,changes=0,prev=null;
-
-for(const t of list){
-high=Math.max(high,t.price);
-low=Math.min(low,t.price);
-if(prev!==null&&prev!==t.price)changes++;
-prev=t.price;
-}
-
-out.push({
-pair:R.pair,
-time:minute,
-open:list[0].price,
-high,
-low,
-close:list[list.length-1].price,
-observations:list.length,
-priceChanges:changes,
-origin:'LIVE',
-status:'LIVE / VERIFY'
+const rows=[...map.values()].sort((a,b)=>a.time-b.time);
+const currentMinute=Math.floor(now()/60000)*60000;
+const firstFullMinute=Math.ceil(R.start/60000)*60000;
+R.candles=rows.map(c=>{
+const full=c.time>=firstFullMinute&&c.time<currentMinute;
+return {...c,full,status:full?'CLOSED':'PARTIAL'};
 });
+R.closed=R.candles.filter(c=>c.full);
+R.current=R.candles.find(c=>c.time===currentMinute)||null;
 }
 
-R.liveCandles=out;
-const currentMinute=out.length?out[out.length-1].time:0;
-
-const closed=out.filter(c=>c.time<currentMinute).map(c=>({
-...c,
-status:'CLOSED'
-}));
-
-R.allCandles=[
-...seedCandles(),
-...closed
-].sort((a,b)=>a.time-b.time);
-}
-
-function direction(c){
-if(c.close>c.open)return 1;
-if(c.close<c.open)return -1;
-return 0;
-}
-
-function features(c){
-const range=Math.max(c.high-c.low,0.0000001);
+function classify(c,avgRange){
+const range=Math.max(c.high-c.low,1e-12);
 const body=Math.abs(c.close-c.open);
-const upper=Math.max(0,c.high-Math.max(c.open,c.close));
-const lower=Math.max(0,Math.min(c.open,c.close)-c.low);
-
-return {
-direction:direction(c),
-body,
-range,
-bodyRatio:body/range,
-upperRatio:upper/range,
-lowerRatio:lower/range,
-wickRatio:(upper+lower)/range,
-closePosition:(c.close-c.low)/range
-};
-}
-
-function classify(c){
-const f=features(c);
-
-// Long-wick rejection is checked before ordinary Doji.
-const bullReject=f.lowerRatio>=0.55&&
-f.lowerRatio>f.upperRatio*1.35&&
-f.bodyRatio<0.45;
-
-const bearReject=f.upperRatio>=0.55&&
-f.upperRatio>f.lowerRatio*1.35&&
-f.bodyRatio<0.45;
-
-if(bullReject)return 'BULLISH REJECTION';
-if(bearReject)return 'BEARISH REJECTION';
-
-if(f.bodyRatio<0.12)return 'DOJI';
-if(f.bodyRatio>0.72&&f.direction>0)return 'STRONG BULL';
-if(f.bodyRatio>0.72&&f.direction<0)return 'STRONG BEAR';
-if(f.direction>0)return 'BULLISH';
-if(f.direction<0)return 'BEARISH';
+const upper=(c.high-Math.max(c.open,c.close))/range;
+const lower=(Math.min(c.open,c.close)-c.low)/range;
+const br=body/range;
+const dir=c.close>c.open?1:c.close<c.open?-1:0;
+if(lower>.55&&lower>upper*1.35&&br<.45)return 'BULL_REJECTION';
+if(upper>.55&&upper>lower*1.35&&br<.45)return 'BEAR_REJECTION';
+if(br<.12)return 'DOJI';
+if(dir>0&&br>.7)return 'STRONG_BULL';
+if(dir<0&&br>.7)return 'STRONG_BEAR';
+if(dir>0)return 'BULL';
+if(dir<0)return 'BEAR';
 return 'NEUTRAL';
 }
 
-function analyse(){
-const candles=R.allCandles.slice().sort((a,b)=>a.time-b.time);
-const rows=[];
-let segmentId=0;
-let previousTime=null;
-let gapCount=0;
-let largestGap=0;
-
-for(let i=0;i<candles.length;i++){
-const c=candles[i];
-const gap=previousTime===null?0:c.time-previousTime;
-
-if(previousTime!==null&&gap>MAX_GAP){
-segmentId++;
-gapCount++;
-largestGap=Math.max(largestGap,gap);
+function regime(rows){
+if(rows.length<12)return 'INSUFFICIENT';
+const a=rows.slice(-12),dirs=a.map(c=>Math.sign(c.close-c.open));
+const changes=dirs.slice(1).filter((d,i)=>d&&dirs[i]&&d!==dirs[i]).length;
+const ranges=a.map(c=>c.high-c.low);
+const avg=ranges.reduce((x,y)=>x+y,0)/ranges.length;
+const recent=ranges.slice(-4).reduce((x,y)=>x+y,0)/4;
+const net=Math.abs(a.at(-1).close-a[0].open);
+const total=a.reduce((s,c)=>s+(c.high-c.low),0);
+if(total&&net/total>.48)return 'TRENDING';
+if(changes>=7)return 'ALTERNATING';
+if(avg&&recent/avg>1.6)return 'HIGH VOLATILITY';
+if(avg&&recent/avg<.45)return 'LOW VOLATILITY';
+return 'RANGE';
 }
 
-rows.push({
-...c,
-...features(c),
-pattern:classify(c),
-segmentId,
-gapFromPrevious:gap
-});
-
-previousTime=c.time;
-}
-
-const n=rows.length;
-const ups=rows.filter(x=>x.direction>0).length;
-const downs=rows.filter(x=>x.direction<0).length;
-const dojis=rows.filter(x=>x.pattern==='DOJI').length;
-
-let reversals=0;
-let reversalPairs=0;
-let alternations=0;
-let patternStats={};
-let bullAttempts=0;
-let bullSuccess=0;
-let bearAttempts=0;
-let bearSuccess=0;
-
+function metrics(rows){
+const out={count:rows.length,up:0,down:0,doji:0,reversals:0,
+alternations:0,patterns:{},gaps:0,largestGapMs:0,
+bullReject:{attempts:0,success:0},bearReject:{attempts:0,success:0}};
 for(let i=0;i<rows.length;i++){
-const r=rows[i];
-patternStats[r.pattern]=(patternStats[r.pattern]||0)+1;
-
-if(i===0)continue;
-
-const p=rows[i-1];
-const sameSegment=r.segmentId===p.segmentId;
-if(!sameSegment)continue;
-
-if(r.direction!==0&&p.direction!==0){
-reversalPairs++;
-if(r.direction!==p.direction)reversals++;
-if(r.direction===-p.direction)alternations++;
-}
-
-if(p.pattern==='BULLISH REJECTION'&&r.direction!==0){
-bullAttempts++;
-if(r.direction>0)bullSuccess++;
-}
-
-if(p.pattern==='BEARISH REJECTION'&&r.direction!==0){
-bearAttempts++;
-if(r.direction<0)bearSuccess++;
-}
-
-}
-
-const latestSegment=rows.length?rows[rows.length-1].segmentId:-1;
-const currentSegmentRows=rows.filter(x=>x.segmentId===latestSegment);
-const liveRows=rows.filter(x=>x.origin==='LIVE');
-const liveSegments=[...new Set(liveRows.map(x=>x.segmentId))];
-
-const recent=currentSegmentRows.slice(-5);
-const lastThree=currentSegmentRows.slice(-3);
-const momentum=recent.reduce((s,x)=>s+x.direction,0);
-const lastThreeMove=lastThree.reduce((s,x)=>s+x.direction,0);
-
-const avgBody=currentSegmentRows.length?
-currentSegmentRows.reduce((s,x)=>s+x.body,0)/currentSegmentRows.length:0;
-
-const recentBody=recent.length?
-recent.reduce((s,x)=>s+x.body,0)/recent.length:0;
-
-const bodyExpansion=avgBody>0?recentBody/avgBody:1;
-const lastC=currentSegmentRows[currentSegmentRows.length-1];
-const lastF=lastC?features(lastC):null;
-
-let bullishPoints=0;
-let bearishPoints=0;
-
-if(momentum>=2)bullishPoints+=2;
-if(momentum<=-2)bearishPoints+=2;
-if(lastThreeMove>=2)bullishPoints+=2;
-if(lastThreeMove<=-2)bearishPoints+=2;
-
-if(lastF){
-if(lastF.lowerRatio>0.55)bullishPoints++;
-if(lastF.upperRatio>0.55)bearishPoints++;
-if(lastF.direction>0)bullishPoints++;
-if(lastF.direction<0)bearishPoints++;
-}
-
-if(bodyExpansion>1.25){
-if(momentum>0)bullishPoints++;
-if(momentum<0)bearishPoints++;
-}
-
-const total=bullishPoints+bearishPoints;
-const bias=bullishPoints>bearishPoints?'UP':
-bearishPoints>bullishPoints?'DOWN':'NEUTRAL';
-
-const confidence=total?
-Math.round(100*Math.max(bullishPoints,bearishPoints)/total):50;
-
-const historicalCount=rows.filter(x=>x.origin==='HISTORICAL GIST').length;
-const liveCount=rows.filter(x=>x.origin==='LIVE').length;
-
-const reversalRate=reversalPairs?reversals/reversalPairs:0;
-const alternatingRate=reversalPairs?alternations/reversalPairs:0;
-
-const liveClosedCount=liveRows.length;
-const currentSegmentLiveCount=currentSegmentRows.filter(x=>x.origin==='LIVE').length;
-
-let signal='NO SIGNAL';
-let reason='স্বাধীন Live Sample কম। আরও ডেটা প্রয়োজন।';
-
-if(liveClosedCount>=8&&currentSegmentLiveCount>=8&&
-confidence>=75&&Math.abs(bullishPoints-bearishPoints)>=3){
-signal=bias;
-reason='প্রাথমিক নিয়মভিত্তিক শর্ত পূরণ হয়েছে; এটি নিশ্চিত Prediction নয়।';
-}
-
-const gaps=[];
-for(let i=1;i<rows.length;i++){
-const gap=rows[i].time-rows[i-1].time;
-if(gap>MAX_GAP){
-gaps.push({
-from:rows[i-1].time,
-to:rows[i].time,
-gapMs:gap,
-gapMinutes:Number((gap/60000).toFixed(2))
-});
+const c=rows[i],dir=Math.sign(c.close-c.open);
+const type=classify(c);
+out.patterns[type]=(out.patterns[type]||0)+1;
+if(dir>0)out.up++;else if(dir<0)out.down++;else out.doji++;
+if(i){
+const prev=rows[i-1],gap=c.time-prev.time;
+if(gap>60000){out.gaps++;out.largestGapMs=Math.max(out.largestGapMs,gap)}
+else{
+const pd=Math.sign(prev.close-prev.open);
+if(dir&&pd&&dir!==pd)out.reversals++;
+if(dir&&pd)out.alternations++;
 }
 }
+if(type==='BULL_REJECTION'){
+out.bullReject.attempts++;
+const n=rows[i+1];
+if(n&&n.time-c.time===60000&&n.close>n.open)out.bullReject.success++;
+}
+if(type==='BEAR_REJECTION'){
+out.bearReject.attempts++;
+const n=rows[i+1];
+if(n&&n.time-c.time===60000&&n.close<n.open)out.bearReject.success++;
+}
+}
+out.reversalRate=pct(out.reversals,out.alternations);
+out.directionalRate=pct(Math.max(out.up,out.down),out.up+out.down);
+out.regime=regime(rows);
+return out;
+}
 
+function feature(rows,i){
+const c=rows[i],prev=rows.slice(Math.max(0,i-5),i);
+const dir=Math.sign(c.close-c.open);
+const mom=prev.length?c.close-prev[0].open:0;
+const ranges=prev.map(x=>x.high-x.low);
+const avg=ranges.length?ranges.reduce((a,b)=>a+b,0)/ranges.length:0;
+const range=c.high-c.low;
 return {
-pair:R.pair,
-candles:rows,
-summary:{
-totalCandles:n,
-historicalCandles:historicalCount,
-liveClosedCandles:liveClosedCount,
-up:ups,
-down:downs,
-doji:dojis,
-segments:liveSegments.length+(historicalCount?1:0),
-gapCount,
-largestGapMs:largestGap,
-reversalPairs,
-reversals,
-reversalRate:Math.round(reversalRate*100),
-alternatingRate:Math.round(alternatingRate*100),
-momentum5:momentum,
-bodyExpansion:Number(bodyExpansion.toFixed(2)),
-patternStats,
-bullRejectionAttempts:bullAttempts,
-bullRejectionSuccess:bullSuccess,
-bullRejectionRate:bullAttempts?Math.round(bullSuccess/bullAttempts*100):null,
-bearRejectionAttempts:bearAttempts,
-bearRejectionSuccess:bearSuccess,
-bearRejectionRate:bearAttempts?Math.round(bearSuccess/bearAttempts*100):null,
-latestSegmentCandles:currentSegmentRows.length,
-latestSegmentLiveCandles:currentSegmentLiveCount,
-liveSegments:liveSegments.length,
-gaps
-},
-bias,
-confidence,
-confidenceType:'HEURISTIC RULE SCORE — NOT VERIFIED ACCURACY',
-bullishPoints,
-bearishPoints,
-signal,
-reason,
-lastCandle:lastC||null
+dir,mom,range,avg,
+body:Math.abs(c.close-c.open),
+type:classify(c),
+expansion:avg?range/avg:1,
+recent:prev.slice(-3).reduce((s,x)=>s+Math.sign(x.close-x.open),0)
 };
 }
 
-function report(){
-const a=analyse();
-return {
-version:VERSION,
-pair:R.pair,
-collectionDurationMs:Date.now()-R.start,
-collectionFinished:R.finished,
-observations:R.observations,
-uniqueQuotes:R.ticks.length,
-duplicates:R.duplicates,
-source:R.source,
-storeSource:R.store,
-historicalSource:'Embedded previous V6.7.3 Gist dataset',
-historicalCandles:seedCandles(),
-liveTicks:R.ticks,
-liveCandles:R.liveCandles,
-analysis:a,
-errors:R.errors,
-warning:'Gap-aware exploratory behaviour analysis only. No access to broker private algorithm. Heuristic score is not prediction accuracy. Historical and live segments are not joined for sequence calculations.'
+function makePrediction(rows,i){
+const f=feature(rows,i);
+let score=0,votes=0;
+const add=(v,w)=>{score+=v*w;votes+=w};
+if(f.dir)add(f.dir*.25,.25);
+if(f.recent)add(Math.sign(f.recent)*.2,.2);
+if(f.mom)add(Math.sign(f.mom)*.2,.2);
+if(f.type==='BULL_REJECTION')add(.3,.2);
+if(f.type==='BEAR_REJECTION')add(-.3,.2);
+if(f.expansion>1.5&&f.dir)add(f.dir*.15,.15);
+const value=votes?score/votes:0;
+return {direction:value>.12?'UP':value<-.12?'DOWN':'NONE',
+score:+value.toFixed(4),confidence:+(Math.abs(value)*100).toFixed(1),
+regime:regime(rows.slice(Math.max(0,i-11),i+1)),feature:f};
+}
+
+function walkForward(rows){
+const results=[];
+if(rows.length<MIN_WF+5)return {status:'INSUFFICIENT DATA',count:0,accuracy:null,baseline:null,results};
+for(let i=MIN_WF;i<rows.length-1;i++){
+const p=makePrediction(rows.slice(0,i+1),i);
+const next=rows[i+1],actual=next.close>next.open?'UP':next.close<next.open?'DOWN':'DRAW';
+if(p.direction==='NONE')continue;
+results.push({time:next.time,predicted:p.direction,actual,correct:p.direction===actual,confidence:p.confidence});
+}
+const wins=results.filter(x=>x.correct).length;
+const base=results.length?Math.max(results.filter(x=>x.actual==='UP').length,results.filter(x=>x.actual==='DOWN').length)/results.length:null;
+return {status:results.length>=20?'TESTED':'SMALL SAMPLE',count:results.length,
+wins,losses:results.length-wins,accuracy:pct(wins,results.length),
+baseline:base===null?null:+(base*100).toFixed(2),results:results.slice(-100)};
+}
+
+function learnPatterns(rows){
+const db={};
+for(let i=0;i<rows.length-1;i++){
+if(rows[i+1].time-rows[i].time!==60000)continue;
+const type=classify(rows[i]);
+if(!db[type])db[type]={n:0,up:0,down:0,draw:0};
+const d=Math.sign(rows[i+1].close-rows[i+1].open);
+db[type].n++;
+if(d>0)db[type].up++;else if(d<0)db[type].down++;else db[type].draw++;
+}
+return db;
+}
+
+function livePrediction(rows){
+if(rows.length<12)return {signal:'NO SIGNAL',reason:'কমপক্ষে ১২টি পূর্ণ Live Candle প্রয়োজন'};
+const p=makePrediction(rows,rows.length-1);
+const db=learnPatterns(rows);
+const type=p.feature.type,pat=db[type]||{n:0,up:0,down:0};
+const n=pat.up+pat.down;
+const patternBias=n>=8?(pat.up-pat.down)/n:0;
+const combined=p.score*.65+patternBias*.35;
+const signal=combined>.22?'UP':combined<-.22?'DOWN':'NO SIGNAL';
+return {signal,score:+combined.toFixed(3),confidence:+(Math.abs(combined)*100).toFixed(1),
+regime:p.regime,pattern:type,patternSamples:pat.n,reason:signal==='NO SIGNAL'?'মডেলগুলোর ঐকমত্য বা নমুনা যথেষ্ট নয়':'পরীক্ষাযোগ্য পর্যবেক্ষণ; নিশ্চিত পূর্বাভাস নয়'};
+}
+
+function resolveOutcomes(){
+const rows=R.closed;
+for(const p of R.predictions){
+if(p.resolved)continue;
+const next=rows.find(c=>c.time===p.expiry);
+if(!next)continue;
+const actual=next.close>p.entry?'UP':next.close<p.entry?'DOWN':'DRAW';
+p.actual=actual;p.resolved=true;p.correct=p.direction===actual;
+if(actual==='DRAW')R.session.draw++;
+else if(p.direction===actual)R.session.win++;
+else R.session.loss++;
+}
+}
+
+function runAnalysis(){
+buildCandles();
+const rows=R.closed;
+const m=metrics(rows);
+const wf=walkForward(rows);
+const patterns=learnPatterns(rows);
+const live=livePrediction(rows);
+resolveOutcomes();
+const quoteAge=R.quoteAge.slice().sort((a,b)=>a-b);
+const median=quoteAge.length?quoteAge[Math.floor(quoteAge.length/2)]:null;
+const p95=quoteAge.length?quoteAge[Math.floor((quoteAge.length-1)*.95)]:null;
+const poll=R.pollIntervals.length?R.pollIntervals.reduce((a,b)=>a+b,0)/R.pollIntervals.length:null;
+const gaps=R.candles.slice(1).filter((c,i)=>c.time-R.candles[i].time>60000).length;
+const sufficient=R.ticks.length>=100&&rows.length>=30;
+const report={
+diagnostic:'MIZAN BEHAVIOUR INTELLIGENCE V7.0',
+version:VERSION,pair:R.pair,source:R.source,storeSource:R.storeSource,
+runtimeMs:now()-R.start,observations:R.observations,
+uniqueQuotes:R.ticks.length,duplicates:R.duplicates,invalid:R.invalid,
+outOfOrder:R.outOfOrder,lateQuotes:R.late,errors:R.errors,
+quoteAgeMedianMs:median,quoteAgeP95Ms:p95,avgEventIntervalMs:poll,
+candlesTotal:R.candles.length,liveClosedCandles:rows.length,
+partialCandles:R.candles.filter(c=>!c.full).length,gaps,
+metrics:m,patterns,regime:m.regime,walkForward:wf,
+livePrediction:live,session:R.session,
+predictionHistory:R.predictions.slice(-100),
+dataSufficiency:sufficient?'SUFFICIENT FOR INITIAL TEST':'INSUFFICIENT DATA',
+limitations:['Browser-visible data only','Not broker server algorithm','Polling is not guaranteed to capture every server tick','Historical validation is not live profitability']
 };
-}
-
-function esc(v){
-return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
-
-const panel=document.createElement('div');
-panel.id=ID;
-panel.style.cssText='position:fixed;z-index:2147483647;top:62px;left:6px;width:325px;max-width:calc(100vw - 12px);max-height:80vh;overflow:auto;background:rgba(12,18,29,.95);color:#eaf2ff;border:1px solid #53657c;border-radius:12px;padding:10px;font:12px Arial,sans-serif;box-shadow:0 5px 25px #0008;backdrop-filter:blur(10px)';
-
-panel.innerHTML=`
-<div id="${ID}-head" style="display:flex;justify-content:space-between;align-items:center;cursor:move">
-<b>MIZAN BEHAVIOUR V6.8.1</b>
-<div><button id="${ID}-min">−</button><button id="${ID}-close">×</button></div>
-</div>
-<div id="${ID}-body">
-<div id="${ID}-status" style="margin:8px 0;color:#8de0ad">STARTING...</div>
-<div id="${ID}-timer" style="font-size:20px;font-weight:bold;margin:8px 0">05:00</div>
-<div id="${ID}-stats" style="line-height:1.8"></div>
-<div id="${ID}-analysis" style="margin-top:8px;padding:8px;background:#ffffff10;border-radius:8px;line-height:1.8"></div>
-<div style="display:flex;gap:5px;margin-top:9px;flex-wrap:wrap">
-<button id="${ID}-copy">COPY REPORT</button>
-<button id="${ID}-analyse">ANALYSE NOW</button>
-</div>
-<div style="margin-top:7px;color:#9eacbf;font-size:10px">5-minute collector · Gap-aware analysis · Read only</div>
-</div>`;
-
-document.body.appendChild(panel);
-
-const style=document.createElement('style');
-style.textContent='#'+ID+' button{background:#26384e;color:#fff;border:1px solid #60748e;border-radius:5px;padding:5px 8px;font-size:10px}';
-document.head.appendChild(style);
-
-function finish(){
-if(R.finished)return;
-R.finished=true;
-R.running=false;
-if(R.timer)clearInterval(R.timer);
-rebuildLive();
-render();
-$('status').textContent='5 MINUTES COMPLETE · ANALYSIS READY';
-}
-
-function render(){
-if(!document.getElementById(ID))return;
-
-const remaining=Math.max(0,R.end-Date.now());
-const mm=String(Math.floor(remaining/60000)).padStart(2,'0');
-const ss=String(Math.floor((remaining%60000)/1000)).padStart(2,'0');
-$('timer').textContent=R.finished?'COMPLETE':mm+':'+ss;
-
-const a=analyse();
-const s=a.summary;
-
-$('stats').innerHTML=
-`Pair: ${esc(R.pair)}<br>`+
-`Source: ${esc(R.source||'Searching...')}<br>`+
-`Historical candles: ${s.historicalCandles}<br>`+
-`Live unique quotes: ${R.ticks.length}<br>`+
-`Live closed candles: ${s.liveClosedCandles}<br>`+
-`Duplicates: ${R.duplicates}<br>`+
-`Observations: ${R.observations}`;
-
-$('analysis').innerHTML=
-`<b>GAP-AWARE BEHAVIOUR</b><br>`+
-`Segments: ${s.segments} | Gaps: ${s.gapCount}<br>`+
-`Largest gap: ${(s.largestGapMs/60000).toFixed(2)} min<br>`+
-`Up: ${s.up} | Down: ${s.down} | Doji: ${s.doji}<br>`+
-`Valid reversal pairs: ${s.reversalPairs}<br>`+
-`Reversals: ${s.reversals} (${s.reversalRate}%)<br>`+
-`Alternation: ${s.alternatingRate}%<br>`+
-`5-candle momentum: ${s.momentum5}<br>`+
-`Body expansion: ${s.bodyExpansion}x<br>`+
-`Latest segment candles: ${s.latestSegmentCandles}<br>`+
-`<br><b>FOLLOW-THROUGH TEST</b><br>`+
-`Bull rejection: ${s.bullRejectionSuccess}/${s.bullRejectionAttempts}`+
-` (${s.bullRejectionRate===null?'N/A':s.bullRejectionRate+'%'})<br>`+
-`Bear rejection: ${s.bearRejectionSuccess}/${s.bearRejectionAttempts}`+
-` (${s.bearRejectionRate===null?'N/A':s.bearRejectionRate+'%'})<br>`+
-`<br><b>Directional bias: ${a.bias}</b><br>`+
-`Heuristic score: ${a.confidence}% (not accuracy)<br>`+
-`UP points: ${a.bullishPoints} | DOWN points: ${a.bearishPoints}<br>`+
-`<b>Signal: ${a.signal}</b><br>`+
-`${esc(a.reason)}<br><br>`+
-`<b>Pattern Counts</b><br>`+
-Object.entries(s.patternStats).map(([k,v])=>esc(k)+': '+v).join('<br>');
-
-if(!R.finished){
-$('status').textContent='COLLECTING LIVE DATA · '+R.pair;
-}
+R.report=report;
+store.set('REPORT',report);
+render(report);
+return report;
 }
 
 function scan(){
 if(!R.running)return;
-if(Date.now()>=R.end){finish();return;}
-
 try{
-const data=findData();
-if(!data){
-$('status').textContent='QUOTE SOURCE NOT FOUND';
-return;
+const d=findData();
+if(!d){R.errors.push('QUOTE SOURCE NOT FOUND');if(R.errors.length>30)R.errors.shift();return}
+if(R.pair!=='UNKNOWN'&&R.pair!==d.pair){
+R.pair=d.pair;R.ticks=[];R.seen.clear();R.candles=[];R.closed=[];
+R.predictions=[];R.start=now();R.lastEvent=0;R.lastPrice=null;
+}else R.pair=d.pair;
+R.source=d.source||'UNKNOWN';
+R.storeSource=d.storeSource;
+if(d.quote){
+R.observations++;
+if(R.lastScan)R.pollIntervals.push(now()-R.lastScan);
+R.lastScan=now();
+addTick(d.quote);
+}
+if(d.history){
+const arr=[...(d.history.initial||[]),...(d.history.history||[])];
+if(arr.length&&!R.historyLoaded){
+R.historyLoaded=arr.length;
+}
+}
+}catch(e){R.errors.push(String(e).slice(0,180));if(R.errors.length>30)R.errors.shift()}
 }
 
-if(data.pair!==TARGET_PAIR){
-R.pair=data.pair;
-$('status').textContent='PAIR MISMATCH · '+data.pair;
-return;
+function recordPrediction(){
+buildCandles();
+const rows=R.closed;
+if(rows.length<12)return;
+const p=livePrediction(rows);
+if(p.signal==='NO SIGNAL')return;
+const last=rows.at(-1);
+if(R.predictions.some(x=>x.time===last.time))return;
+R.predictions.push({time:last.time,expiry:last.time+60000,
+entry:last.close,direction:p.signal,confidence:p.confidence,resolved:false});
+if(R.predictions.length>1000)R.predictions.shift();
 }
 
-R.pair=data.pair;
-addQuote(data.pair,data.quote);
-render();
-}catch(e){
-R.errors.push(String(e));
-if(R.errors.length>20)R.errors.shift();
-$('status').textContent='SCAN ERROR';
-}
+function esc(s){return safe(s,200).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function render(r){
+if(!$('body'))return;
+const m=r.metrics,w=r.walkForward,l=r.livePrediction;
+$('pair').textContent=r.pair;
+$('state').textContent=r.dataSufficiency;
+$('candles').textContent=r.liveClosedCandles;
+$('quotes').textContent=r.uniqueQuotes;
+$('bias').textContent=l.signal;
+$('regime').textContent=r.regime;
+$('wf').textContent=w.status+' / '+(w.accuracy??'—')+'%';
+$('wr').textContent=r.session.win+'W / '+r.session.loss+'L / '+r.session.draw+'D';
+$('data').textContent='Obs '+r.observations+' · Dup '+r.duplicates+' · Gap '+r.gaps;
+$('details').textContent=
+'Data: '+r.dataSufficiency+'\n'+
+'Source: '+r.source+' / '+r.storeSource+'\n'+
+'Runtime: '+Math.round(r.runtimeMs/1000)+'s\n'+
+'Unique quotes: '+r.uniqueQuotes+'\n'+
+'Observations: '+r.observations+'\n'+
+'Duplicates: '+r.duplicates+'\n'+
+'Invalid: '+r.invalid+'\nOut of order: '+r.outOfOrder+'\nLate: '+r.lateQuotes+
+'\nCandles: '+r.liveClosedCandles+' closed / '+r.partialCandles+' partial'+
+'\nGaps: '+r.gaps+'\nRegime: '+r.regime+
+'\nUp/Down/Doji: '+m.up+'/'+m.down+'/'+m.doji+
+'\nReversal pairs: '+m.reversals+'/'+m.alternations+
+'\nPatterns: '+JSON.stringify(r.patterns)+
+'\nWalk Forward: '+w.status+' n='+w.count+' accuracy='+w.accuracy+' baseline='+w.baseline+
+'\nPrediction: '+l.signal+' confidence='+l.confidence+
+'\nReason: '+l.reason+
+'\nSession: '+JSON.stringify(r.session)+
+'\nErrors: '+JSON.stringify(r.errors)+
+'\nLimitations: '+r.limitations.join('; ');
 }
 
-$('close').onclick=()=>{
-R.running=false;
-if(R.timer)clearInterval(R.timer);
-panel.remove();
-style.remove();
-delete window.__MIZAN_BEHAVIOUR_V681__;
+const panel=document.createElement('div');
+panel.id=ID;
+panel.style.cssText='position:fixed;z-index:2147483647;top:65px;left:5px;width:min(340px,94vw);max-height:82vh;overflow:auto;background:rgba(9,18,31,.94);color:#e8f1ff;border:1px solid #3b526c;border-radius:12px;box-shadow:0 8px 30px #0008;font:12px Arial,sans-serif;padding:10px;backdrop-filter:blur(12px)';
+panel.innerHTML=`
+<div id="${ID}-head" style="display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:move">
+<b style="font-size:14px">MIZAN BI V7.0</b>
+<div><button id="${ID}-min">—</button> <button id="${ID}-close">×</button></div></div>
+<div id="${ID}-body">
+<div style="margin:8px 0;padding:8px;background:#17283b;border-radius:8px">
+<div>PAIR: <b id="${ID}-pair">—</b></div>
+<div>DATA: <span id="${ID}-state">COLLECTING</span></div>
+<div>LIVE CLOSED: <b id="${ID}-candles">0</b> · QUOTES: <b id="${ID}-quotes">0</b></div>
+<div>BIAS: <b id="${ID}-bias">NO SIGNAL</b> · REGIME: <b id="${ID}-regime">—</b></div>
+<div>WALK FORWARD: <b id="${ID}-wf">—</b></div>
+<div>LIVE OUTCOME: <b id="${ID}-wr">0W / 0L / 0D</b></div>
+<div id="${ID}-data" style="margin-top:4px;color:#9db6d1">—</div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:5px">
+<button id="${ID}-analyse">ANALYSE NOW</button>
+<button id="${ID}-copy">COPY REPORT</button>
+<button id="${ID}-reset">RESET PAIR</button>
+<button id="${ID}-export">EXPORT JSON</button>
+</div>
+<pre id="${ID}-details" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#101d2b;padding:8px;border-radius:7px;max-height:260px;overflow:auto">Collecting visible quote data...</pre>
+<div style="color:#9bb0c5;font-size:10px">READ ONLY · No orders · No guaranteed prediction</div>
+</div>`;
+document.body.appendChild(panel);
+
+let minimized=false;
+$( 'min').onclick=()=>{
+minimized=!minimized;
+$('body').style.display=minimized?'none':'block';
 };
-
-$('min').onclick=()=>{
-const body=$('body');
-body.style.display=body.style.display==='none'?'block':'none';
-$('min').textContent=body.style.display==='none'?'+':'−';
+$('close').onclick=()=>{stop();panel.remove()};
+$('analyse').onclick=()=>{const r=runAnalysis();recordPrediction();render(r)};
+$('copy').onclick=()=>{
+const r=runAnalysis();
+const txt=JSON.stringify(r,null,2);
+if(navigator.clipboard?.writeText)navigator.clipboard.writeText(txt).then(()=>alert('Report copied')).catch(()=>fallbackCopy(txt));
+else fallbackCopy(txt);
 };
-
-$('copy').onclick=async()=>{
-const data=JSON.stringify(report(),null,2);
-try{
-await navigator.clipboard.writeText(data);
-$('status').textContent='REPORT COPIED';
-}catch(e){
-const ta=document.createElement('textarea');
-ta.value=data;
-panel.appendChild(ta);
-ta.select();
-document.execCommand('copy');
-ta.remove();
-$('status').textContent='COPY ATTEMPTED';
+function fallbackCopy(t){
+const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();
+try{document.execCommand('copy');alert('Report copied')}catch{alert('Copy failed')}
+a.remove();
 }
+$('reset').onclick=()=>{
+if(!confirm('এই Pair-এর V7.0 session data reset করবেন?'))return;
+R.ticks=[];R.seen.clear();R.candles=[];R.closed=[];R.predictions=[];
+R.observations=0;R.duplicates=0;R.invalid=0;R.outOfOrder=0;R.late=0;
+R.errors=[];R.start=now();R.lastEvent=0;R.session={win:0,loss:0,draw:0};
+R.report=null;alert('Pair session reset');
 };
-
-$('analyse').onclick=()=>{
-rebuildLive();
-render();
-$('status').textContent='CURRENT DATA ANALYSED';
+$('export').onclick=()=>{
+const r=runAnalysis();
+const blob=new Blob([JSON.stringify(r,null,2)],{type:'application/json'});
+const url=URL.createObjectURL(blob),a=document.createElement('a');
+a.href=url;a.download='MIZAN_V70_'+R.pair+'.json';a.click();
+setTimeout(()=>URL.revokeObjectURL(url),1500);
 };
 
 let drag=null;
-$('head').addEventListener('pointerdown',e=>{
+$( 'head').addEventListener('pointerdown',e=>{
 if(e.target.tagName==='BUTTON')return;
 drag={x:e.clientX-panel.offsetLeft,y:e.clientY-panel.offsetTop};
-$('head').setPointerCapture(e.pointerId);
+panel.setPointerCapture?.(e.pointerId);
 });
-$('head').addEventListener('pointermove',e=>{
+$( 'head').addEventListener('pointermove',e=>{
 if(!drag)return;
-panel.style.left=Math.max(0,Math.min(innerWidth-panel.offsetWidth,e.clientX-drag.x))+'px';
-panel.style.top=Math.max(0,Math.min(innerHeight-40,e.clientY-drag.y))+'px';
+panel.style.left=clamp(e.clientX-drag.x,0,innerWidth-panel.offsetWidth)+'px';
+panel.style.top=clamp(e.clientY-drag.y,0,innerHeight-45)+'px';
 });
-$('head').addEventListener('pointerup',()=>drag=null);
-$('head').addEventListener('pointercancel',()=>drag=null);
+$( 'head').addEventListener('pointerup',()=>drag=null);
+$( 'head').addEventListener('pointercancel',()=>drag=null);
 
+let scanTimer=setInterval(scan,SCAN_MS);
+let analysisTimer=setInterval(()=>{
+if(!R.running)return;
+recordPrediction();
+runAnalysis();
+},5000);
+
+function stop(){
+R.running=false;
+clearInterval(scanTimer);
+clearInterval(analysisTimer);
+window.__MIZAN_V70__=null;
+}
+window.__MIZAN_V70__={version:VERSION,report:()=>runAnalysis(),stop, state:R};
 scan();
-render();
-
-R.timer=setInterval(()=>{
-scan();
-if(R.running)render();
-},POLL);
-
-window.__MIZAN_BEHAVIOUR_V681__={
-report,
-analyse,
-stop:finish,
-version:VERSION
-};
-
+runAnalysis();
 })();
