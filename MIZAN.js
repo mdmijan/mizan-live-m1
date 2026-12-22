@@ -1,20 +1,56 @@
 javascript:(()=>{
 'use strict';
 
-const ID='mizan-targeted-scanner-v5';
+const ID='mizan-deep-history-v6';
 document.getElementById(ID)?.remove();
 
 const box=document.createElement('div');
 box.id=ID;
-box.style.cssText='position:fixed;z-index:2147483647;top:60px;left:5px;width:320px;max-height:78vh;overflow:auto;background:rgba(8,17,29,.97);color:#eee;border:1px solid #3999d5;border-radius:10px;padding:11px;font:12px Arial;box-shadow:0 5px 25px #0009';
+box.style.cssText='position:fixed;z-index:2147483647;top:60px;left:5px;width:320px;max-height:80vh;overflow:auto;background:rgba(8,17,29,.97);color:#eee;border:1px solid #3999d5;border-radius:10px;padding:11px;font:12px Arial;box-shadow:0 5px 25px #0009';
 document.documentElement.appendChild(box);
 
-let samples=[],report={},seconds=20,active=true;
-const safe=(fn,d=null)=>{try{return fn()}catch(e){return d}};
-const graph=()=>document.querySelector('#graph');
+let samples=[],snapshots=[],report={},seconds=30,active=true;
+const safe=(f,d=null)=>{try{return f()}catch(e){return d}};
+const type=v=>Array.isArray(v)?'array':v===null?'null':typeof v;
+
+function keys(o){
+return safe(()=>Object.keys(o).slice(0,100),[]);
+}
+
+function valueSummary(v){
+if(v===null||v===undefined)return v??null;
+if(typeof v!=='object')return String(v).slice(0,150);
+if(Array.isArray(v)){
+return {
+type:'array',
+length:v.length,
+first:v.length?point(v[0]):null,
+last:v.length?point(v[v.length-1]):null,
+itemKeys:v.length&&v[0]&&typeof v[0]==='object'?keys(v[0]):[]
+};
+}
+return {type:'object',keys:keys(v)};
+}
+
+function point(v){
+if(!v||typeof v!=='object')return v??null;
+return {
+time:v.time??v.t??null,
+value:v.value??v.price??null,
+tick:v.tick??null,
+keys:keys(v)
+};
+}
+
+function fiberName(f){
+return safe(()=>{
+if(typeof f.type==='string')return f.type;
+return f.type?.displayName||f.type?.name||f.elementType?.displayName||f.elementType?.name||null;
+});
+}
 
 function getRoots(){
-const g=graph();
+const g=document.querySelector('#graph');
 if(!g)return [];
 const roots=[],seen=new Set();
 const els=[g,...g.querySelectorAll('*')].slice(0,3000);
@@ -31,72 +67,151 @@ roots.push({fiber:f,element:el,key:k});
 return roots;
 }
 
-function scanFiber(){
-const roots=getRoots();
-const queue=roots.map(x=>x.fiber);
-const seen=new WeakSet();
-const nodes=[];
-let count=0;
+function topFiber(f){
+let n=f,seen=new Set(),depth=0;
+while(n?.return&&depth++<40&&!seen.has(n.return)){
+seen.add(n);
+n=n.return;
+}
+return n;
+}
 
-while(queue.length&&count<5000){
+function walkTree(start,limit=1500){
+const queue=[start],seen=new WeakSet(),out=[];
+while(queue.length&&out.length<limit){
 const f=queue.shift();
 if(!f||typeof f!=='object'||seen.has(f))continue;
 seen.add(f);
-count++;
+out.push(f);
+if(f.child)queue.push(f.child);
+if(f.sibling)queue.push(f.sibling);
+}
+return out;
+}
 
-const p=f.memoizedProps;
-const s=f.memoizedState;
+function inspectHooks(f){
+let h=f?.memoizedState;
+const out=[],seen=new Set();
+let i=0;
+while(h&&typeof h==='object'&&i<100&&!seen.has(h)){
+seen.add(h);
+const state=h.memoizedState;
+const q=h.queue;
+out.push({
+index:i,
+memoizedState:valueSummary(state),
+baseState:valueSummary(h.baseState),
+queueKeys:keys(q),
+dispatchType:typeof q?.dispatch,
+hasNext:!!h.next
+});
+h=h.next;
+i++;
+}
+return out;
+}
+
+function inspectFiber(f){
+const p=f?.memoizedProps||{};
+const s=f?.memoizedState;
 const arrays=[];
-
-if(p&&typeof p==='object'){
-for(const k of Object.keys(p).slice(0,200)){
+for(const k of keys(p)){
 const v=safe(()=>p[k]);
 if(Array.isArray(v)){
 arrays.push({
 key:k,
 length:v.length,
-itemKeys:v.length&&v[0]&&typeof v[0]==='object'?safe(()=>Object.keys(v[0]),[]):[],
+itemKeys:v.length&&v[0]&&typeof v[0]==='object'?keys(v[0]):[],
 first:v.length?point(v[0]):null,
-last:v.length?point(v[v.length-1]):null
+last:v.length?point(v[v.length-1]):null,
+tail:v.slice(-3).map(point)
 });
 }
 }
-}
-
-const propsKeys=p&&typeof p==='object'?safe(()=>Object.keys(p),[]):[];
-
-if(propsKeys.some(k=>/symbol|history|chart|quote|price|candle|tick|period|initial/i.test(k))||arrays.length){
-nodes.push({
-tag:f.tag,
-type:safe(()=>typeof f.type==='string'?f.type:f.type?.displayName||f.type?.name||null),
-propsKeys,
-stateKeys:s&&typeof s==='object'?safe(()=>Object.keys(s),[]):[],
-props:{
-symbol:p?.symbol??null,
-chartId:p?.chartId??null,
-chartType:p?.chartType??null,
-chartPeriod:p?.chartPeriod??null
-},
-arrays
-});
-}
-
-if(f.child)queue.push(f.child);
-if(f.sibling)queue.push(f.sibling);
-if(f.alternate)queue.push(f.alternate);
-}
-
-return {rootCount:roots.length,fiberCount:count,nodes};
-}
-
-function point(x){
-if(!x||typeof x!=='object')return x??null;
 return {
-time:x.time??x.t??null,
-value:x.value??x.price??null,
-tick:x.tick??null,
-keys:safe(()=>Object.keys(x),[])
+name:fiberName(f),
+tag:f?.tag,
+key:f?.key,
+propsKeys:keys(p),
+props:{
+symbol:p.symbol??null,
+chartId:p.chartId??null,
+chartType:p.chartType??null,
+chartPeriod:p.chartPeriod??null
+},
+arrays,
+stateNodeType:type(f?.stateNode),
+stateNodeKeys:keys(f?.stateNode),
+hookCount:inspectHooks(f).length,
+hooks:inspectHooks(f),
+alternate:!!f?.alternate
 };
+}
+
+function findChartTree(){
+const roots=getRoots();
+const topRoots=[...new Set(roots.map(x=>topFiber(x.fiber)))];
+const all=[];
+const seen=new WeakSet();
+for(const root of topRoots){
+for(const f of walkTree(root,3000)){
+if(!seen.has(f)){
+seen.add(f);
+all.push(f);
+}
+}
+}
+const target=all.filter(f=>{
+const p=f.memoizedProps||{};
+const n=fiberName(f)||'';
+return n.includes('_0x1a20a7')||
+p.symbol||
+p.chartId||
+keys(p).some(k=>/historyPoints|initialPoints|chartPeriod/i.test(k));
+});
+const targetDetails=target.map(f=>{
+const ancestors=[];
+let p=f.return,d=0;
+while(p&&d++<12){
+ancestors.push(inspectFiber(p));
+p=p.return;
+}
+const descendants=[];
+for(const child of walkTree(f.child,350)){
+descendants.push(inspectFiber(child));
+}
+return {
+target:inspectFiber(f),
+ancestors,
+descendants
+};
+});
+return {
+rootCount:roots.length,
+topRootCount:topRoots.length,
+fiberCount:all.length,
+candidateCount:target.length,
+candidates:targetDetails.slice(0,50)
+};
+}
+
+function inspectDOM(){
+const selectors=[
+'#graph',
+'[class*="price"]',
+'[class*="quote"]',
+'[class*="asset"]',
+'[class*="symbol"]'
+];
+const out={};
+for(const sel of selectors){
+out[sel]=[...document.querySelectorAll(sel)].slice(0,12).map(e=>({
+tag:e.tagName,
+className:String(e.className||'').slice(0,100),
+text:(e.innerText||e.textContent||'').trim().slice(0,120)
+}));
+}
+return out;
 }
 
 function inspectGlobals(){
@@ -108,26 +223,27 @@ out.push({
 name:k,
 type:typeof v,
 ownKeys:safe(()=>Object.getOwnPropertyNames(v),[]),
-source:typeof v==='function'?safe(()=>Function.prototype.toString.call(v).slice(0,500),''):null
+source:typeof v==='function'?safe(()=>Function.prototype.toString.call(v).slice(0,350),''):null
 });
 }
 return out;
 }
 
-function inspect(){
-const r=scanFiber();
-const g=graph();
+function scan(){
+const tree=findChartTree();
+const graph=document.querySelector('#graph');
 return {
 time:new Date().toISOString(),
-pairCandidates:r.nodes.filter(n=>n.props.symbol).map(n=>n.props.symbol),
-chartIdCandidates:r.nodes.filter(n=>n.props.chartId).map(n=>n.props.chartId),
-graphFound:!!g,
-graphClass:g?.className??null,
-graphSize:g?{width:g.clientWidth,height:g.clientHeight}:null,
-rootCount:r.rootCount,
-fiberCount:r.fiberCount,
-candidateCount:r.nodes.length,
-candidates:r.nodes.slice(0,100),
+pairCandidates:[...new Set(tree.candidates.map(x=>x.target.props.symbol).filter(Boolean))],
+chartIds:[...new Set(tree.candidates.map(x=>x.target.props.chartId).filter(Boolean))],
+graphFound:!!graph,
+graphSize:graph?{width:graph.clientWidth,height:graph.clientHeight}:null,
+rootCount:tree.rootCount,
+topRootCount:tree.topRootCount,
+fiberCount:tree.fiberCount,
+candidateCount:tree.candidateCount,
+candidates:tree.candidates,
+dom:inspectDOM(),
 globals:inspectGlobals()
 };
 }
@@ -139,27 +255,26 @@ box.remove();
 
 function render(){
 if(!box.isConnected)return;
-const last=samples.at(-1);
+const s=samples.at(-1);
 box.innerHTML=
-'<div id="m5head" style="display:flex;justify-content:space-between;color:#68caff;font-weight:bold;cursor:move"><span>MIZAN TARGETED SCANNER V5</span><span id="m5x">✕</span></div>'+
-'<p>STATUS: <b style="color:#75e5a4">'+(active?'SCANNING':'COMPLETED')+'</b></p>'+
+'<div id="v6head" style="display:flex;justify-content:space-between;color:#65caff;font-weight:bold;cursor:move"><span>MIZAN HISTORY DISCOVERY V6</span><span id="v6x">✕</span></div>'+
+'<p>STATUS: <b style="color:#70e5a0">'+(active?'SCANNING':'COMPLETED')+'</b></p>'+
 '<p>TIME: '+seconds+'s | SAMPLES: '+samples.length+'</p>'+
 '<hr style="border-color:#34516b">'+
-'<p>GRAPH: '+(last?.graphFound?'FOUND':'NOT FOUND')+'</p>'+
-'<p>REACT ROOTS: '+(last?.rootCount??0)+'</p>'+
-'<p>FIBER NODES: '+(last?.fiberCount??0)+'</p>'+
-'<p>CANDIDATES: '+(last?.candidateCount??0)+'</p>'+
-'<p>PAIR: '+(last?.pairCandidates.join(', ')||'NOT FOUND')+'</p>'+
-'<p>GLOBAL CHART FUNCTIONS: '+(last?.globals.length??0)+'</p>'+
-'<button id="m5copy" style="background:#17608c;color:white;border:0;padding:9px;border-radius:5px">COPY FULL REPORT</button> '+
-'<button id="m5close" style="background:#75404a;color:white;border:0;padding:9px;border-radius:5px">CLOSE</button>';
+'<p>GRAPH: '+(s?.graphFound?'FOUND':'NOT FOUND')+'</p>'+
+'<p>ROOTS: '+(s?.rootCount??0)+' | FIBERS: '+(s?.fiberCount??0)+'</p>'+
+'<p>CANDIDATES: '+(s?.candidateCount??0)+'</p>'+
+'<p>PAIR: '+(s?.pairCandidates.join(', ')||'NOT FOUND')+'</p>'+
+'<p>CHART ID: '+(s?.chartIds.join(', ')||'NOT FOUND')+'</p>'+
+'<button id="v6copy" style="background:#17608c;color:white;border:0;padding:9px;border-radius:5px">COPY FULL REPORT</button> '+
+'<button id="v6close" style="background:#75404a;color:white;border:0;padding:9px;border-radius:5px">CLOSE</button>';
 
-document.getElementById('m5x').onclick=close;
-document.getElementById('m5close').onclick=close;
-
-document.getElementById('m5copy').onclick=()=>{
+document.getElementById('v6x').onclick=close;
+document.getElementById('v6close').onclick=close;
+document.getElementById('v6copy').onclick=()=>{
+const txt=JSON.stringify(report,null,2);
 const t=document.createElement('textarea');
-t.value=JSON.stringify(report,null,2);
+t.value=txt;
 box.appendChild(t);
 t.select();
 const ok=safe(()=>document.execCommand('copy'),false);
@@ -170,7 +285,7 @@ alert(ok?'রিপোর্ট কপি হয়েছে।':'কপি হয়�
 
 let dragging=false,dx=0,dy=0;
 box.addEventListener('pointerdown',e=>{
-if(e.target.id!=='m5head')return;
+if(e.target.id!=='v6head')return;
 dragging=true;
 dx=e.clientX-box.offsetLeft;
 dy=e.clientY-box.offsetTop;
@@ -184,33 +299,55 @@ box.style.top=Math.max(0,e.clientY-dy)+'px';
 box.addEventListener('pointerup',()=>dragging=false);
 
 const start=Date.now();
-samples.push(inspect());
-render();
-
 const timer=setInterval(()=>{
 if(!box.isConnected){
 clearInterval(timer);
 return;
 }
-
-samples.push(inspect());
-seconds=Math.max(0,20-Math.floor((Date.now()-start)/1000));
-
+const result=scan();
+samples.push({
+time:result.time,
+pairCandidates:result.pairCandidates,
+fiberCount:result.fiberCount,
+candidateCount:result.candidateCount,
+historyArrays:result.candidates.flatMap(c=>[
+...c.target.arrays,
+...c.ancestors.flatMap(a=>a.arrays),
+...c.descendants.flatMap(a=>a.arrays)
+])
+});
+snapshots.push(result);
+seconds=Math.max(0,30-Math.floor((Date.now()-start)/1000));
 report={
-diagnostic:'MIZAN TARGETED DATA SCANNER V5',
+diagnostic:'MIZAN DEEP HISTORY DISCOVERY V6',
 page:location.href,
-durationSeconds:20,
+durationSeconds:30,
 sampleCount:samples.length,
-initial:samples[0],
-final:samples.at(-1),
-samples
+initial:snapshots[0],
+final:snapshots.at(-1),
+samples,
+snapshots
 };
-
 if(seconds===0){
 active=false;
 clearInterval(timer);
 }
 render();
 },1000);
+
+const first=scan();
+snapshots.push(first);
+samples.push({
+time:first.time,
+pairCandidates:first.pairCandidates,
+fiberCount:first.fiberCount,
+candidateCount:first.candidateCount,
+historyArrays:first.candidates.flatMap(c=>[
+...c.target.arrays,
+...c.ancestors.flatMap(a=>a.arrays),
+...c.descendants.flatMap(a=>a.arrays)
+])
+});
+render();
 
 })();
