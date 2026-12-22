@@ -1,548 +1,466 @@
 javascript:(()=>{
 'use strict';
 
-const ID='mizan-market-research-v11';
+const ID='mizan-pattern-signal-v10';
 document.getElementById(ID)?.remove();
 
-const VERSION='1.1';
-const MAX_NODES=12000;
-const MAX_POINTS=12000;
-const MIN_PATTERN=30;
-const MIN_TRAIN=100;
-const TEST_RATIO=.45;
-const PAYOUT=.90;
-const PREFIX='MIZAN_RESEARCH_V11_';
+const VERSION='1.0';
+const MAX_NODES=6500;
+const MAX_POINTS=200000;
+const MAX_PATTERN=10;
+const MIN_SAMPLE=20;
+const MIN_CONFIDENCE=60;
+const PREFIX='MIZAN_PATTERN_V10_';
 
 let stopped=false;
+let running=false;
+let lastSignature='';
+let lastReport=null;
+let lastPair='UNKNOWN';
+let lastCandles=[];
 let timer=null;
-let activePair='';
-let activeGraph=null;
-let pairCache={};
-let lastScan=0;
+let minimized=false;
+let scanCount=0;
 
 const $=id=>document.getElementById(ID+'-'+id);
-const num=v=>Number.isFinite(Number(v))?Number(v):null;
 
-function validPair(v){
+function pairName(v){
 if(typeof v!=='string')return '';
-let s=v.trim().toUpperCase().replace(/\s+/g,'');
-if(!/^[A-Z0-9]{3,20}(_OTC)?$/.test(s))return '';
-return s;
+const s=v.trim().toUpperCase().replace(/\s+/g,'');
+return /^[A-Z0-9]{3,20}(_OTC)?$/.test(s)?s:'';
 }
 
-function pairFromObject(o){
+function getPair(o){
 if(!o||typeof o!=='object')return '';
-const keys=['symbol','pair','asset','symbolName','assetName','currentSymbol','selectedSymbol','instrument'];
-for(const k of keys){
-const p=validPair(o[k]);
+for(const k of ['symbol','pair','asset','symbolName','assetName','currentSymbol','selectedSymbol','instrument']){
+const p=pairName(o[k]);
 if(p)return p;
 }
 return '';
 }
 
 function getFiber(el){
-if(!el)return null;
 for(const k of Object.keys(el)){
-if(k.startsWith('__reactFiber$')||k.startsWith('__reactInternalInstance$'))return el[k];
+if(k.startsWith('__reactFiber$')||k.startsWith('__reactProps$')||k.startsWith('__reactInternalInstance$')){
+try{return el[k]}catch(e){}
+}
 }
 return null;
 }
 
-function scanObjects(){
-const roots=[];
+function discover(){
+const candidates=[];
 const seen=new WeakSet();
-let count=0;
+const roots=[];
+let nodes=0;
 
-function add(v){
-if(v&&typeof v==='object'&&!seen.has(v)){
-seen.add(v);
-roots.push(v);
+function add(o){
+if(o&&typeof o==='object'&&!seen.has(o)){
+seen.add(o);
+roots.push(o);
 }
 }
 
-for(const k of ['store','__store','reduxStore','appStore','__REDUX_STORE__']){
-try{add(window[k]?.getState?.());}catch(e){}
-try{add(window[k]?.state);}catch(e){}
-}
-
-const graph=document.querySelector('#graph');
-const start=graph||document.body;
-const elements=[start,...Array.from(start.querySelectorAll('*')).slice(0,1800)];
+const graph=document.querySelector('#graph')||document.body;
+const elements=[graph,...Array.from(graph.querySelectorAll('*')).slice(0,500)];
 
 for(const el of elements){
-let f=getFiber(el);
-let depth=0;
-while(f&&depth++<35){
+const f=getFiber(el);
+if(f){
 add(f.memoizedProps);
 add(f.memoizedState);
 add(f.stateNode?.state);
-f=f.return;
+let x=f;
+let depth=0;
+while(x&&depth++<15){
+add(x.memoizedProps);
+add(x.memoizedState);
+x=x.return;
+}
 }
 }
 
-const results=[];
-const queue=roots.map(o=>({o,d:0}));
+for(const k of Object.keys(window)){
+if(!/store|redux|state/i.test(k))continue;
+try{
+const x=window[k];
+add(x&&typeof x.getState==='function'?x.getState():x);
+}catch(e){}
+}
+
+const queue=roots.map(o=>({o,d:0,p:''}));
 const visited=new WeakSet();
 
-while(queue.length&&count<MAX_NODES){
-const {o,d}=queue.shift();
+while(queue.length&&nodes<MAX_NODES){
+const item=queue.shift();
+const o=item.o;
 if(!o||typeof o!=='object'||visited.has(o))continue;
 visited.add(o);
-count++;
+nodes++;
+
+let currentPair=item.p||getPair(o);
 
 if(Array.isArray(o)){
 if(o.length>20){
-let sample=o[Math.min(o.length-1,2)];
-if(sample&&typeof sample==='object'){}
+let valid=0;
+for(let i=0;i<Math.min(30,o.length);i++){
+const x=o[i];
+if(x&&typeof x==='object'&&
+(x.time!==undefined||x.timestamp!==undefined)&&
+(x.value!==undefined||x.price!==undefined)){
+valid++;
 }
-}else{
-const pair=pairFromObject(o);
-const hp=Array.isArray(o.historyPoints)?o.historyPoints:null;
-const plot=o.plot&&typeof o.plot==='object'?o.plot:null;
-const ip=Array.isArray(plot?.initialPoints)?plot.initialPoints:
-Array.isArray(o.initialPoints)?o.initialPoints:null;
-
-if(pair&&(hp?.length||ip?.length)){
-results.push({
-pair,
-graph:o,
-history:hp,
-initial:ip,
-score:(ip?.length||0)+(hp?.length||0)
+}
+if(valid>=3){
+candidates.push({
+array:o,
+pair:currentPair,
+length:o.length,
+score:valid+Math.min(o.length/100,1000)
 });
 }
 }
+for(let i=0;i<Math.min(5,o.length);i++){
+const x=o[i];
+if(x&&typeof x==='object'&&!visited.has(x)){
+queue.push({o:x,d:item.d+1,p:currentPair});
+}
+}
+continue;
+}
 
-if(d>=8)continue;
+if(item.d>=9)continue;
 
 let keys;
-try{keys=Object.keys(o).slice(0,180);}catch(e){continue;}
+try{keys=Object.keys(o).slice(0,100)}catch(e){continue}
 
 for(const k of keys){
 let v;
-try{v=o[k];}catch(e){continue;}
+try{v=o[k]}catch(e){continue}
 if(!v||typeof v!=='object'||visited.has(v))continue;
 if(Array.isArray(v)&&v.length>MAX_POINTS)continue;
-queue.push({o:v,d:d+1});
+queue.push({o:v,d:item.d+1,p:currentPair});
 }
 }
 
-return results.sort((a,b)=>b.score-a.score);
+candidates.sort((a,b)=>b.score-a.score||b.length-a.length);
+return {candidates,nodes};
 }
 
-function findActiveGraph(found){
-if(!found.length)return null;
+function readTicks(arr){
+const out=[];
+const n=Math.min(arr.length,MAX_POINTS);
+let invalid=0;
 
-let activeId='';
-const stateRoots=[];
+for(let i=0;i<n;i++){
+const x=arr[i];
+if(!x||typeof x!=='object')continue;
 
-for(const k of ['store','__store','reduxStore','appStore','__REDUX_STORE__']){
-try{stateRoots.push(window[k]?.getState?.());}catch(e){}
-try{stateRoots.push(window[k]?.state);}catch(e){}
+let t=Number(x.time??x.timestamp??x.t);
+let p=Number(x.value??x.price);
+
+if(!Number.isFinite(t)||!Number.isFinite(p)){
+invalid++;
+continue;
 }
 
-function findActive(o,d=0,seen=new WeakSet()){
-if(!o||typeof o!=='object'||d>7||seen.has(o))return '';
-seen.add(o);
-for(const k of ['activeChartId','selectedChartId','currentChartId','chartId']){
-if(o[k]!=null){activeId=String(o[k]);return activeId;}
-}
-for(const k of Object.keys(o).slice(0,120)){
-let v;
-try{v=o[k];}catch(e){continue;}
-if(v&&typeof v==='object'){
-let r=findActive(v,d+1,seen);
-if(r)return r;
-}
-}
-return '';
-}
-
-for(const s of stateRoots)findActive(s);
-
-if(activeId){
-const match=found.find(x=>
-String(x.graph.id??x.graph.chartId??'')===activeId
-);
-if(match)return match;
-}
-
-const graphSymbol=validPair(found[0]?.graph?.symbol);
-if(graphSymbol){
-const match=found.find(x=>x.pair===graphSymbol);
-if(match)return match;
-}
-
-return found[0];
-}
-
-function pointTime(p){
-let t=num(p?.time??p?.timestamp??p?.t??p?.x??p?.[0]);
-if(t==null)return null;
 if(t<100000000000)t*=1000;
 if(t>10000000000000)t/=1000;
-return Math.floor(t/60000)*60000;
+
+out.push({t,p});
 }
 
-function parseOHLC(p){
-if(!p||typeof p!=='object')return null;
-let o=num(p.open??p.o??p[1]);
-let h=num(p.high??p.h??p[2]);
-let l=num(p.low??p.l??p[3]);
-let c=num(p.close??p.c??p.value??p.price??p[4]);
-const t=pointTime(p);
-if(t==null||o==null||h==null||l==null||c==null)return null;
-if(![o,h,l,c].every(Number.isFinite))return null;
-if(h<Math.max(o,c)||l>Math.min(o,c)||h<l)return null;
-return {t,o,h,l,c};
+out.sort((a,b)=>a.t-b.t);
+return {ticks:out,invalid,truncated:arr.length>MAX_POINTS};
 }
 
-function parseTick(p){
-if(!p||typeof p!=='object')return null;
-let t=num(p.time??p.timestamp??p.t??p[0]);
-let price=num(p.value??p.price??p.close??p[1]);
-if(t==null||price==null)return null;
-if(t<100000000000)t*=1000;
-if(t>10000000000000)t/=1000;
-return {t,price};
-}
-
-function buildCandles(source){
-if(!Array.isArray(source))return [];
-const arr=source.slice(-MAX_POINTS);
-const ohlc=[];
-const ticks=[];
-
-for(const p of arr){
-const c=parseOHLC(p);
-if(c)ohlc.push(c);
-else{
-const t=parseTick(p);
-if(t)ticks.push(t);
-}
-}
-
-if(ohlc.length>=Math.min(10,ticks.length)){
-const map=new Map();
-for(const c of ohlc)map.set(c.t,c);
-return [...map.values()].sort((a,b)=>a.t-b.t);
-}
-
-ticks.sort((a,b)=>a.t-b.t);
+function makeCandles(ticks){
 const map=new Map();
 
-for(const p of ticks){
-const t=Math.floor(p.t/60000)*60000;
+for(const x of ticks){
+const t=Math.floor(x.t/60000)*60000;
 let c=map.get(t);
+
 if(!c){
-c={t,o:p.price,h:p.price,l:p.price,c:p.price};
+c={time:t,open:x.p,high:x.p,low:x.p,close:x.p,ticks:0};
 map.set(t,c);
 }else{
-c.h=Math.max(c.h,p.price);
-c.l=Math.min(c.l,p.price);
-c.c=p.price;
+c.high=Math.max(c.high,x.p);
+c.low=Math.min(c.low,x.p);
+c.close=x.p;
 }
-}
-
-return [...map.values()].sort((a,b)=>a.t-b.t);
+c.ticks++;
 }
 
-function getCandles(item){
-const a=buildCandles(item.initial||[]);
-const b=buildCandles(item.history||[]);
-let source='';
-
-if(a.length>=b.length&&a.length){
-source='initialPoints';
-return {candles:a,source};
-}
-if(b.length){
-source='historyPoints';
-return {candles:b,source};
-}
-return {candles:[],source:'none'};
+return [...map.values()].sort((a,b)=>a.time-b.time);
 }
 
-function direction(c){
-if(!c)return 0;
-return c.c>c.o?1:c.c<c.o?-1:0;
+function color(c){
+if(c.close>c.open)return 'G';
+if(c.close<c.open)return 'R';
+return 'D';
 }
 
-function closeDirection(a,b){
-if(!a||!b)return 0;
-return b.c>a.c?1:b.c<a.c?-1:0;
-}
-
-function sameSegment(rows,a,b){
+function continuous(rows,a,b){
 if(a<0||b>=rows.length||a>b)return false;
 for(let i=a+1;i<=b;i++){
-const gap=rows[i].t-rows[i-1].t;
-if(gap>90000||gap<=0)return false;
+const gap=rows[i].time-rows[i-1].time;
+if(gap<=0||gap>90000)return false;
 }
 return true;
 }
 
-function feature(rows,i){
-if(i<5||i>=rows.length||!sameSegment(rows,i-5,i-1))return null;
-
-const w=rows.slice(i-5,i);
-const last=w[4];
-const dirs=w.map(direction);
-const nonzero=dirs.filter(Boolean);
-if(nonzero.length<3)return null;
-
-let streak=1;
-for(let j=3;j>=0;j--){
-if(dirs[j]===dirs[4]&&dirs[j]!==0)streak++;
-else break;
+function pattern(rows,end,length){
+const start=end-length+1;
+if(start<0||!continuous(rows,start,end))return '';
+let key='';
+for(let i=start;i<=end;i++){
+const c=color(rows[i]);
+if(c==='D')return '';
+key+=c;
+}
+return key;
 }
 
-const momentum=w[4].c-w[0].o;
-const mom=momentum>0?'MOM_UP':momentum<0?'MOM_DOWN':'MOM_FLAT';
-const body=Math.abs(last.c-last.o);
-const range=Math.max(last.h-last.l,1e-10);
-const bodyRatio=body/range;
-const bodyClass=bodyRatio<.3?'SMALL':bodyRatio>.7?'BIG':'MID';
-
-const upper=last.h-Math.max(last.o,last.c);
-const lower=Math.min(last.o,last.c)-last.l;
-const rejection=upper>body*1.5&&upper>lower*1.2?'UPPER':
-lower>body*1.5&&lower>upper*1.2?'LOWER':'NONE';
-
-let alt=true;
-for(let j=1;j<5;j++){
-if(!dirs[j]||!dirs[j-1]||dirs[j]===dirs[j-1])alt=false;
+function newStat(){
+return {n:0,g:0,r:0,d:0};
 }
 
-const regime=Math.abs(momentum)/Math.max(
-w.reduce((s,c)=>s+(c.h-c.l),0),1e-10
-)>.45?'TREND':'RANGE';
+function analyse(rows){
+const stats={};
+const patternCounts={};
+let totalPatterns=0;
+let validSequences=0;
 
-const streakClass=streak>=3?'LONG':streak===2?'MED':'SHORT';
-const key=[regime,streakClass,mom,rejection,bodyClass,alt?'ALT':'NOALT',dirs[4]>0?'LAST_UP':'LAST_DOWN'].join('|');
+for(let length=1;length<=MAX_PATTERN;length++){
+stats[length]={};
+for(let i=length;i<rows.length;i++){
+if(!continuous(rows,i-length,i))continue;
 
-return {
+const key=pattern(rows,i-1,length);
+if(!key)continue;
+
+const outcome=color(rows[i]);
+const id=length+'|'+key;
+const s=stats[length][key]||(stats[length][key]=newStat());
+
+s.n++;
+if(outcome==='G')s.g++;
+else if(outcome==='R')s.r++;
+else s.d++;
+
+validSequences++;
+}
+}
+
+const current={};
+
+for(let length=1;length<=MAX_PATTERN;length++){
+const key=pattern(rows,rows.length-1,length);
+if(!key)continue;
+
+const s=stats[length][key];
+if(s){
+current[length]={
 key,
-lastDirection:dirs[4],
-regime,
-streak:streakClass,
-momentum:mom,
-rejection,
-bodyClass,
-alternating:alt,
-baseClose:last.c
+n:s.n,
+green:s.g,
+red:s.r,
+draw:s.d,
+greenRate:s.n?100*s.g/s.n:0,
+redRate:s.n?100*s.r/s.n:0
 };
 }
-
-function blank(){
-return {n:0,up:0,down:0,draw:0,continuation:0,reversal:0};
 }
 
-function addOutcome(bucket,rows,i){
-const f=feature(rows,i);
-if(!f||i>=rows.length||!sameSegment(rows,i-5,i))return;
-const actual=direction(rows[i]);
-const previous=direction(rows[i-1]);
-if(!actual||!previous)return;
+let candidates=[];
 
-bucket.n++;
-if(actual>0)bucket.up++;
-else bucket.down++;
+for(const length of Object.keys(current)){
+const p=current[length];
+if(p.n<MIN_SAMPLE)continue;
 
-if(actual===previous)bucket.continuation++;
-else bucket.reversal++;
-}
+const confidence=Math.max(p.greenRate,p.redRate);
+const direction=p.greenRate>p.redRate?'GREEN':'RED';
 
-function rate(n,total){
-return total?100*n/total:0;
-}
-
-function analyze(rows){
-const n=rows.length;
-if(n<MIN_TRAIN+20)return {
-status:'INSUFFICIENT DATA',
-candles:n
-};
-
-const split=Math.max(MIN_TRAIN,Math.floor(n*(1-TEST_RATIO)));
-const patterns={};
-const regimeStats={};
-const testResults=[];
-let baselineUp=0,baselineDown=0;
-let correct=0,signals=0,wins=0,losses=0,draws=0;
-
-for(let i=5;i<split;i++){
-if(!sameSegment(rows,i-5,i))continue;
-const f=feature(rows,i);
-if(!f)continue;
-const b=patterns[f.key]||(patterns[f.key]=blank());
-addOutcome(b,rows,i);
-}
-
-for(let i=split;i<n;i++){
-if(!sameSegment(rows,i-5,i))continue;
-const f=feature(rows,i);
-if(!f)continue;
-
-let train=patterns[f.key];
-if(!train||train.n<MIN_PATTERN)continue;
-
-const actual=direction(rows[i]);
-const prev=direction(rows[i-1]);
-if(!actual||!prev)continue;
-
-const upRate=rate(train.up,train.n);
-const downRate=rate(train.down,train.n);
-const predicted=upRate>downRate?1:-1;
-const confidence=Math.max(upRate,downRate);
-
-baselineUp+=actual>0?1:0;
-baselineDown+=actual<0?1:0;
-
-signals++;
-if(predicted===actual)correct++;
-if(predicted===actual)wins++;
-else losses++;
-
-const cont=actual===prev;
-const rs=regimeStats[f.regime]||(regimeStats[f.regime]={n:0,continuation:0,reversal:0});
-rs.n++;
-if(cont)rs.continuation++;
-else rs.reversal++;
-
-testResults.push({
-t:rows[i].t,
-predicted,
-actual,
+candidates.push({
+length:Number(length),
+pattern:p.key,
+samples:p.n,
+greenRate:p.greenRate,
+redRate:p.redRate,
 confidence,
-key:f.key,
-continuation:cont
+direction
 });
 }
 
-const total=signals;
-const accuracy=rate(correct,total);
-const baseline=total?100*Math.max(baselineUp,baselineDown)/total:0;
-const expectancy=total?(accuracy/100*PAYOUT-(1-accuracy/100)):0;
+candidates.sort((a,b)=>
+b.confidence-a.confidence||
+b.samples-a.samples||
+b.length-a.length
+);
 
-const top=Object.entries(patterns)
-.filter(([k,v])=>v.n>=MIN_PATTERN)
-.map(([key,v])=>({
+const best=candidates[0]||null;
+
+let greenVotes=0;
+let redVotes=0;
+let agreement=0;
+
+for(const p of candidates){
+if(p.direction==='GREEN')greenVotes++;
+else redVotes++;
+}
+
+if(best){
+agreement=candidates.filter(x=>x.direction===best.direction).length;
+}
+
+let signal='WAIT';
+let reason='পর্যাপ্ত নমুনা নেই';
+
+if(best){
+if(best.confidence<MIN_CONFIDENCE){
+reason='প্যাটার্নের সম্ভাবনা কম';
+}else if(agreement<2){
+reason='একাধিক প্যাটার্নের সমর্থন নেই';
+}else{
+signal=best.direction==='GREEN'?'BUY':'SELL';
+reason='একাধিক ঐতিহাসিক প্যাটার্ন সমর্থন করছে';
+}
+}
+
+const top=[];
+
+for(let length=1;length<=MAX_PATTERN;length++){
+const list=Object.entries(stats[length])
+.map(([key,s])=>({
+length:Number(length),
 key,
-n:v.n,
-up:rate(v.up,v.n),
-down:rate(v.down,v.n),
-continuation:rate(v.continuation,v.n),
-reversal:rate(v.reversal,v.n),
-edge:Math.abs(rate(v.up,v.n)-50)*2
+samples:s.n,
+green:s.g,
+red:s.r,
+draw:s.d,
+greenRate:s.n?100*s.g/s.n:0,
+redRate:s.n?100*s.r/s.n:0
 }))
-.sort((a,b)=>b.n-a.n)
-.slice(0,30);
+.filter(x=>x.samples>=MIN_SAMPLE)
+.sort((a,b)=>b.samples-a.samples);
 
-const current=feature(rows,n);
-let currentPattern=null;
+top.push(...list.slice(0,15));
+}
 
-if(current){
-const p=patterns[current.key];
-if(p){
-currentPattern={
-key:current.key,
-samples:p.n,
-up:rate(p.up,p.n),
-down:rate(p.down,p.n),
-continuation:rate(p.continuation,p.n),
-reversal:rate(p.reversal,p.n),
-eligible:p.n>=MIN_PATTERN
-};
-}
-}
+top.sort((a,b)=>b.samples-a.samples);
 
 return {
-status:'ANALYSED',
-candles:n,
-trainingCandles:split,
-testCandles:n-split,
-signals,
-accuracy,
-baseline,
-expectancy,
-validEdge:signals>=30&&accuracy>baseline+2&&expectancy>0,
-top,
+candleCount:rows.length,
+validSequences,
+patternCount:top.length,
 current,
-currentPattern,
-regimeStats,
-testResults:testResults.slice(-100)
+candidates,
+best,
+signal,
+reason,
+greenVotes,
+redVotes,
+top:top.slice(0,100)
 };
+}
+
+function signature(ticks){
+if(!ticks.length)return '';
+const a=ticks[0];
+const b=ticks[ticks.length-1];
+const m=ticks[Math.floor(ticks.length/2)];
+return [
+ticks.length,
+a.t,a.p,
+m.t,m.p,
+b.t,b.p
+].join('|');
 }
 
 function esc(s){
 return String(s??'').replace(/[&<>"']/g,c=>({
-'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+'&':'&amp;',
+'<':'&lt;',
+'>':'&gt;',
+'"':'&quot;',
+"'":'&#39;'
 }[c]));
 }
 
-function pct(v){
-return Number.isFinite(v)?v.toFixed(1)+'%':'—';
+function pct(n){
+return Number(n||0).toFixed(1)+'%';
 }
 
-function makeUI(){
+function timeText(t){
+try{return new Date(t).toLocaleString('en-GB',{hour12:false})}catch(e){return '—'}
+}
+
+function ui(){
 const box=document.createElement('div');
 box.id=ID;
-box.style.cssText='position:fixed;z-index:2147483647;top:65px;left:8px;width:330px;max-width:calc(100vw - 16px);max-height:78vh;overflow:hidden;background:rgba(12,18,28,.94);color:#eaf1ff;border:1px solid #52647c;border-radius:12px;box-shadow:0 5px 25px #0008;font:12px Arial,sans-serif;backdrop-filter:blur(8px);';
+box.style.cssText='position:fixed;z-index:2147483647;top:55px;left:7px;width:345px;max-width:calc(100vw - 14px);max-height:82vh;overflow:hidden;background:rgba(10,17,28,.95);color:#eaf1ff;border:1px solid #536982;border-radius:12px;box-shadow:0 5px 25px #0009;font:12px Arial,sans-serif;backdrop-filter:blur(9px)';
 box.innerHTML=`
-<div id="${ID}-head" style="padding:9px;background:#1d2b40;display:flex;justify-content:space-between;align-items:center;cursor:move">
-<b>MIZAN RESEARCH V${VERSION}</b>
+<div id="${ID}-head" style="padding:9px;background:#1c3049;display:flex;justify-content:space-between;align-items:center;cursor:move;touch-action:none">
+<b>MIZAN PATTERN ENGINE V${VERSION}</b>
 <div>
 <button id="${ID}-min">−</button>
 <button id="${ID}-close">×</button>
 </div>
 </div>
-<div id="${ID}-body" style="padding:9px;overflow:auto;max-height:65vh">
-<div id="${ID}-status">ডেটা খোঁজা হচ্ছে...</div>
-<div id="${ID}-content" style="margin-top:8px"></div>
-<div style="display:flex;gap:5px;margin-top:9px">
+<div id="${ID}-body" style="padding:9px;overflow:auto;max-height:72vh">
+<div id="${ID}-status">ডেটা সংগ্রহ হচ্ছে...</div>
+<div id="${ID}-signal" style="margin-top:9px"></div>
+<div id="${ID}-stats" style="margin-top:9px"></div>
+<div id="${ID}-patterns" style="margin-top:9px"></div>
+<div style="display:flex;gap:6px;margin-top:10px">
 <button id="${ID}-copy">COPY REPORT</button>
 <button id="${ID}-refresh">REFRESH</button>
 </div>
-<div style="font-size:10px;color:#9eacc0;margin-top:7px">Read-only research · No auto trading</div>
+<div style="font-size:10px;color:#9eacc0;margin-top:8px">Historical pattern learning · 1 minute · Read only</div>
 </div>`;
 document.body.appendChild(box);
 
 const style=document.createElement('style');
 style.id=ID+'-style';
-style.textContent=`#${ID} button{background:#293b53;color:#fff;border:1px solid #657993;border-radius:5px;padding:5px 8px;font-size:10px}#${ID} button:active{opacity:.7}`;
+style.textContent=`
+#${ID} button{background:#293e58;color:white;border:1px solid #607791;border-radius:5px;padding:6px 8px;font-size:10px}
+#${ID} button:active{opacity:.7}
+#${ID} .tile{background:#1a293d;padding:8px;border-radius:7px}
+#${ID} .muted{color:#9eacc0;font-size:10px}
+`;
 document.head.appendChild(style);
 
-let minimized=false;
-$( 'min').onclick=()=>{
+$('min').onclick=()=>{
 minimized=!minimized;
 $('body').style.display=minimized?'none':'block';
 };
+
 $('close').onclick=()=>{
 stopped=true;
-clearInterval(timer);
+clearTimeout(timer);
 box.remove();
 document.getElementById(ID+'-style')?.remove();
 };
-$('refresh').onclick=update;
-$('copy').onclick=()=>{
-const data=pairCache[activePair];
-if(!data)return;
-const report={
-diagnostic:'MIZAN MARKET BEHAVIOUR RESEARCH ENGINE',
-version:VERSION,
-pair:activePair,
-source:data.source,
-candleCount:data.candles.length,
-firstCandle:data.candles[0],
-lastCandle:data.candles[data.candles.length-1],
-analysis:data.analysis,
-createdAt:new Date().toISOString()
+
+$('refresh').onclick=()=>{
+lastSignature='';
+run();
 };
-const text=JSON.stringify(report,null,2);
+
+$('copy').onclick=()=>{
+if(!lastReport){
+alert('এখনো রিপোর্ট তৈরি হয়নি');
+return;
+}
+const text=JSON.stringify(lastReport,null,2);
 if(navigator.clipboard?.writeText){
-navigator.clipboard.writeText(text).then(()=>alert('Research report copied')).catch(()=>prompt('Copy report',text));
-}else prompt('Copy report',text);
+navigator.clipboard.writeText(text).then(()=>{
+alert('REPORT COPIED');
+}).catch(()=>prompt('Copy report',text));
+}else{
+prompt('Copy report',text);
+}
 };
 
 let drag=false,dx=0,dy=0;
@@ -551,99 +469,169 @@ if(e.target.tagName==='BUTTON')return;
 drag=true;
 dx=e.clientX-box.offsetLeft;
 dy=e.clientY-box.offsetTop;
-box.setPointerCapture?.(e.pointerId);
+$('head').setPointerCapture(e.pointerId);
 });
 $('head').addEventListener('pointermove',e=>{
 if(!drag)return;
 box.style.left=Math.max(0,Math.min(innerWidth-box.offsetWidth,e.clientX-dx))+'px';
-box.style.top=Math.max(0,Math.min(innerHeight-50,e.clientY-dy))+'px';
+box.style.top=Math.max(0,Math.min(innerHeight-60,e.clientY-dy))+'px';
 });
 $('head').addEventListener('pointerup',()=>drag=false);
 $('head').addEventListener('pointercancel',()=>drag=false);
 }
 
-function update(){
-if(stopped)return;
-const now=Date.now();
-if(now-lastScan<1200)return;
-lastScan=now;
-
-const found=scanObjects();
-const selected=findActiveGraph(found);
-
-if(!selected){
-$('status').textContent='চার্ট ডেটা পাওয়া যায়নি';
-$('content').innerHTML='গ্রাফ লোড আছে কি না এবং পেয়ার সিলেক্ট করা আছে কি না পরীক্ষা করুন।';
-return;
-}
-
-const pair=selected.pair;
-const result=getCandles(selected);
-
-if(!result.candles.length){
-$('status').textContent='পেয়ার: '+pair+' · Candle data unavailable';
-return;
-}
-
-if(pair!==activePair){
-activePair=pair;
-activeGraph=selected;
-}
-
-const old=pairCache[pair];
-const changed=!old||old.candles.length!==result.candles.length||
-old.candles.at(-1)?.c!==result.candles.at(-1)?.c;
-
-if(changed){
-const analysis=analyze(result.candles);
-pairCache[pair]={
-source:result.source,
-candles:result.candles,
-analysis
-};
-}
-
-const data=pairCache[pair];
-const a=data.analysis;
-const cp=a.currentPattern;
-
-$('status').innerHTML=`<b>ACTIVE PAIR:</b> ${esc(pair)}<br><span style="color:#9eacc0">Source: ${esc(data.source)} · Candles: ${data.candles.length}</span>`;
-
-let html=`
-<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-<div style="background:#1b293b;padding:8px;border-radius:7px">Accuracy<br><b>${pct(a.accuracy)}</b></div>
-<div style="background:#1b293b;padding:8px;border-radius:7px">Baseline<br><b>${pct(a.baseline)}</b></div>
-<div style="background:#1b293b;padding:8px;border-radius:7px">Test signals<br><b>${a.signals||0}</b></div>
-<div style="background:#1b293b;padding:8px;border-radius:7px">Expectancy<br><b>${Number(a.expectancy||0).toFixed(3)}</b></div>
-</div>
-<div style="margin-top:8px;padding:8px;background:#1b293b;border-radius:7px">
-<b>CONTINUATION / REVERSAL</b><br>
-${cp?`Samples: ${cp.samples}<br>Continuation: ${pct(cp.continuation)}<br>Reversal: ${pct(cp.reversal)}<br>UP: ${pct(cp.up)} · DOWN: ${pct(cp.down)}`:'বর্তমান প্যাটার্নের পর্যাপ্ত নমুনা নেই'}
-</div>
-<div style="margin-top:8px"><b>OUT-OF-SAMPLE RESULT</b><br>
-Training: ${a.trainingCandles||0} · Test: ${a.testCandles||0}<br>
-${a.validEdge?'EDGE NOTICED — আরও যাচাই প্রয়োজন':'এখনো নির্ভরযোগ্য Edge পাওয়া যায়নি'}
-</div>
-<div style="margin-top:9px"><b>TOP PATTERNS (TRAINING DATA)</b></div>
+function render(pair,source,tickCount,candles,analysis,truncated){
+$('status').innerHTML=`
+<b>PAIR:</b> ${esc(pair)}<br>
+<span class="muted">Source: ${esc(source)} · Ticks: ${tickCount.toLocaleString()} · Candles: ${candles.length}</span>
 `;
 
-for(const p of (a.top||[]).slice(0,8)){
-html+=`<div style="padding:7px;margin-top:5px;background:#1b293b;border-radius:6px;overflow-wrap:anywhere">
-<b>${p.n} samples</b> · UP ${pct(p.up)} / DOWN ${pct(p.down)}<br>
-Continuation ${pct(p.continuation)} · Reversal ${pct(p.reversal)}<br>
-<span style="color:#9eacc0;font-size:9px">${esc(p.key)}</span>
+const best=analysis.best;
+let signalColor='#7b8797';
+let signalText='WAIT';
+
+if(analysis.signal==='BUY'){
+signalColor='#00a86b';
+signalText='BUY · GREEN';
+}
+if(analysis.signal==='SELL'){
+signalColor='#e34e5c';
+signalText='SELL · RED';
+}
+
+$('signal').innerHTML=`
+<div style="background:#1a293d;border:1px solid ${signalColor};border-radius:9px;padding:12px;text-align:center">
+<div style="font-size:10px;color:#aab8ca">NEXT 1-MINUTE CANDLE</div>
+<div style="font-size:23px;font-weight:bold;color:${signalColor};margin:5px">${signalText}</div>
+${best?`
+<div>Pattern: <b>${esc(best.pattern)}</b> · Length ${best.length}</div>
+<div>Historical samples: <b>${best.samples}</b></div>
+<div>Green: ${pct(best.greenRate)} · Red: ${pct(best.redRate)}</div>
+<div>Matching patterns agreeing: ${analysis.candidates.filter(x=>x.direction===best.direction).length}</div>
+`:'পর্যাপ্ত ঐতিহাসিক প্যাটার্ন পাওয়া যায়নি'}
+<div class="muted" style="margin-top:5px">${esc(analysis.reason)}</div>
+</div>
+`;
+
+$('stats').innerHTML=`
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+<div class="tile">Loaded candles<br><b>${analysis.candleCount}</b></div>
+<div class="tile">Pattern matches<br><b>${analysis.validSequences}</b></div>
+<div class="tile">Learned patterns<br><b>${analysis.patternCount}</b></div>
+<div class="tile">Eligible matches<br><b>${analysis.candidates.length}</b></div>
+</div>
+<div class="muted" style="margin-top:7px">
+Green votes: ${analysis.greenVotes} · Red votes: ${analysis.redVotes}
+<br>Last completed candle: ${candles.length?timeText(candles[candles.length-1].time):'—'}
+${truncated?'<br>Warning: Data limit reached; some points were not processed.':''}
+</div>
+`;
+
+let html='<b>LEARNED PATTERN MATCHES</b>';
+
+for(const length of Object.keys(analysis.current)){
+const p=analysis.current[length];
+html+=`
+<div class="tile" style="margin-top:5px">
+<b>${length} Candle Pattern: ${esc(p.key)}</b><br>
+Samples: ${p.n} · Green: ${p.green} · Red: ${p.red} · Draw: ${p.draw}<br>
+Green rate: ${pct(p.greenRate)} · Red rate: ${pct(p.redRate)}
 </div>`;
 }
 
-html+=`<div style="font-size:10px;color:#aab7c9;margin-top:8px">
-${a.status==='INSUFFICIENT DATA'?'পর্যাপ্ত ক্যান্ডেল নেই।':'ফলাফল ঐতিহাসিক ডেটার পরিসংখ্যান; ভবিষ্যৎ ফল নিশ্চিত করে না।'}
-</div>`;
+html+='<div style="margin-top:10px"><b>TOP 100 HISTORICAL PATTERNS</b></div>';
 
-$('content').innerHTML=html;
+for(const p of analysis.top.slice(0,30)){
+html+=`
+<div class="tile" style="margin-top:5px">
+<b>${esc(p.key)}</b> · ${p.length} candles<br>
+Samples: ${p.samples} · Green: ${p.green} · Red: ${p.red} · Draw: ${p.draw}<br>
+Green: ${pct(p.greenRate)} · Red: ${pct(p.redRate)}
+</div>`;
 }
 
-makeUI();
-update();
-timer=setInterval(update,2500);
+$('patterns').innerHTML=html;
+}
+
+function run(){
+if(stopped||running)return;
+running=true;
+
+try{
+const result=discover();
+const selected=result.candidates[0];
+
+if(!selected){
+$('status').textContent='HISTORY POINTS NOT FOUND';
+$('signal').innerHTML='চার্টে ইতিহাস লোড করুন, তারপর REFRESH চাপুন।';
+$('stats').innerHTML='React chart data বা time/value array শনাক্ত করা যায়নি।';
+return;
+}
+
+const data=readTicks(selected.array);
+if(data.ticks.length<20){
+$('status').textContent='পর্যাপ্ত Tick Data পাওয়া যায়নি';
+return;
+}
+
+const sig=signature(data.ticks);
+if(sig===lastSignature)return;
+lastSignature=sig;
+
+const allCandles=makeCandles(data.ticks);
+
+if(allCandles.length<15){
+$('status').textContent='ক্যান্ডেল কম পাওয়া গেছে: '+allCandles.length;
+return;
+}
+
+/* সর্বশেষ মিনিটটি চলমান হতে পারে, তাই শেখার জন্য বাদ */
+const candles=allCandles.slice(0,-1);
+
+if(candles.length<12){
+$('status').textContent='Closed candle কম পাওয়া গেছে';
+return;
+}
+
+const analysis=analyse(candles);
+const pair=selected.pair||'AUTO DETECTED';
+lastPair=pair;
+lastCandles=candles;
+
+lastReport={
+app:'MIZAN PATTERN LEARNING SIGNAL ENGINE',
+version:VERSION,
+pair,
+source:'React time/value Tick History',
+sourcePoints:data.ticks.length,
+invalidPoints:data.invalid,
+truncated:data.truncated,
+candleCount:candles.length,
+firstCandle:candles[0],
+lastCandle:candles.at(-1),
+signal:analysis.signal,
+analysis,
+generatedAt:new Date().toISOString()
+};
+
+render(pair,'time/value history',data.ticks.length,candles,analysis,data.truncated);
+
+}catch(e){
+$('status').textContent='ERROR: '+e.message;
+console.error('MIZAN ENGINE',e);
+}finally{
+running=false;
+}
+}
+
+ui();
+run();
+
+function loop(){
+if(stopped)return;
+run();
+timer=setTimeout(loop,5000);
+}
+timer=setTimeout(loop,5000);
 
 })();
