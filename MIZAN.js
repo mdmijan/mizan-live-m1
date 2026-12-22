@@ -1,4 +1,4 @@
-// qtick — সবুজ/লাল টিক + ৩ ক্যান্ডেল স্ট্র্যাটেজি + অতীত/লাইভ উইন রেট (2026-12-22)
+// qtick — পরিষ্কার প্যানেল: সবুজ/লাল টিক + সিগনাল + অতীত/লাইভ উইন রেট (2026-12-22)
 // Timeframe: Quotex চার্টে 1m সিলেক্ট করলে ১ মিনিটের, 5m সিলেক্ট করলে ৫ মিনিটের ক্যান্ডেলের টিক।
 // চার্টের timeframe অটো ধরার চেষ্টা হয়; না পারলে প্যানেলের [1m] [5m] বোতামে হাতে বদলানো যায়।
 // উপরে সবুজ টিক (lime), নিচে লাল টিক (#f88)। সবুজ+লাল = মোট টিক।
@@ -13,19 +13,18 @@
 // পুরনো 1m লগ আগের জায়গাতেই থাকে; পুরনো DEC সিগনাল মোছা হয় না, হিসাবে গোনা হয় না।
 // Doji জয় নয়, আলাদা গোনা। 80% পেআউটে ব্রেক-ইভেন 55.6%। ডেমো টেস্টের জন্য।
 (()=>{try{
-let{max:A,min:Z,abs:B,floor:F}=Math,D=document,W=innerWidth*.96-10|0,H=innerHeight*.55-34|0,d=D.createElement('div');
+let{max:A,min:Z,abs:B,floor:F}=Math,D=document,W=innerWidth*.96-10|0,H=innerHeight*.58-30|0,d=D.createElement('div');
 D.getElementById('qcp')?.remove();d.id='qcp';
-d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:1px solid lime;font:11px monospace;touch-action:none;width:'+(W+2)+'px';
-d.innerHTML='<b id=qi style="font-size:15px">qtick</b><span id=qt style=float:right;color:#ff0>--</span><button id=qx style=float:right>x</button><button id=qr style=float:right>R</button>'
-+'<div><button id=qauto>অটো</button> <button id=q1>1m</button> <button id=q5>5m</button> <span id=qsrc style="color:#bbb"></span></div>'
-+'<div id=qs style="font-size:12px;color:#ff0"></div><div id=qd style="font-size:10px;color:#bbb;line-height:1.35"></div><canvas id=qc width='+W+' height='+H+' style=display:block>';
+d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:1px solid lime;font:13px Arial;touch-action:none;width:'+(W+2)+'px';
+d.innerHTML='<b id=qi style="font-size:19px">WAIT</b> <button id=qauto style="font-size:14px;padding:2px 8px">অটো</button> <button id=q1 style="font-size:14px;padding:2px 8px">1m</button> <button id=q5 style="font-size:14px;padding:2px 8px">5m</button>'
++'<span id=qt style="float:right;color:#ff0;font-size:16px;font-weight:bold">--</span><button id=qx style=float:right>x</button><button id=qr style=float:right>R</button>'
++'<div id=qs style="font-size:14px;color:#ff0;font-weight:bold;padding:2px 0"></div><canvas id=qc width='+W+' height='+H+' style=display:block>';
 D.body.append(d);
-let c=d.children,I=c[0],T=c[1],TFROW=c[4],ST=c[5],DT=c[6],x=c[7].getContext('2d'),
-BA=TFROW.children[0],B1=TFROW.children[1],B5=TFROW.children[2],SRC=TFROW.children[3],
+let c=d.children,I=c[0],BA=c[1],B1=c[2],B5=c[3],T=c[4],ST=c[7],x=c[8].getContext('2d'),
 S,Y,PF,L=[],j,K='',n=0,R,CM=0,PR='',TF=60,MAN=0,DET=0,
 E=s=>I.textContent=s,V=setInterval(U,500);
-c[2].onclick=()=>{clearInterval(V);d.remove()};
-c[3].onclick=()=>{if(PR&&confirm((TF==300?'5m':'1m')+' LIVE হিসাব মুছে নতুন করে শুরু করবে?')){
+c[5].onclick=()=>{clearInterval(V);d.remove()};
+c[6].onclick=()=>{if(PR&&confirm((TF==300?'5m':'1m')+' LIVE হিসাব মুছে নতুন করে শুরু করবে?')){
  localStorage.setItem(logKey(PR,TF),JSON.stringify({s:CM,l:[]}));U()}};
 BA.onclick=()=>{MAN=0;U()};B1.onclick=()=>{MAN=60;U()};B5.onclick=()=>{MAN=300;U()};
 d.ontouchstart=e=>{let t=e.touches[0],r=d.getBoundingClientRect();
@@ -92,7 +91,6 @@ function U(){try{
  let tf=TF,minN=tf==300?50:30,tfName=tf==300?'5m':'1m';
  [BA,B1,B5].forEach((b,i)=>{let on=(i==0&&!MAN)||(i==1&&MAN==60)||(i==2&&MAN==300);
   b.style.background=on?'lime':'#222';b.style.color=on?'#000':'#fff'});
- SRC.textContent=tfName+(MAN?' (হাতে)':DET?' (অটো)':' (অটো পাওয়া যায়নি, 1m)');
  let a=q.time>1e11?q.time/1000:+q.time,rem=tf-(F(a)%tf),k=a+'_'+q.price,O={},e={};
  CM=F(a/tf)*tf;
  T.textContent=F(rem/60)+':'+((rem%60)<10?'0':'')+(rem%60);
@@ -108,14 +106,12 @@ function U(){try{
   c.p.forEach(q=>{let v=q[1];if(p!=null)v>p?z=1:v<p&&(z=0);z?c.g++:c.r++;p=v})});
  let done=b.filter(c=>c.time<CM),last3=done.slice(-3);
  // ---- অতীত (backtest) ----
- let bt={w:0,l:0,d:0},pp={};
- ['সবুজ-বাড়া','লাল-বাড়া'].forEach(s=>pp[s]={w:0,t:0});
+ let bt={w:0,l:0,d:0};
  for(let i=2;i<done.length-1;i++){
   let r=PA(done[i-2],done[i-1],done[i],tf,minN),nx=done[i+1];
   if(!r.dir||nx.time-done[i].time!=tf)continue;
   let res=nx.c==nx.o?0:((nx.c>nx.o)==(r.dir>0)?1:-1);
   res>0?bt.w++:res<0?bt.l++:bt.d++;
-  r.pats.forEach(s=>{pp[s[0]].t++;if(res>0)pp[s[0]].w++});
  }
  let btT=bt.w+bt.l+bt.d;
  // ---- এখনকার সিগনাল + লাইভ লগ (timeframe অনুযায়ী আলাদা) ----
@@ -141,37 +137,23 @@ function U(){try{
  let lw=live.filter(s=>s.o>0).length,ll=live.filter(s=>s.o<0).length,
      ld=live.filter(s=>s.o==0).length,lt=lw+ll+ld,pend=live.length-lt;
  // ---- header ----
- let nums=last3.length==3?' G '+last3.map(c=>c.g).join('/')+' R '+last3.map(c=>c.r).join('/'):'';
- E('['+tfName+'] '+(sig.dir>0?'UP ↑':sig.dir<0?'DOWN ↓':sig.conf?'WAIT (দুই দিক)':'WAIT')+
-   (sig.pats.length?' '+sig.pats.map(s=>s[0]).join('+'):'')+nums);
+ E((sig.dir>0?'UP ↑':sig.dir<0?'DOWN ↓':'WAIT')+'  '+tfName);
  I.style.color=sig.dir>0?'lime':sig.dir<0?'#f88':'#fff';
- ST.textContent='অতীত '+bt.w+'/'+btT+' '+pc(bt.w,btT)+' · লাইভ '+lw+'/'+lt+' '+pc(lw,lt)+
-  ' (হার '+ll+(ld?' doji '+ld:'')+(pend?' চলছে '+pend:'')+')'+
-  (excl?' · পুরনো ভুল-নিয়মের '+excl+'টা বাদ':'');
- DT.textContent=Object.keys(pp).map(s=>s+' '+pp[s].w+'/'+pp[s].t+' '+pc(pp[s].w,pp[s].t)).join(' · ')+
-  ' | '+tfName+' ক্যান্ডেল '+done.filter(c=>c.n>=minN).length+' (টিক>='+minN+')'+
-  ' · চার্ট TF '+(DET?(DET==300?'5m':'1m'):'পাওয়া যায়নি')+
-  ' · ব্রেক-ইভেন 55.6% (80% পেআউট)'+
-  (btT<30?' · অতীতের নমুনা কম':'')+' · অতীত প্রমাণ নয়, ডেমো';
+ ST.textContent='অতীত '+bt.w+'/'+btT+' '+pc(bt.w,btT)+' · লাইভ '+lw+'/'+lt+' '+pc(lw,lt);
  // ---- chart ----
- let Q=b.slice(-30);m=Q.length;if(!m)return;
+ let Q=b.slice(-20);m=Q.length;if(!m)return;
  x.clearRect(0,0,W,H);
  let u=A(...Q.map(c=>c.h)),v=Z(...Q.map(c=>c.l));if(u==v){u+=.0001;v-=.0001}
- let w=W-56,y=s=>42+(u-s)/(u-v)*(H-92),s=w/m,
+ let w=W-44,y=s=>46+(u-s)/(u-v)*(H-96),s=w/m,
  J=(a,b,c,e)=>{x.beginPath();x.moveTo(a,b);x.lineTo(c,e);x.stroke()};
- x.lineWidth=1;x.strokeStyle='orange';
- for(let a=1;a<m;a++){let c=Q[a-1],e=Q[a],g=c.c>=c.o;if(g==(e.c>=e.o))continue;
-  let t=g?A(c.c,e.o):Z(c.c,e.o),r=w;
-  for(let b=a+1;b<m;b++)if(g?A(Q[b].o,Q[b].c)>t:Z(Q[b].o,Q[b].c)<t){r=s*b+s/2;break}
-  J(s*(a-1)+s/2,y(t),r,y(t))}
- x.strokeStyle='#666';x.setLineDash([4,4]);J(w-s/2,0,w-s/2,H);x.setLineDash([]);
- x.font='bold 10px Arial';x.textAlign='center';x.fillStyle='#ff0';x.fillText('LIVE',W-28,14);
- if(sig.dir){x.font='bold 20px Arial';x.fillStyle=sig.dir>0?'lime':'#f88';
-  x.fillText(sig.dir>0?'↑':'↓',W-28,42);x.font='bold 10px Arial'}
- let N=(t,a,b,c)=>{x.lineWidth=3;x.strokeStyle='#000';x.strokeText(t,a,b);x.fillStyle=c;x.fillText(t,a,b)};
- Q.forEach((c,i)=>{let a=s*i+s/2,o=i%2*11;
-  x.lineWidth=1;x.strokeStyle=x.fillStyle=c.c>=c.o?'lime':'red';J(a,y(c.h),a,y(c.l));
-  let t=y(A(c.o,c.c));x.fillRect(a-2.5,t,5,A(2,y(Z(c.o,c.c))-t));
-  N(c.g,a,A(10,y(c.h)-4-o),'lime');N(c.r,a,Z(H-3,y(c.l)+13+o),'#f88')});
+ x.strokeStyle='#555';x.setLineDash([4,4]);J(w-s/2,0,w-s/2,H);x.setLineDash([]);
+ if(sig.dir){x.font='bold 26px Arial';x.textAlign='center';x.fillStyle=sig.dir>0?'lime':'#f88';
+  x.fillText(sig.dir>0?'↑':'↓',W-22,34)}
+ x.font='bold 13px Arial';x.textAlign='center';
+ let N=(t,a,b,c)=>{x.lineWidth=4;x.strokeStyle='#000';x.strokeText(t,a,b);x.fillStyle=c;x.fillText(t,a,b)};
+ Q.forEach((c,i)=>{let a=s*i+s/2,o=i%2*15,bw=A(5,Z(9,s*.42));
+  x.lineWidth=1.5;x.strokeStyle=x.fillStyle=c.c>=c.o?'lime':'red';J(a,y(c.h),a,y(c.l));
+  let t=y(A(c.o,c.c));x.fillRect(a-bw/2,t,bw,A(2,y(Z(c.o,c.c))-t));
+  N(c.g,a,A(14,y(c.h)-6-o),'lime');N(c.r,a,Z(H-4,y(c.l)+17+o),'#f88')});
 }catch(e){E(e.message)}}
 U()}catch(e){alert('qtick: '+e.message)}})();
