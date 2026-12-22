@@ -1,14 +1,15 @@
 javascript:(()=>{
 'use strict';
 
-const ID='mizan-behaviour-v68';
+const ID='mizan-behaviour-v681';
 document.getElementById(ID)?.remove();
 
-const VERSION='6.8';
+const VERSION='6.8.1';
 const DURATION=5*60*1000;
 const POLL=500;
 const MAX_TICKS=2500;
 const TARGET_PAIR='USDBDT_otc';
+const MAX_GAP=60000;
 
 const SEED=[
 [1797909900000,132.044,132.047,132.028,132.032,22],
@@ -41,9 +42,7 @@ liveCandles:[],
 allCandles:[],
 lastEvent:0,
 lastPrice:null,
-lastScan:0,
-timer:null,
-drag:null
+timer:null
 };
 
 function seedCandles(){
@@ -192,6 +191,7 @@ return;
 
 R.seen.add(key);
 R.ticks.push({pair,eventTime,price});
+
 if(R.ticks.length>MAX_TICKS){
 const old=R.ticks.shift();
 R.seen.delete(old.pair+'|'+old.eventTime+'|'+old.price);
@@ -262,8 +262,8 @@ return 0;
 function features(c){
 const range=Math.max(c.high-c.low,0.0000001);
 const body=Math.abs(c.close-c.open);
-const upper=c.high-Math.max(c.open,c.close);
-const lower=Math.min(c.open,c.close)-c.low;
+const upper=Math.max(0,c.high-Math.max(c.open,c.close));
+const lower=Math.max(0,Math.min(c.open,c.close)-c.low);
 
 return {
 direction:direction(c),
@@ -273,16 +273,26 @@ bodyRatio:body/range,
 upperRatio:upper/range,
 lowerRatio:lower/range,
 wickRatio:(upper+lower)/range,
-closePosition:(c.close-c.low)/range,
-range
+closePosition:(c.close-c.low)/range
 };
 }
 
 function classify(c){
 const f=features(c);
+
+// Long-wick rejection is checked before ordinary Doji.
+const bullReject=f.lowerRatio>=0.55&&
+f.lowerRatio>f.upperRatio*1.35&&
+f.bodyRatio<0.45;
+
+const bearReject=f.upperRatio>=0.55&&
+f.upperRatio>f.lowerRatio*1.35&&
+f.bodyRatio<0.45;
+
+if(bullReject)return 'BULLISH REJECTION';
+if(bearReject)return 'BEARISH REJECTION';
+
 if(f.bodyRatio<0.12)return 'DOJI';
-if(f.lowerRatio>0.55&&f.bodyRatio<0.45)return 'BULLISH REJECTION';
-if(f.upperRatio>0.55&&f.bodyRatio<0.45)return 'BEARISH REJECTION';
 if(f.bodyRatio>0.72&&f.direction>0)return 'STRONG BULL';
 if(f.bodyRatio>0.72&&f.direction<0)return 'STRONG BEAR';
 if(f.direction>0)return 'BULLISH';
@@ -291,42 +301,94 @@ return 'NEUTRAL';
 }
 
 function analyse(){
-const candles=R.allCandles.slice();
-const n=candles.length;
-const rows=candles.map((c,i)=>({...c,...features(c),pattern:classify(c),index:i}));
+const candles=R.allCandles.slice().sort((a,b)=>a.time-b.time);
+const rows=[];
+let segmentId=0;
+let previousTime=null;
+let gapCount=0;
+let largestGap=0;
 
+for(let i=0;i<candles.length;i++){
+const c=candles[i];
+const gap=previousTime===null?0:c.time-previousTime;
+
+if(previousTime!==null&&gap>MAX_GAP){
+segmentId++;
+gapCount++;
+largestGap=Math.max(largestGap,gap);
+}
+
+rows.push({
+...c,
+...features(c),
+pattern:classify(c),
+segmentId,
+gapFromPrevious:gap
+});
+
+previousTime=c.time;
+}
+
+const n=rows.length;
 const ups=rows.filter(x=>x.direction>0).length;
 const downs=rows.filter(x=>x.direction<0).length;
 const dojis=rows.filter(x=>x.pattern==='DOJI').length;
 
 let reversals=0;
+let reversalPairs=0;
 let alternations=0;
-let followUp=0;
-let followDown=0;
 let patternStats={};
+let bullAttempts=0;
+let bullSuccess=0;
+let bearAttempts=0;
+let bearSuccess=0;
 
 for(let i=0;i<rows.length;i++){
 const r=rows[i];
 patternStats[r.pattern]=(patternStats[r.pattern]||0)+1;
 
-if(i>0&&r.direction!==0&&rows[i-1].direction!==0){
-if(r.direction!==rows[i-1].direction)reversals++;
-if(r.direction===-rows[i-1].direction)alternations++;
+if(i===0)continue;
+
+const p=rows[i-1];
+const sameSegment=r.segmentId===p.segmentId;
+if(!sameSegment)continue;
+
+if(r.direction!==0&&p.direction!==0){
+reversalPairs++;
+if(r.direction!==p.direction)reversals++;
+if(r.direction===-p.direction)alternations++;
 }
 
-if(i>0&&rows[i-1].pattern==='BULLISH REJECTION'&&r.direction>0)followUp++;
-if(i>0&&rows[i-1].pattern==='BEARISH REJECTION'&&r.direction<0)followDown++;
+if(p.pattern==='BULLISH REJECTION'&&r.direction!==0){
+bullAttempts++;
+if(r.direction>0)bullSuccess++;
 }
 
-const last=rows.slice(-5);
-const momentum=last.reduce((s,x)=>s+x.direction,0);
-const lastThree=rows.slice(-3);
+if(p.pattern==='BEARISH REJECTION'&&r.direction!==0){
+bearAttempts++;
+if(r.direction<0)bearSuccess++;
+}
+
+}
+
+const latestSegment=rows.length?rows[rows.length-1].segmentId:-1;
+const currentSegmentRows=rows.filter(x=>x.segmentId===latestSegment);
+const liveRows=rows.filter(x=>x.origin==='LIVE');
+const liveSegments=[...new Set(liveRows.map(x=>x.segmentId))];
+
+const recent=currentSegmentRows.slice(-5);
+const lastThree=currentSegmentRows.slice(-3);
+const momentum=recent.reduce((s,x)=>s+x.direction,0);
 const lastThreeMove=lastThree.reduce((s,x)=>s+x.direction,0);
-const avgBody=rows.length?rows.reduce((s,x)=>s+x.body,0)/rows.length:0;
-const recentBody=last.length?last.reduce((s,x)=>s+x.body,0)/last.length:0;
-const bodyExpansion=avgBody>0?recentBody/avgBody:1;
 
-const lastC=rows[rows.length-1];
+const avgBody=currentSegmentRows.length?
+currentSegmentRows.reduce((s,x)=>s+x.body,0)/currentSegmentRows.length:0;
+
+const recentBody=recent.length?
+recent.reduce((s,x)=>s+x.body,0)/recent.length:0;
+
+const bodyExpansion=avgBody>0?recentBody/avgBody:1;
+const lastC=currentSegmentRows[currentSegmentRows.length-1];
 const lastF=lastC?features(lastC):null;
 
 let bullishPoints=0;
@@ -338,10 +400,10 @@ if(lastThreeMove>=2)bullishPoints+=2;
 if(lastThreeMove<=-2)bearishPoints+=2;
 
 if(lastF){
-if(lastF.lowerRatio>0.55)bullishPoints+=1;
-if(lastF.upperRatio>0.55)bearishPoints+=1;
-if(lastF.direction>0)bullishPoints+=1;
-if(lastF.direction<0)bearishPoints+=1;
+if(lastF.lowerRatio>0.55)bullishPoints++;
+if(lastF.upperRatio>0.55)bearishPoints++;
+if(lastF.direction>0)bullishPoints++;
+if(lastF.direction<0)bearishPoints++;
 }
 
 if(bodyExpansion>1.25){
@@ -352,19 +414,39 @@ if(momentum<0)bearishPoints++;
 const total=bullishPoints+bearishPoints;
 const bias=bullishPoints>bearishPoints?'UP':
 bearishPoints>bullishPoints?'DOWN':'NEUTRAL';
-const confidence=total?Math.round(100*Math.max(bullishPoints,bearishPoints)/total):50;
+
+const confidence=total?
+Math.round(100*Math.max(bullishPoints,bearishPoints)/total):50;
 
 const historicalCount=rows.filter(x=>x.origin==='HISTORICAL GIST').length;
 const liveCount=rows.filter(x=>x.origin==='LIVE').length;
 
-const reversalRate=n>1?reversals/(n-1):0;
-const alternatingRate=n>1?alternations/(n-1):0;
+const reversalRate=reversalPairs?reversals/reversalPairs:0;
+const alternatingRate=reversalPairs?alternations/reversalPairs:0;
+
+const liveClosedCount=liveRows.length;
+const currentSegmentLiveCount=currentSegmentRows.filter(x=>x.origin==='LIVE').length;
 
 let signal='NO SIGNAL';
-let reason='পর্যাপ্ত স্বাধীন Pattern Sample নেই।';
-if(n>=20&&confidence>=75&&Math.abs(bullishPoints-bearishPoints)>=3){
+let reason='স্বাধীন Live Sample কম। আরও ডেটা প্রয়োজন।';
+
+if(liveClosedCount>=8&&currentSegmentLiveCount>=8&&
+confidence>=75&&Math.abs(bullishPoints-bearishPoints)>=3){
 signal=bias;
 reason='প্রাথমিক নিয়মভিত্তিক শর্ত পূরণ হয়েছে; এটি নিশ্চিত Prediction নয়।';
+}
+
+const gaps=[];
+for(let i=1;i<rows.length;i++){
+const gap=rows[i].time-rows[i-1].time;
+if(gap>MAX_GAP){
+gaps.push({
+from:rows[i-1].time,
+to:rows[i].time,
+gapMs:gap,
+gapMinutes:Number((gap/60000).toFixed(2))
+});
+}
 }
 
 return {
@@ -373,19 +455,34 @@ candles:rows,
 summary:{
 totalCandles:n,
 historicalCandles:historicalCount,
-liveClosedCandles:liveCount,
+liveClosedCandles:liveClosedCount,
 up:ups,
 down:downs,
 doji:dojis,
+segments:liveSegments.length+(historicalCount?1:0),
+gapCount,
+largestGapMs:largestGap,
+reversalPairs,
 reversals,
 reversalRate:Math.round(reversalRate*100),
 alternatingRate:Math.round(alternatingRate*100),
 momentum5:momentum,
 bodyExpansion:Number(bodyExpansion.toFixed(2)),
-patternStats
+patternStats,
+bullRejectionAttempts:bullAttempts,
+bullRejectionSuccess:bullSuccess,
+bullRejectionRate:bullAttempts?Math.round(bullSuccess/bullAttempts*100):null,
+bearRejectionAttempts:bearAttempts,
+bearRejectionSuccess:bearSuccess,
+bearRejectionRate:bearAttempts?Math.round(bearSuccess/bearAttempts*100):null,
+latestSegmentCandles:currentSegmentRows.length,
+latestSegmentLiveCandles:currentSegmentLiveCount,
+liveSegments:liveSegments.length,
+gaps
 },
 bias,
 confidence,
+confidenceType:'HEURISTIC RULE SCORE — NOT VERIFIED ACCURACY',
 bullishPoints,
 bearishPoints,
 signal,
@@ -412,7 +509,7 @@ liveTicks:R.ticks,
 liveCandles:R.liveCandles,
 analysis:a,
 errors:R.errors,
-warning:'Behaviour analysis is exploratory. It does not reveal the broker private algorithm or guarantee future direction.'
+warning:'Gap-aware exploratory behaviour analysis only. No access to broker private algorithm. Heuristic score is not prediction accuracy. Historical and live segments are not joined for sequence calculations.'
 };
 }
 
@@ -422,11 +519,11 @@ return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','
 
 const panel=document.createElement('div');
 panel.id=ID;
-panel.style.cssText='position:fixed;z-index:2147483647;top:62px;left:6px;width:310px;max-width:calc(100vw - 12px);max-height:80vh;overflow:auto;background:rgba(12,18,29,.95);color:#eaf2ff;border:1px solid #53657c;border-radius:12px;padding:10px;font:12px Arial,sans-serif;box-shadow:0 5px 25px #0008;backdrop-filter:blur(10px)';
+panel.style.cssText='position:fixed;z-index:2147483647;top:62px;left:6px;width:325px;max-width:calc(100vw - 12px);max-height:80vh;overflow:auto;background:rgba(12,18,29,.95);color:#eaf2ff;border:1px solid #53657c;border-radius:12px;padding:10px;font:12px Arial,sans-serif;box-shadow:0 5px 25px #0008;backdrop-filter:blur(10px)';
 
 panel.innerHTML=`
 <div id="${ID}-head" style="display:flex;justify-content:space-between;align-items:center;cursor:move">
-<b>MIZAN BEHAVIOUR V6.8</b>
+<b>MIZAN BEHAVIOUR V6.8.1</b>
 <div><button id="${ID}-min">−</button><button id="${ID}-close">×</button></div>
 </div>
 <div id="${ID}-body">
@@ -438,7 +535,7 @@ panel.innerHTML=`
 <button id="${ID}-copy">COPY REPORT</button>
 <button id="${ID}-analyse">ANALYSE NOW</button>
 </div>
-<div style="margin-top:7px;color:#9eacbf;font-size:10px">5-minute collector · Historical + live analysis · Read only</div>
+<div style="margin-top:7px;color:#9eacbf;font-size:10px">5-minute collector · Gap-aware analysis · Read only</div>
 </div>`;
 
 document.body.appendChild(panel);
@@ -478,15 +575,23 @@ $('stats').innerHTML=
 `Observations: ${R.observations}`;
 
 $('analysis').innerHTML=
-`<b>BEHAVIOUR ANALYSIS</b><br>`+
-`Up candles: ${s.up} | Down: ${s.down} | Doji: ${s.doji}<br>`+
+`<b>GAP-AWARE BEHAVIOUR</b><br>`+
+`Segments: ${s.segments} | Gaps: ${s.gapCount}<br>`+
+`Largest gap: ${(s.largestGapMs/60000).toFixed(2)} min<br>`+
+`Up: ${s.up} | Down: ${s.down} | Doji: ${s.doji}<br>`+
+`Valid reversal pairs: ${s.reversalPairs}<br>`+
 `Reversals: ${s.reversals} (${s.reversalRate}%)<br>`+
-`Alternation rate: ${s.alternatingRate}%<br>`+
+`Alternation: ${s.alternatingRate}%<br>`+
 `5-candle momentum: ${s.momentum5}<br>`+
 `Body expansion: ${s.bodyExpansion}x<br>`+
-`Pattern types: ${Object.keys(s.patternStats).length}<br><br>`+
-`<b>Directional bias: ${a.bias}</b><br>`+
-`Rule confidence: ${a.confidence}%<br>`+
+`Latest segment candles: ${s.latestSegmentCandles}<br>`+
+`<br><b>FOLLOW-THROUGH TEST</b><br>`+
+`Bull rejection: ${s.bullRejectionSuccess}/${s.bullRejectionAttempts}`+
+` (${s.bullRejectionRate===null?'N/A':s.bullRejectionRate+'%'})<br>`+
+`Bear rejection: ${s.bearRejectionSuccess}/${s.bearRejectionAttempts}`+
+` (${s.bearRejectionRate===null?'N/A':s.bearRejectionRate+'%'})<br>`+
+`<br><b>Directional bias: ${a.bias}</b><br>`+
+`Heuristic score: ${a.confidence}% (not accuracy)<br>`+
 `UP points: ${a.bullishPoints} | DOWN points: ${a.bearishPoints}<br>`+
 `<b>Signal: ${a.signal}</b><br>`+
 `${esc(a.reason)}<br><br>`+
@@ -511,7 +616,7 @@ return;
 
 if(data.pair!==TARGET_PAIR){
 R.pair=data.pair;
-$('status').textContent='PAIR CHANGED · '+data.pair;
+$('status').textContent='PAIR MISMATCH · '+data.pair;
 return;
 }
 
@@ -530,6 +635,7 @@ R.running=false;
 if(R.timer)clearInterval(R.timer);
 panel.remove();
 style.remove();
+delete window.__MIZAN_BEHAVIOUR_V681__;
 };
 
 $('min').onclick=()=>{
@@ -576,12 +682,13 @@ $('head').addEventListener('pointercancel',()=>drag=null);
 
 scan();
 render();
+
 R.timer=setInterval(()=>{
 scan();
 if(R.running)render();
 },POLL);
 
-window.__MIZAN_BEHAVIOUR_V68__={
+window.__MIZAN_BEHAVIOUR_V681__={
 report,
 analyse,
 stop:finish,
