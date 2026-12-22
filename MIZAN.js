@@ -1,192 +1,495 @@
 javascript:(()=>{
 'use strict';
-const ID='mizan-live-hook-v65';
+
+const ID='mizan-live-tick-v66';
 document.getElementById(ID)?.remove();
-const R={version:'6.5',pair:null,status:'STARTING',targets:[],samples:[],dom:[],errors:[],changes:0};
-let timer=null,running=true,previous={};
-const TARGETS=['_0x5d6678','_0x26894b'];
+
+const R={
+version:'6.6',
+status:'STARTING',
+pair:null,
+source:'',
+ticks:0,
+changes:0,
+candles:[],
+samples:[],
+errors:[],
+storeFound:false
+};
+
+let running=true,timer=null,uiTimer=null;
+let lastPrice=null,lastPair=null,lastSignature='';
+let currentCandle=null;
+let tickLog=[];
+let stateObjects=[];
+let lastStateScan=0;
+
+const MAX_TICKS=3000;
+const MAX_CANDLES=300;
 const P=document.createElement('div');
+
 P.id=ID;
 P.style.cssText='position:fixed;z-index:2147483647;top:55px;left:5px;width:320px;max-width:94vw;max-height:80vh;overflow:auto;background:rgba(8,15,26,.97);color:#eaf5ff;border:1px solid #38a9e8;border-radius:10px;padding:10px;font:12px Arial;box-shadow:0 4px 20px #0009';
-P.innerHTML='<b style="font-size:14px;color:#55c8ff">MIZAN LIVE HOOK VALIDATOR V6.5</b><div id="m65s" style="margin:8px 0;color:#ffe082">INITIALIZING...</div><pre id="m65o" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><button id="m65c">COPY REPORT</button> <button id="m65r">RESCAN</button> <button id="m65x">CLOSE</button>';
+
+P.innerHTML='<b style="font-size:14px;color:#55c8ff">MIZAN LIVE TICK ENGINE V6.6</b><div id="m66s" style="margin:8px 0;color:#ffe082">INITIALIZING...</div><pre id="m66o" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><button id="m66c">COPY REPORT</button> <button id="m66r">RESCAN</button> <button id="m66x">CLOSE</button>';
+
 (document.body||document.documentElement).appendChild(P);
-const S=P.querySelector('#m65s'),O=P.querySelector('#m65o');
-function err(e){R.errors.push(String(e).slice(0,180));if(R.errors.length>10)R.errors.shift()}
-function own(o,k){
-try{const d=Object.getOwnPropertyDescriptor(o,k);return d&&'value'in d?d.value:undefined}catch(e){return undefined}
+
+const S=P.querySelector('#m66s');
+const O=P.querySelector('#m66o');
+
+function error(e){
+R.errors.push(String(e).slice(0,180));
+if(R.errors.length>12)R.errors.shift();
 }
-function scalar(v){
-if(v===null)return 'null';
-if(v===undefined)return 'undefined';
-if(typeof v==='string')return v.slice(0,90);
-if(typeof v==='number'||typeof v==='boolean')return String(v);
+
+function own(o,k){
+try{
+const d=Object.getOwnPropertyDescriptor(o,k);
+return d&&'value'in d?d.value:undefined;
+}catch(e){
+return undefined;
+}
+}
+
+function num(v){
+if(typeof v==='number'&&Number.isFinite(v))return v;
+if(typeof v==='string'&&v.trim()!==''){
+const n=Number(v);
+if(Number.isFinite(n))return n;
+}
 return null;
 }
-function inspectValue(root){
-const out=[],seen=new WeakSet(),q=[{v:root,path:'state',d:0}];
-while(q.length&&out.length<35){
-const x=q.shift(),v=x.v;
-if(v===null||v===undefined)continue;
-const s=scalar(v);
-if(s!==null){out.push(x.path+'='+s);continue}
-if(typeof v!=='object'||x.d>3||seen.has(v))continue;
-seen.add(v);
-if(Array.isArray(v)){
-out.push(x.path+' [ARRAY '+v.length+']');
-for(let i=0;i<Math.min(v.length,12);i++)q.push({v:v[i],path:x.path+'['+i+']',d:x.d+1});
-}else{
-const keys=Object.keys(v).slice(0,18);
-out.push(x.path+' [OBJECT '+keys.join(',')+']');
-for(const k of keys)q.push({v:own(v,k),path:x.path+'.'+k,d:x.d+1});
+
+function getPair(){
+return R.pair||null;
 }
-}
-return out;
-}
-function componentName(f){
-const t=f.type||f.elementType;
-if(typeof t==='function')return t.displayName||t.name||'AnonymousFunction';
-if(t&&typeof t==='object')return t.displayName||t.name||t.render?.name||'ObjectComponent';
-return typeof t==='string'?t:'UnknownComponent';
-}
+
 function roots(){
 const g=document.querySelector('#graph')||document.querySelector('.chart-container')||document.body;
-const els=[g,...g.querySelectorAll('*')].slice(0,1600);
-const a=[],seen=new WeakSet();
+const els=[g,...g.querySelectorAll('*')].slice(0,1300);
+const out=[],seen=new WeakSet();
+
 for(const el of els){
 for(const k of Object.keys(el)){
 if(!k.startsWith('__reactFiber$')&&!k.startsWith('__reactInternalInstance$'))continue;
 const f=el[k];
-if(f&&typeof f==='object'&&!seen.has(f)){seen.add(f);a.push(f)}
+if(f&&typeof f==='object'&&!seen.has(f)){
+seen.add(f);
+out.push(f);
 }
 }
-return a;
 }
-function scanHooks(){
+return out;
+}
+
+function findStateObjects(){
 const q=[],seen=new WeakSet(),found=[];
 for(const f of roots()){
 let n=f,d=0;
-while(n&&d++<35){q.push(n);n=n.return}
+while(n&&d++<30){
+q.push(n);
+n=n.return;
 }
+}
+
 let count=0;
-while(q.length&&count<1700){
+
+while(q.length&&count<1400){
 const f=q.shift();
 if(!f||typeof f!=='object'||seen.has(f))continue;
-seen.add(f);count++;
+seen.add(f);
+count++;
+
 if(f.child)q.push(f.child);
 if(f.sibling)q.push(f.sibling);
-const name=componentName(f);
+
 const p=f.memoizedProps||f.pendingProps;
-const pair=p&&(p.symbol||p.asset||p.pair);
-if(pair&&!R.pair)R.pair=pair;
-if(!TARGETS.includes(name))continue;
+if(p&&typeof p==='object'){
+const pair=own(p,'symbol')||own(p,'asset')||own(p,'pair');
+if(pair&&!R.pair)R.pair=String(pair);
+inspectObject(p,found,'PROPS',0,new WeakSet());
+}
+
 let h=f.memoizedState,index=0;
 const hs=new WeakSet();
-while(h&&typeof h==='object'&&index<45&&!hs.has(h)){
+
+while(h&&typeof h==='object'&&index++<40&&!hs.has(h)){
 hs.add(h);
-const state=own(h,'memoizedState');
-if(state!==undefined){
-found.push({
-component:name,
-hook:index,
-kind:Array.isArray(state)?'ARRAY':state===null?'NULL':typeof state,
-details:inspectValue(state),
-state
-});
+const v=own(h,'memoizedState');
+if(v&&typeof v==='object'){
+inspectObject(v,found,'HOOK',0,new WeakSet());
 }
 h=own(h,'next');
-index++;
 }
 }
+
 return found;
 }
-function visibleDOM(){
-const g=document.querySelector('#graph')||document.querySelector('.chart-container');
-if(!g)return {text:'GRAPH NOT FOUND',numbers:[],canvas:[]};
-const text=(g.innerText||'').slice(0,1200).replace(/\s+/g,' ').trim();
-const nodes=[...g.querySelectorAll('[class*="price"],[class*="quote"],[class*="rate"],[id*="price"],[id*="quote"],[id*="rate"]')].slice(0,25);
-const extra=nodes.map(n=>(n.innerText||n.textContent||'').trim().slice(0,80)).filter(Boolean);
-const all=(text+' '+extra.join(' ')).match(/-?\d+(?:[.,]\d+)?/g)||[];
-const numbers=[...new Set(all.map(x=>Number(x.replace(',','.'))).filter(Number.isFinite))].slice(0,50);
-const canvases=[...g.querySelectorAll('canvas')].slice(0,8).map(c=>c.width+'x'+c.height);
-return {text,extra,numbers,canvas:canvases};
+
+function inspectObject(obj,found,source,depth,seen){
+if(!obj||typeof obj!=='object'||depth>4||seen.has(obj))return;
+seen.add(obj);
+
+const keys=Object.keys(obj).slice(0,100);
+
+const hasQuote=keys.includes('quoteBySymbol');
+const hasChart=keys.includes('chartSettings');
+const hasGraph=keys.includes('currentAsset')||keys.includes('graph');
+const hasCurrent=keys.includes('current');
+
+if(hasQuote||hasChart||hasGraph||hasCurrent){
+found.push({obj,source,keys});
 }
-function render(){
-S.textContent=R.status;
-O.textContent=[
-'PAIR: '+(R.pair||'NOT FOUND'),
-'TARGET COMPONENTS: '+R.targets.length,
-'HOOK CHANGES: '+R.changes,
-'',
-...R.targets.map(x=>x.component+' | HOOK '+x.hook+' | '+x.kind+'\n'+x.details.join('\n')),
-'',
-'VISIBLE CHART:',
-...(R.dom.slice(-2).map(x=>x.text)),
-'',
-'RECENT CHANGES:',
-...R.samples.slice(-10).map(x=>x.time+' | '+x.component+' H'+x.hook+'\n'+x.before+'\n=> '+x.after),
-'',
-'ERRORS: '+R.errors.length,
-...R.errors.slice(-4)
-].join('\n');
+
+for(const k of keys){
+if(['__proto__','prototype','constructor'].includes(k))continue;
+const v=own(obj,k);
+if(v&&typeof v==='object'){
+inspectObject(v,found,source+'.'+k,depth+1,seen);
 }
+}
+}
+
+function readStoreState(){
+if(Date.now()-lastStateScan<2500&&stateObjects.length)return stateObjects;
+lastStateScan=Date.now();
+
+const found=findStateObjects();
+stateObjects=found.slice(0,150);
+return stateObjects;
+}
+
+function findStoreState(){
+const candidates=readStoreState();
+let best=null,bestScore=-1;
+
+for(const c of candidates){
+const o=c.obj;
+let score=0;
+const keys=c.keys||[];
+
+if(keys.includes('quoteBySymbol'))score+=10;
+if(keys.includes('chartSettings'))score+=8;
+if(keys.includes('currentAsset'))score+=6;
+if(keys.includes('graph'))score+=5;
+if(keys.includes('assets'))score+=3;
+if(keys.includes('marketForecasts'))score+=2;
+
+if(score>bestScore){
+bestScore=score;
+best=c;
+}
+}
+
+if(!best)return null;
+
+let obj=best.obj;
+
+if(obj.current&&typeof obj.current==='object'){
+const c=obj.current;
+if(c.quotes||c.chartSettings||c.graph)obj=c;
+}
+
+const store=best.obj;
+
+if(
+typeof own(store,'getState')==='function'&&
+typeof own(store,'dispatch')==='function'&&
+typeof own(store,'subscribe')==='function'
+){
+try{
+const state=own(store,'getState').call(store);
+if(state&&typeof state==='object'){
+R.storeFound=true;
+return {state,source:'REDUX getState'};
+}
+}catch(e){
+error('getState: '+e);
+}
+}
+
+R.storeFound=!!(obj.quotes||obj.chartSettings||obj.graph);
+return {state:obj,source:best.source+' SNAPSHOT'};
+}
+
+function walkFind(root,fn,max=5){
+const q=[{v:root,path:'state',d:0}];
+const seen=new WeakSet();
+let count=0;
+
+while(q.length&&count++<900){
+const x=q.shift();
+const v=x.v;
+
+if(!v||typeof v!=='object'||x.d>max||seen.has(v))continue;
+seen.add(v);
+
+if(fn(v,x.path))return {obj:v,path:x.path};
+
+const keys=Object.keys(v).slice(0,100);
+
+for(const k of keys){
+if(['__proto__','prototype','constructor'].includes(k))continue;
+const z=own(v,k);
+if(z&&typeof z==='object'){
+q.push({v:z,path:x.path+'.'+k,d:x.d+1});
+}
+}
+}
+return null;
+}
+
+function readMarket(){
+const result=findStoreState();
+if(!result)return null;
+
+const state=result.state;
+const pair=R.pair;
+
+const quoteResult=walkFind(state,o=>{
+return !!(o.quoteBySymbol&&typeof o.quoteBySymbol==='object');
+});
+
+let quote=null,quotePath='';
+
+if(quoteResult){
+const map=quoteResult.obj.quoteBySymbol;
+if(pair&&map[pair]){
+quote=map[pair];
+quotePath=quoteResult.path+'.quoteBySymbol.'+pair;
+}else{
+const keys=Object.keys(map);
+if(keys.length===1){
+quote=map[keys[0]];
+quotePath=quoteResult.path+'.quoteBySymbol.'+keys[0];
+}
+}
+}
+
+const graphResult=walkFind(state,o=>{
+return !!(o.currentAsset&&typeof o.currentAsset==='object');
+});
+
+let asset=null;
+if(graphResult){
+asset=graphResult.obj.currentAsset;
+if(!R.pair&&asset.symbol)R.pair=String(asset.symbol);
+}
+
+if(!R.pair){
+const urlPair=location.href.match(/[A-Z]{3,8}[A-Z]{3,8}_otc/i);
+if(urlPair)R.pair=urlPair[0];
+}
+
+const quotePrice=quote?(
+num(own(quote,'price'))??
+num(own(quote,'value'))??
+num(own(quote,'rate'))??
+num(own(quote,'close'))
+):null;
+
+const assetPrice=asset?(
+num(own(asset,'price'))??
+num(own(asset,'value'))
+):null;
+
+const price=quotePrice??assetPrice;
+
+if(price===null)return {
+price:null,
+source:'NO PRICE FIELD',
+storeSource:result.source,
+quotePath
+};
+
+return {
+price,
+pair:R.pair,
+quotePrice,
+assetPrice,
+source:quotePrice!==null?'QUOTE '+quotePath:'CURRENT ASSET',
+storeSource:result.source,
+time:quote?(
+own(quote,'time')??own(quote,'timestamp')??own(quote,'t')
+):null
+};
+}
+
+function normalizeTime(t){
+const n=num(t);
+if(n===null)return Date.now();
+return n>1e12?n:n*1000;
+}
+
+function addTick(data){
+const price=data.price;
+if(!Number.isFinite(price))return;
+
+const pair=data.pair||R.pair||'UNKNOWN';
+
+if(lastPair&&pair!==lastPair){
+currentCandle=null;
+tickLog=[];
+R.candles=[];
+R.ticks=0;
+R.changes=0;
+lastPrice=null;
+}
+
+lastPair=pair;
+R.pair=pair;
+
+const now=Date.now();
+const minute=Math.floor(now/60000)*60000;
+
+if(!currentCandle||currentCandle.time!==minute){
+if(currentCandle){
+R.candles.push(currentCandle);
+if(R.candles.length>MAX_CANDLES)R.candles.shift();
+}
+currentCandle={
+time:minute,
+open:price,
+high:price,
+low:price,
+close:price,
+ticks:1
+};
+}else{
+currentCandle.high=Math.max(currentCandle.high,price);
+currentCandle.low=Math.min(currentCandle.low,price);
+currentCandle.close=price;
+currentCandle.ticks++;
+}
+
+if(lastPrice!==price){
+R.changes++;
+R.ticks++;
+tickLog.push({
+time:now,
+pair,
+price,
+source:data.source
+});
+if(tickLog.length>MAX_TICKS)tickLog.shift();
+}
+
+lastPrice=price;
+R.source=data.source;
+}
+
 function scan(){
 if(!running)return;
+
 try{
-const found=scanHooks(),dom=visibleDOM(),now={},changes=[];
-R.targets=found.map(x=>({
-component:x.component,
-hook:x.hook,
-kind:x.kind,
-details:x.details
-}));
-for(const x of found){
-const id=x.component+'#'+x.hook;
-const sig=x.details.join('|');
-now[id]=sig;
-if(previous[id]!==undefined&&previous[id]!==sig){
-changes.push({time:new Date().toLocaleTimeString(),component:x.component,hook:x.hook,before:previous[id],after:sig});
-}
-}
-for(const x of changes){
-R.samples.push(x);
-R.changes++;
-}
-if(R.samples.length>35)R.samples=R.samples.slice(-35);
-previous=now;
-R.dom.push({
-time:new Date().toLocaleTimeString(),
-text:dom.text,
-extra:dom.extra,
-numbers:dom.numbers,
-canvas:dom.canvas
-});
-if(R.dom.length>5)R.dom.shift();
-R.status=found.length?'TARGET HOOKS FOUND':'TARGET COMPONENTS NOT FOUND';
+const data=readMarket();
+
+if(!data||data.price===null){
+R.status='WAITING FOR LIVE PRICE';
 render();
+return;
+}
+
+const sig=data.pair+'|'+data.price+'|'+data.source;
+
+if(sig!==lastSignature){
+addTick(data);
+lastSignature=sig;
+}
+
+R.samples.push({
+time:new Date().toLocaleTimeString(),
+price:data.price,
+pair:data.pair,
+source:data.source,
+store:data.storeSource
+});
+
+if(R.samples.length>20)R.samples.shift();
+
+R.status=data.source.includes('QUOTE')?'LIVE QUOTE FOUND':'LIVE ASSET PRICE FOUND';
+
 }catch(e){
 R.status='SCAN ERROR';
-err(e);
-render();
+error(e);
 }
 }
+
+function render(){
+S.textContent=R.status;
+const c=currentCandle;
+O.textContent=[
+'PAIR: '+(R.pair||'NOT FOUND'),
+'STORE: '+(R.storeFound?'FOUND':'SEARCHING'),
+'SOURCE: '+(R.source||'NONE'),
+'',
+'LIVE PRICE: '+(lastPrice??'--'),
+'TICKS: '+R.ticks,
+'PRICE CHANGES: '+R.changes,
+'',
+'M1 CURRENT CANDLE:',
+c?[
+'OPEN: '+c.open,
+'HIGH: '+c.high,
+'LOW: '+c.low,
+'CLOSE: '+c.close,
+'TICKS: '+c.ticks
+].join('\n'):'WAITING',
+'',
+'CLOSED CANDLES: '+R.candles.length,
+...R.candles.slice(-5).map(x=>new Date(x.time).toLocaleTimeString()+' O:'+x.open+' H:'+x.high+' L:'+x.low+' C:'+x.close+' T:'+x.ticks),
+'',
+'RECENT SAMPLES:',
+...R.samples.slice(-6).map(x=>x.time+' | '+x.price+' | '+x.source),
+'',
+'ERRORS: '+R.errors.length,
+...R.errors.slice(-3)
+].join('\n');
+}
+
+function report(){
+const data={
+...R,
+currentCandle,
+closedCandles:R.candles,
+recentTicks:tickLog.slice(-100),
+recentSamples:R.samples,
+note:'Read-only browser-visible state collection. Not broker server algorithm data.'
+};
+return JSON.stringify(data,null,2);
+}
+
 function start(){
 if(timer)clearInterval(timer);
-previous={};
-R.status='SCANNING TARGET HOOKS';
+if(uiTimer)clearInterval(uiTimer);
+R.status='SEARCHING REDUX STATE';
 scan();
-timer=setInterval(scan,1000);
+timer=setInterval(scan,500);
+uiTimer=setInterval(render,1000);
 }
-P.querySelector('#m65c').onclick=()=>{
-const data=JSON.stringify(R,null,2);
-if(navigator.clipboard?.writeText)navigator.clipboard.writeText(data).then(()=>S.textContent='REPORT COPIED').catch(()=>prompt('Copy report:',data));
-else prompt('Copy report:',data);
+
+P.querySelector('#m66c').onclick=()=>{
+const data=report();
+if(navigator.clipboard?.writeText){
+navigator.clipboard.writeText(data).then(()=>S.textContent='REPORT COPIED').catch(()=>prompt('Copy report:',data));
+}else prompt('Copy report:',data);
 };
-P.querySelector('#m65r').onclick=start;
-P.querySelector('#m65x').onclick=()=>{
+
+P.querySelector('#m66r').onclick=()=>{
+stateObjects=[];
+lastStateScan=0;
+lastSignature='';
+start();
+};
+
+P.querySelector('#m66x').onclick=()=>{
 running=false;
-if(timer)clearInterval(timer);
+clearInterval(timer);
+clearInterval(uiTimer);
 P.remove();
 };
+
 render();
-setTimeout(start,150);
+setTimeout(start,200);
 })();
