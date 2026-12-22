@@ -1,13 +1,12 @@
 javascript:(()=>{
 'use strict';
 
-const ID='mizan-behaviour-v721';
-const PREFIX='MIZAN_BI_V721_';
-const VERSION='7.2.1';
-const POLL_MS=1000;
-const DISCOVERY_MS=5000;
-const HISTORY_MS=15000;
-const RENDER_MS=2500;
+const ID='mizan-behaviour-v722';
+const VERSION='7.2.2';
+const POLL=1000;
+const DISCOVERY=5000;
+const HISTORY_SCAN=15000;
+const RENDER=2500;
 const MIN_LIVE=12;
 const MIN_TRAIN=30;
 const MIN_TEST=30;
@@ -21,6 +20,7 @@ document.getElementById(ID+'-style')?.remove();
 
 const R={
 pair:'UNKNOWN',
+activePair:'UNKNOWN',
 source:'NONE',
 storeSource:'NONE',
 candidateCount:0,
@@ -36,22 +36,22 @@ seen:new Set(),
 historyCandles:[],
 historySource:'NONE',
 historyRawPoints:0,
-liveCandles:[],
-quote:null,
-quoteMap:null,
 historySignature:'',
-historyUpdated:0,
-historyResult:null,
-patternCache:null,
+quote:null,
+quoteAge:null,
 lastEventTime:0,
 lastPrice:null,
 lastDiscovery:0,
+lastHistoryScan:0,
 lastScan:0,
 lastRender:0,
-lastHistoryScan:0,
+lastScanDuration:0,
+maxScanDuration:0,
 pollIntervals:[],
 eventIntervals:[],
 quoteAges:[],
+historyResult:null,
+patternCache:null,
 prediction:null,
 predictionHistory:[],
 lastPredictionBucket:0,
@@ -88,6 +88,34 @@ return c.close>c.open?1:c.close<c.open?-1:0;
 
 function validCandle(c){
 return c&&Number.isFinite(c.t)&&c.t>0&&Number.isFinite(c.open)&&Number.isFinite(c.high)&&Number.isFinite(c.low)&&Number.isFinite(c.close)&&c.high>=c.low;
+}
+
+function resetLive(){
+R.ticks=[];
+R.seen.clear();
+R.observations=0;
+R.uniqueQuotes=0;
+R.duplicates=0;
+R.invalid=0;
+R.outOfOrder=0;
+R.lateQuotes=0;
+R.quoteAges=[];
+R.eventIntervals=[];
+R.pollIntervals=[];
+R.lastEventTime=0;
+R.lastPrice=null;
+R.prediction=null;
+R.predictionHistory=[];
+R.lastPredictionBucket=0;
+R.session={win:0,loss:0,draw:0};
+}
+
+function setPair(pair){
+if(!pair||pair===R.pair)return;
+const old=R.pair;
+R.pair=pair;
+resetLive();
+status('Pair changed: '+old+' → '+pair);
 }
 
 function candleFromTicks(ticks){
@@ -145,21 +173,24 @@ for(const c of result)if(validCandle(c))clean.set(c.t,c);
 return [...clean.values()].sort((a,b)=>a.t-b.t).slice(-MAX_HISTORY);
 }
 
-/* সীমিত React discovery: পুরো DOM/Object Tree স্ক্যান নয় */
+function isPair(v){
+return typeof v==='string'&&/^[A-Z0-9]{3,15}(?:_[A-Z0-9]{2,10})?$/.test(v);
+}
+
 function getReactRoots(){
 const roots=[];
+const elements=[];
 const graph=document.querySelector('#graph');
-const els=[];
 if(graph){
-els.push(graph);
-try{els.push(...graph.querySelectorAll('*').slice(0,70));}catch(e){}
+elements.push(graph);
+try{elements.push(...Array.from(graph.querySelectorAll('*')).slice(0,100));}catch(e){}
 }
 try{
-const bodyEls=document.body.querySelectorAll('*');
-for(let i=0;i<Math.min(bodyEls.length,50);i++)els.push(bodyEls[i]);
+const all=document.body.querySelectorAll('*');
+for(let i=0;i<Math.min(all.length,70);i++)elements.push(all[i]);
 }catch(e){}
 const seen=new WeakSet();
-for(const el of els){
+for(const el of elements){
 if(!el||seen.has(el))continue;
 seen.add(el);
 let keys=[];
@@ -173,19 +204,20 @@ try{if(el[k])roots.push(el[k]);}catch(e){}
 return roots;
 }
 
-/* ছোট সীমার BFS; গভীর বা অসীম traversal নয় */
-function inspectObject(root,found,limit=450){
-const queue=[{o:root,d:0}];
+/* সীমিত Object Scan */
+function inspectObject(root,found,limit=550){
+const queue=[root];
+const depths=[0];
 const seen=new WeakSet();
-let count=0;
-while(queue.length&&count<limit){
-const item=queue.shift();
-const o=item.o;
-if(!o||typeof o!=='object'||seen.has(o)||item.d>5)continue;
+let index=0,count=0;
+while(index<queue.length&&count<limit){
+const o=queue[index];
+const depth=depths[index++];
+if(!o||typeof o!=='object'||seen.has(o)||depth>6)continue;
 seen.add(o);
 count++;
 let keys=[];
-try{keys=Object.keys(o).slice(0,70);}catch(e){continue;}
+try{keys=Object.keys(o).slice(0,90);}catch(e){continue;}
 for(const k of keys){
 let v;
 try{v=o[k];}catch(e){continue;}
@@ -195,32 +227,66 @@ found.quoteMaps.push(v);
 if(/historyPoints|initialPoints/i.test(k)&&Array.isArray(v)&&v.length>10){
 found.histories.push({name:k,arr:v});
 }
-if(v&&typeof v==='object'&&item.d<5){
-if(Array.isArray(v)){
-if(v.length>300)continue;
+if(typeof v==='string'&&isPair(v)){
+if(/symbol|asset|pair|instrument/i.test(k)){
+found.pairs.push(v);
 }
-queue.push({o:v,d:item.d+1});
+}
+if(v&&typeof v==='object'&&depth<6){
+if(Array.isArray(v)&&v.length>350)continue;
+queue.push(v);
+depths.push(depth+1);
 }
 }
 }
 }
 
+/* Hook Snapshot + Fiber State */
 function discover(){
 if(!R.running)return;
-const found={quoteMaps:[],histories:[]};
+const started=now();
+const found={quoteMaps:[],histories:[],pairs:[]};
 const roots=getReactRoots();
+
 for(const root of roots){
 let fiber=root;
-for(let depth=0;fiber&&depth<10;depth++){
-for(const source of [fiber.memoizedProps,fiber.memoizedState,fiber.pendingProps,fiber.stateNode]){
-if(source&&typeof source==='object')inspectObject(source,found,350);
+for(let depth=0;fiber&&depth<14;depth++){
+for(const source of [
+fiber.memoizedProps,
+fiber.pendingProps,
+fiber.stateNode
+]){
+if(source&&typeof source==='object'){
+inspectObject(source,found,400);
+}
+}
+
+/* React Hook linked list */
+let hook=fiber.memoizedState;
+let hookCount=0;
+while(hook&&typeof hook==='object'&&hookCount<90){
+hookCount++;
+const state=hook.memoizedState;
+if(state&&typeof state==='object'){
+inspectObject(state,found,500);
+}
+hook=hook.next;
 }
 fiber=fiber.return;
 }
 }
+
+const activePair=found.pairs.find(p=>p===R.pair)||found.pairs.find(p=>p.includes('_otc'))||found.pairs[0];
+if(activePair&&activePair!==R.pair){
+R.activePair=activePair;
+}
+
 const candidates=[];
+const seenMaps=new WeakSet();
 for(const qm of found.quoteMaps){
-for(const pair of Object.keys(qm).slice(0,250)){
+if(seenMaps.has(qm))continue;
+seenMaps.add(qm);
+for(const pair of Object.keys(qm).slice(0,300)){
 const q=qm[pair];
 if(!q||typeof q!=='object')continue;
 const p=priceValue(q.price??q.value??q.rate??q.close);
@@ -230,26 +296,43 @@ const age=now()-t;
 candidates.push({pair,qm,q,p,t,age});
 }
 }
+
 R.candidateCount=candidates.length;
 let selected=null;
-const exact=candidates.filter(x=>x.pair===R.pair).sort((a,b)=>Math.abs(a.age)-Math.abs(b.age));
+
+if(R.activePair!=='UNKNOWN'){
+const exact=candidates.filter(x=>x.pair===R.activePair);
+exact.sort((a,b)=>Math.abs(a.age)-Math.abs(b.age));
 if(exact.length)selected=exact[0];
+}
+if(!selected&&R.pair!=='UNKNOWN'){
+const exact=candidates.filter(x=>x.pair===R.pair);
+exact.sort((a,b)=>Math.abs(a.age)-Math.abs(b.age));
+if(exact.length)selected=exact[0];
+}
 if(!selected){
-selected=candidates.filter(x=>x.age>=-3000&&x.age<15000).sort((a,b)=>Math.abs(a.age)-Math.abs(b.age))[0]||null;
+const fresh=candidates.filter(x=>x.age>=-3000&&x.age<15000);
+fresh.sort((a,b)=>Math.abs(a.age)-Math.abs(b.age));
+selected=fresh[0]||null;
 }
+
 if(selected){
-R.pair=selected.pair;
+setPair(selected.pair);
 R.quote=selected.q;
-R.quoteMap=selected.qm;
 R.source='quoteBySymbol';
-R.storeSource='LIMITED REACT SCAN';
+R.storeSource='HOOK SNAPSHOT / FIBER';
+}else if(!R.quote){
+R.source='SOURCE NOT FOUND';
+R.storeSource='NO VALID QUOTE CANDIDATE';
 }
-if(found.histories.length&&now()-R.lastHistoryScan>=HISTORY_MS){
+
+/* Historical Data Discovery আলাদা বিরতিতে */
+if(found.histories.length&&now()-R.lastHistoryScan>=HISTORY_SCAN){
 found.histories.sort((a,b)=>b.arr.length-a.arr.length);
 const best=found.histories[0];
 const parsed=parseHistory(best.arr);
 if(parsed.length){
-const signature=parsed.length+'|'+parsed[0].t+'|'+parsed.at(-1).t+'|'+parsed.filter((x,i)=>i%25===0).map(x=>x.open+','+x.high+','+x.low+','+x.close).join(';');
+const signature=parsed.length+'|'+parsed[0].t+'|'+parsed.at(-1).t+'|'+parsed.filter((x,i)=>i%20===0).map(x=>x.open+','+x.high+','+x.low+','+x.close).join(';');
 if(signature!==R.historySignature){
 R.historyCandles=parsed;
 R.historySource=best.name;
@@ -262,6 +345,8 @@ R.patternCache=null;
 R.lastHistoryScan=now();
 }
 R.lastDiscovery=now();
+R.lastScanDuration=now()-started;
+R.maxScanDuration=Math.max(R.maxScanDuration,R.lastScanDuration);
 }
 
 function readCachedQuote(){
@@ -353,7 +438,7 @@ if(d<0)down++;
 return up>=down?1:-1;
 }
 
-/* Walk-forward শুধুমাত্র একই contiguous segment-এ */
+/* Walk-forward: একই Segment-এর ডেটা */
 function walkForward(rows){
 let tested=0,signals=0,wins=0,losses=0,baseWins=0;
 for(let i=MIN_TRAIN;i<rows.length;i++){
@@ -477,12 +562,11 @@ const score=info.score;
 const dir=score>=.20?1:score<=-.20?-1:0;
 if(!dir)return {signal:'NO SIGNAL',reason:'Live Directional Score যথেষ্ট নয়',score,liveSegment:latest.length,segments:info.segments};
 const currentBucket=Math.floor(now()/60000)*60000;
-const targetTime=currentBucket;
 if(R.lastPredictionBucket!==currentBucket){
 R.lastPredictionBucket=currentBucket;
 R.prediction={
 direction:dir,
-targetTime,
+targetTime:currentBucket,
 entryPrice:R.lastPrice,
 created:now(),
 score
@@ -504,14 +588,14 @@ return a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
 function buildReport(){
 const history=analyseHistory();
 const liveRows=makeLiveCandles();
-R.liveCandles=liveRows;
 const live=updateLivePrediction(liveRows,history);
 if(!R.patternCache)R.patternCache=patternStats(R.historyCandles);
 const ages=R.quoteAges;
 R.report={
-diagnostic:'MIZAN BEHAVIOUR INTELLIGENCE V7.2.1',
+diagnostic:'MIZAN BEHAVIOUR INTELLIGENCE V7.2.2',
 version:VERSION,
 pair:R.pair,
+activePair:R.activePair,
 source:R.source,
 storeSource:R.storeSource,
 runtimeMs:now()-R.started,
@@ -522,6 +606,7 @@ duplicates:R.duplicates,
 invalid:R.invalid,
 outOfOrder:R.outOfOrder,
 lateQuotes:R.lateQuotes,
+quoteAgeCurrentMs:R.quote?now()-timeValue(R.quote.time??R.quote.timestamp??R.quote.t):null,
 quoteAgeMedianMs:median(ages),
 quoteAgeP95Ms:ages.length?[...ages].sort((a,b)=>a-b)[Math.floor((ages.length-1)*.95)]:null,
 avgPollingIntervalMs:avg(R.pollIntervals),
@@ -540,16 +625,17 @@ latestLiveSegmentCandles:live.liveSegment,
 livePrediction:live,
 predictionHistory:R.predictionHistory,
 session:R.session,
-dataStatus:R.uniqueQuotes?'LIVE QUOTE OBSERVED':'NO LIVE QUOTE',
-errors:R.errors,
+dataStatus:R.uniqueQuotes?'LIVE QUOTE OBSERVED':R.quote?'QUOTE FOUND / NO CHANGES':'SOURCE NOT FOUND',
 performance:{
-pollIntervalMs:POLL_MS,
-discoveryIntervalMs:DISCOVERY_MS,
-historyScanIntervalMs:HISTORY_MS,
-renderIntervalMs:RENDER_MS,
-heavyAnalysisCached:true,
-fullDomScan:false
+pollIntervalMs:POLL,
+discoveryIntervalMs:DISCOVERY,
+historyScanIntervalMs:HISTORY_SCAN,
+renderIntervalMs:RENDER,
+lastDiscoveryDurationMs:R.lastScanDuration,
+maxDiscoveryDurationMs:R.maxScanDuration,
+candidateCount:R.candidateCount
 },
+errors:R.errors,
 limitations:[
 'শুধু Browser-এ দৃশ্যমান ডেটা বিশ্লেষণ করে; Broker-এর Private Server Algorithm পড়ে না।',
 'Polling প্রতিটি Server Tick ধরতে পারে না।',
@@ -611,24 +697,11 @@ t.remove();
 }
 
 function resetPair(){
-R.ticks=[];
-R.seen.clear();
-R.uniqueQuotes=0;
-R.observations=0;
-R.duplicates=0;
-R.invalid=0;
-R.outOfOrder=0;
-R.lateQuotes=0;
-R.quoteAges=[];
-R.eventIntervals=[];
-R.pollIntervals=[];
-R.prediction=null;
-R.predictionHistory=[];
-R.lastPredictionBucket=0;
-R.session={win:0,loss:0,draw:0};
-R.lastEventTime=0;
-R.lastPrice=null;
-status('Live pair data reset');
+resetLive();
+R.quote=null;
+R.source='NONE';
+R.lastDiscovery=0;
+status('Live data reset — rediscovering source');
 render();
 }
 
@@ -660,7 +733,7 @@ const panel=document.createElement('div');
 panel.id=ID;
 panel.innerHTML=`
 <div class="head" id="${ID}-drag">
-<div class="brand">MIZAN BEHAVIOUR V7.2.1</div>
+<div class="brand">MIZAN BEHAVIOUR V7.2.2</div>
 <div class="tools">
 <button id="${ID}-min">—</button>
 <button id="${ID}-close">×</button>
@@ -693,7 +766,7 @@ panel.innerHTML=`
 <button id="${ID}-reset">RESET LIVE</button>
 <button id="${ID}-refresh">SCAN NOW</button>
 </div>
-<div class="status" id="${ID}-status">Starting lightweight scanner...</div>
+<div class="status" id="${ID}-status">Starting selective scanner...</div>
 </div>`;
 document.body.appendChild(panel);
 
@@ -703,10 +776,9 @@ $('copy').onclick=()=>copyReport();
 $('reset').onclick=()=>resetPair();
 $('refresh').onclick=()=>{
 R.lastDiscovery=0;
-R.lastHistoryScan=0;
 discover();
 render();
-status('Manual scan completed');
+status('Manual discovery completed');
 };
 
 const head=$('drag');
@@ -728,13 +800,15 @@ head.addEventListener('pointercancel',()=>drag=null);
 function scan(){
 if(!R.running)return;
 const t=now();
-if(R.lastScan)R.pollIntervals.push(t-R.lastScan);
+if(R.lastScan){
+R.pollIntervals.push(t-R.lastScan);
 if(R.pollIntervals.length>300)R.pollIntervals.shift();
+}
 R.lastScan=t;
-if(!R.lastDiscovery||t-R.lastDiscovery>=DISCOVERY_MS)discover();
+if(!R.lastDiscovery||t-R.lastDiscovery>=DISCOVERY)discover();
 const q=readCachedQuote();
 if(q)addTick(q);
-if(!R.lastRender||t-R.lastRender>=RENDER_MS)render();
+if(!R.lastRender||t-R.lastRender>=RENDER)render();
 }
 
 function stop(){
@@ -743,20 +817,20 @@ for(const timer of R.timers)clearInterval(timer);
 R.timers=[];
 document.getElementById(ID)?.remove();
 document.getElementById(ID+'-style')?.remove();
-try{delete window.__MIZAN_BEHAVIOUR_V721__;}catch(e){}
+try{delete window.__MIZAN_BEHAVIOUR_V722__;}catch(e){}
 }
 
 createPanel();
 discover();
 scan();
-R.timers.push(setInterval(scan,POLL_MS));
+R.timers.push(setInterval(scan,POLL));
 
-window.__MIZAN_BEHAVIOUR_V721__={
+window.__MIZAN_BEHAVIOUR_V722__={
 report:()=>R.report||buildReport(),
 analyse:()=>{R.lastDiscovery=0;discover();render();return R.report;},
 stop,
 reset:resetPair
 };
 
-status('V7.2.1 running — lightweight mode');
+status('V7.2.2 running — selective recovery mode');
 })();
