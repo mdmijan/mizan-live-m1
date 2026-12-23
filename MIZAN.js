@@ -13,6 +13,11 @@
 //  D=0 হলে কোনো রেস নেই, WAIT। ছোট D (1-2) প্রায় সঙ্গে সঙ্গে ছুঁয়ে যাবে।
 //  বৈধতা: 1m-এ প্রথম ৩০ সেকেন্ডের মধ্যে ছুঁলে সিগনাল, পরে ছুঁলে বাতিল।
 //  5m-এ অর্ধেক সময়, অর্থাৎ প্রথম ১৫০ সেকেন্ডের মধ্যে ছুঁতে হবে।
+//  শুরুর গার্ড: স্ক্রিপ্ট চালু বা রিসেটের সময় চলতি ক্যান্ডেলের ৩০ সেকেন্ড
+//  (5m-এ ১৫০ সেকেন্ড) ইতিমধ্যে পার হয়ে গেলে ওই ক্যান্ডেল পুরো বাতিল —
+//  সিগনালও নয়, লাইভ হিসাবেও নয়, পরের ক্যান্ডেল থেকে শুরু। চালু/রিসেটের
+//  আগেই ছুঁয়ে ফেলা সিগনালও লাইভে গোনা হয় না; চালুর পরে সীমার মধ্যে
+//  ছুঁলেই কেবল বৈধ। রিসেটে MTG অবস্থাও মুছে যায়।
 //  এক ধাপ MTG: সিগনাল হারলে পরের ক্যান্ডেলে একই দিকে আবার। MTG জিতলে
 //  পুরো সিগনাল জয়, MTG হারলে হার। MTG ক্যান্ডেলে উল্টো রেস সিগনাল বাতিল।
 //  MTG-র ফল ওই ক্যান্ডেলের ওপেন থেকে ক্লোজ পর্যন্ত। Doji হলে MTG নয়।
@@ -22,6 +27,8 @@
 // অতীত = লোড হওয়া পুরনো ক্যান্ডেলে টিক-ধরে-টিক রেস চালিয়ে হিসাব (প্রমাণ নয়)।
 // লাইভ = নতুন নিয়মে এখন থেকে আসল সিগনালের ফল (নতুন লগ, আগের 64/134 মেশে না)।
 // প্যানেলে অতীত ও লাইভ উইন রেট, MTG কতবার, সর্বোচ্চ একটানা লস।
+// যাচাই লাইন: আগের ক্যান্ডেলের বায়ার, সেলার ও পার্থক্য আলাদা করে দেখায়,
+// যাতে লক্ষ্য = পার্থক্য নিজে মিলিয়ে দেখা যায়।
 // রিসেট বোতাম: ওই পেয়ার + timeframe-এর লাইভ হিসাব মুছে এখন থেকে ফ্রেশ।
 // মিনিমাইজ (—) বোতাম: প্যানেল অ্যানিমেশনসহ গোল বৃত্ত হয়ে থাকে (পালস রিং,
 // UP সবুজ/DOWN লাল/WAIT শান্ত রঙ), টাচে আবার খোলে, হিসাব চলতেই থাকে।
@@ -34,14 +41,16 @@ d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;c
 d.innerHTML='<b id=qi style="font-size:19px">WAIT</b> <button id=qauto style="font-size:14px;padding:2px 8px">অটো</button> <button id=q1 style="font-size:14px;padding:2px 8px">1m</button> <button id=q5 style="font-size:14px;padding:2px 8px">5m</button>'
 +'<span id=qt style="float:right;color:#ff0;font-size:16px;font-weight:bold">--</span><button id=qx style=float:right>x</button><button id=qr style="float:right;font-size:14px;padding:2px 8px">রিসেট</button><button id=qmin style="float:right;font-size:16px;padding:2px 9px" title="মিনিমাইজ">—</button>'
 +'<div id=qrace style="font-size:16px;color:#fff;font-weight:bold;padding:2px 0"></div>'
++'<div id=qverify style="font-size:14px;color:#ccc;padding:1px 0"></div>'
 +'<div id=qs style="font-size:15px;color:#ff0;font-weight:bold;padding:2px 0;white-space:pre-line;line-height:1.35"></div><canvas id=qc width='+W+' height='+H+' style=display:block>';
 D.body.append(d);
-let c=d.children,I=c[0],BA=c[1],B1=c[2],B5=c[3],T=c[4],RC=c[8],ST=c[9],x=c[10].getContext('2d'),
-S,Y,PF,L=[],j,K='',n=0,R,CM=0,NOW=0,PR='',TF=60,MAN=0,DET=0,
+let c=d.children,I=c[0],BA=c[1],B1=c[2],B5=c[3],T=c[4],RC=c[8],VF=c[9],ST=c[10],x=c[11].getContext('2d'),
+S,Y,PF,L=[],j,K='',n=0,R,CM=0,NOW=0,PR='',TF=60,MAN=0,DET=0,START={},
 E=s=>I.textContent=s,V=setInterval(U,500);
 c[5].onclick=()=>{clearInterval(V);d.remove();MB.remove()};
 c[6].onclick=()=>{if(PR&&confirm(PR+' '+(TF==300?'5m':'1m')+
  ' লাইভ উইন রেট, MTG আর একটানা লসের হিসাব মুছে এখন থেকে ফ্রেশ শুরু করবে?')){
+ START[PR+'|'+TF]={t:NOW,candle:F(NOW/TF)*TF};
  localStorage.setItem(logKey(PR,TF),JSON.stringify({s:NOW||CM,l:[]}));U()}};
 
 // মিনিমাইজ: প্যানেল লুকিয়ে গোল বৃত্ত থাকে, টাচ করলে আবার খোলে। হিসাব চলতেই থাকে।
@@ -125,11 +134,14 @@ function U(){try{
  // timeframe: হাতে বাছা থাকলে সেটা, নইলে চার্ট থেকে অটো, নইলে 1m
  DET=findTF(g,2)||findTF(t.chartSettings,2)||PF||0;
  TF=MAN||DET||60;
- let tf=TF,minN=tf==300?50:30,tfName=tf==300?'5m':'1m';
+ let tf=TF,minN=tf==300?50:30,tfName=tf==300?'5m':'1m',limit=tf/2; // 1m-এ ৩০s, 5m-এ ১৫০s
  [BA,B1,B5].forEach((b,i)=>{let on=(i==0&&!MAN)||(i==1&&MAN==60)||(i==2&&MAN==300);
   b.style.background=on?'lime':'#222';b.style.color=on?'#000':'#fff'});
  let a=q.time>1e11?q.time/1000:+q.time,rem=tf-(F(a)%tf),k=a+'_'+q.price,O={},e={};NOW=a;
  CM=F(a/tf)*tf;
+ // শুরুর গার্ড: এই পেয়ার+timeframe এই স্ক্রিপ্টে প্রথম দেখা মুহূর্ত (Quotex সময়)
+ let skey=m+'|'+tf;
+ if(!START[skey])START[skey]={t:a,candle:CM};
  T.textContent=F(rem/60)+':'+((rem%60)<10?'0':'')+(rem%60);
  if(k!=K){K=k;L.push({time:a,value:+q.price})}
  h.concat(L).forEach(p=>{let t=p.time>1e11?p.time/1000:+p.time,v=+p.value;
@@ -145,7 +157,6 @@ function U(){try{
   c.p.forEach(q=>{let v=q[1];if(p!=null)v>p?z=1:v<p&&(z=0);z?c.g++:c.r++;p=v;
    if(D>0&&!c.touch&&(c.g>=D||c.r>=D))c.touch={dir:c.g>=D?1:-1,price:v,t:q[0],g:c.g,r:c.r}})});
  let done=b.filter(c=>c.time<CM),prev=done[done.length-1],curr=b.find(c=>c.time==CM);
- let limit=tf/2; // 1m-এ ৩০s, 5m-এ ১৫০s
  // ---- অতীত: টিক-ধরে-টিক রেস + ৩০s বৈধতা + এক ধাপ MTG ----
  let bt={w:0,l:0,d:0,mtg:0,maxLoss:0},btStreak=0,pending=0;
  let recordBt=res=>{if(res>0){bt.w++;btStreak=0}else if(res<0){bt.l++;btStreak++;
@@ -165,21 +176,29 @@ function U(){try{
   }else recordBt(res);
  }
  let btT=bt.w+bt.l+bt.d;
- // চলতি ক্যান্ডেল MTG কি না (আগের সিগনাল হেরে থাকলে)
- let mtgDir=(pending&&prev&&prev.time+tf==CM)?pending:0;
  // ---- এখনকার রেস ----
  let validPrev=prev&&prev.time+tf==CM&&prev.n>=minN;
  let D=validPrev?B(prev.g-prev.r):0;
  let cg=curr?curr.g:0,cr=curr?curr.r:0;
  let touch=(validPrev&&D>0&&curr)?curr.touch:null;
  let touchValid=touch&&touch.t-CM<=limit;
- let sigDir=mtgDir||(touchValid?touch.dir:0);
  // ---- লাইভ লগ (নতুন key, আগের হিসাব মেশে না, timeframe আলাদা) ----
  let key=logKey(m,tf),db;
  try{db=JSON.parse(localStorage.getItem(key))}catch(_){}
  if(!db||!db.l){db={s:a,l:[]};localStorage.setItem(key,JSON.stringify(db))}
+ // লাইভ MTG শুধু লাইভ লগের সিগনাল থেকে; অতীত সিমুলেশনের pending দিয়ে নয়।
+ // তাই রিসেটে লগ মুছলেই MTG অবস্থাও মুছে যায়, শুরুর আগের সিগনাল MTG আনে না।
+ let mtgEntry=db.l.find(s=>s.o==null&&s.t+tf==CM&&(s.mtg||(()=>{
+  let cd=b.find(c=>c.time==s.t);
+  return cd&&cd.c!=s.entry&&((cd.c>s.entry)!==(s.dir>0))})()));
+ let mtgDir=mtgEntry?mtgEntry.dir:0;
+ // শুরুর গার্ড: চালু/রিসেটের ক্যান্ডেলে সীমা পার হয়ে গেলে, বা ছোঁয়া চালু/
+ // রিসেটের আগেই হয়ে গেলে, ওই ক্যান্ডেল বাতিল — সিগনালও নয়, লগেও নয়।
+ let st0=START[skey];
+ let startSkip=st0&&st0.candle==CM&&(st0.t-CM>limit||(touch&&touch.t<st0.t));
+ let sigDir=mtgDir||(!startSkip&&touchValid?touch.dir:0);
  let dirty=0;
- if(!mtgDir&&touchValid&&touch.t>=db.s&&!db.l.some(s=>s.t==CM)){
+ if(!mtgDir&&!startSkip&&touchValid&&touch.t>=db.s&&touch.t>=st0.t&&!db.l.some(s=>s.t==CM)){
   db.l.push({t:CM,dir:touch.dir,D:D,entry:touch.price,tt:touch.t,o:null,mtg:0});dirty=1}
  db.l.forEach(s=>{if(s.o!=null)return;
   let cd=b.find(c=>c.time==s.t);
@@ -211,11 +230,15 @@ function U(){try{
   MB.style.borderColor=MB.style.color}
 
  RC.textContent=mtgDir?'MTG · '+(mtgDir>0?'UP ↑':'DOWN ↓')+' · উল্টো সিগনাল বাতিল':
+  startSkip?'এই ক্যান্ডেল বাতিল, পরেরটা থেকে শুরু':
   !validPrev?'লক্ষ্য নেই':D==0?'লক্ষ্য 0 · রেস নেই':
   'লক্ষ্য '+D+' · বায়ার '+cg+' · সেলার '+cr+
   (touch?(touchValid?' · '+F(touch.t-CM)+'s এ সিগনাল':' · দেরি, বাতিল'):
    (a-CM>limit?' · সময় পার, বাতিল':''));
  RC.style.color=sigDir>0?'lime':sigDir<0?'#f88':'#fff';
+ VF.textContent=(prev&&prev.time+tf==CM)?
+  'আগের ক্যান্ডেল · বায়ার '+prev.g+' · সেলার '+prev.r+' · পার্থক্য '+B(prev.g-prev.r):
+  'আগের ক্যান্ডেল · বায়ার - · সেলার - · পার্থক্য -';
  ST.textContent='উইন রেট · অতীত '+bt.w+'/'+btT+' '+pc(bt.w,btT)+
   ' · লাইভ '+lw+'/'+lt+' '+pc(lw,lt)+
   '\nMTG লাইভ '+liveMtg+' · সর্বোচ্চ একটানা লস '+maxLoss+
