@@ -1,7 +1,11 @@
-// qtick — পরিষ্কার প্যানেল: সবুজ/লাল টিক + সিগনাল + অতীত/লাইভ উইন রেট (2026-12-22)
+// qtick — পরিষ্কার প্যানেল: টিকের পার্থক্য + সিগনাল + অতীত/লাইভ উইন রেট (2026-12-23)
 // Timeframe: Quotex চার্টে 1m সিলেক্ট করলে ১ মিনিটের, 5m সিলেক্ট করলে ৫ মিনিটের ক্যান্ডেলের টিক।
 // চার্টের timeframe অটো ধরার চেষ্টা হয়; না পারলে প্যানেলের [1m] [5m] বোতামে হাতে বদলানো যায়।
-// উপরে সবুজ টিক (lime), নিচে লাল টিক (#f88)। সবুজ+লাল = মোট টিক।
+// বায়ার টিক = সবুজ টিক, সেলার টিক = লাল টিক (ভেতরে দুটোই গোনা হয়)।
+// প্যানেলে প্রতি ক্যান্ডেলে শুধু একটা সংখ্যা: বড়টা থেকে ছোটটা বাদ = |সবুজ − লাল|।
+// যেমন সবুজ 44, লাল 40 -> 4; সবুজ 30, লাল 52 -> 22।
+// সবুজ ক্যান্ডেলে সংখ্যাটা নিচে (lime), লাল ক্যান্ডেলে উপরে (#f88)।
+// Doji হলে বায়ার টিক বেশি/সমান হলে নিচে, সেলার টিক বেশি হলে উপরে।
 // নিয়ম — শুধু ব্যবহারকারীর নিজের নিয়ম (শেষ ৩ শেষ-হওয়া, একটানা ক্যান্ডেল):
 //  সবুজ টিক বাড়ছে (g1<g2<g3) + অন্তত ২ সবুজ ক্যান্ডেল -> UP
 //  লাল টিক বাড়ছে (r1<r2<r3) + অন্তত ২ লাল ক্যান্ডেল -> DOWN
@@ -149,11 +153,14 @@ function U(){try{
  x.strokeStyle='#555';x.setLineDash([4,4]);J(w-s/2,0,w-s/2,H);x.setLineDash([]);
  if(sig.dir){x.font='bold 26px Arial';x.textAlign='center';x.fillStyle=sig.dir>0?'lime':'#f88';
   x.fillText(sig.dir>0?'↑':'↓',W-22,34)}
- x.font='bold 13px Arial';x.textAlign='center';
+ x.font='bold 14px Arial';x.textAlign='center';
  let N=(t,a,b,c)=>{x.lineWidth=4;x.strokeStyle='#000';x.strokeText(t,a,b);x.fillStyle=c;x.fillText(t,a,b)};
  Q.forEach((c,i)=>{let a=s*i+s/2,o=i%2*15,bw=A(5,Z(9,s*.42));
   x.lineWidth=1.5;x.strokeStyle=x.fillStyle=c.c>=c.o?'lime':'red';J(a,y(c.h),a,y(c.l));
   let t=y(A(c.o,c.c));x.fillRect(a-bw/2,t,bw,A(2,y(Z(c.o,c.c))-t));
-  N(c.g,a,A(14,y(c.h)-6-o),'lime');N(c.r,a,Z(H-4,y(c.l)+17+o),'#f88')});
+  // শুধু পার্থক্য: সবুজ ক্যান্ডেলে নিচে, লাল ক্যান্ডেলে উপরে
+  let dif=B(c.g-c.r),gr=c.c>c.o||(c.c==c.o&&c.g>=c.r);
+  if(gr)N(dif,a,Z(H-4,y(c.l)+18+o),'lime');
+  else N(dif,a,A(15,y(c.h)-6-o),'#f88')});
 }catch(e){E(e.message)}}
 U()}catch(e){alert('qtick: '+e.message)}})();
