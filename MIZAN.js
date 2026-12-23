@@ -6,40 +6,79 @@
 // যেমন সবুজ 44, লাল 40 -> 4; সবুজ 30, লাল 52 -> 22।
 // সবুজ ক্যান্ডেলে সংখ্যাটা নিচে (lime), লাল ক্যান্ডেলে উপরে (#f88)।
 // Doji হলে বায়ার টিক বেশি/সমান হলে নিচে, সেলার টিক বেশি হলে উপরে।
-// রেস সিগনাল (ব্যবহারকারীর নিশ্চিত নিয়ম, আগের ৩-ক্যান্ডেল নিয়মের বদলে):
+// রেস সিগনাল (ব্যবহারকারীর নিশ্চিত নিয়ম):
 //  আগের শেষ-হওয়া ক্যান্ডেলের পার্থক্য D = |বায়ার − সেলার| হলো লক্ষ্য।
 //  যেমন বায়ার 30, সেলার 52 -> লক্ষ্য 22।
 //  চলতি ক্যান্ডেলে বায়ার টিক আগে 22 ছুঁলে UP, সেলার টিক আগে 22 ছুঁলে DOWN।
 //  D=0 হলে কোনো রেস নেই, WAIT। ছোট D (1-2) প্রায় সঙ্গে সঙ্গে ছুঁয়ে যাবে।
+//  বৈধতা: 1m-এ প্রথম ৩০ সেকেন্ডের মধ্যে ছুঁলে সিগনাল, পরে ছুঁলে বাতিল।
+//  5m-এ অর্ধেক সময়, অর্থাৎ প্রথম ১৫০ সেকেন্ডের মধ্যে ছুঁতে হবে।
+//  এক ধাপ MTG: সিগনাল হারলে পরের ক্যান্ডেলে একই দিকে আবার। MTG জিতলে
+//  পুরো সিগনাল জয়, MTG হারলে হার। MTG ক্যান্ডেলে উল্টো রেস সিগনাল বাতিল।
+//  MTG-র ফল ওই ক্যান্ডেলের ওপেন থেকে ক্লোজ পর্যন্ত। Doji হলে MTG নয়।
 //  সিগনাল মাঝ-ক্যান্ডেলে আসে, তাই জয়/হার ছোঁয়ার মুহূর্তের দাম থেকে ক্যান্ডেলের
 //  ক্লোজ পর্যন্ত: UP জিতবে ক্লোজ > ছোঁয়ার দাম হলে, DOWN জিতবে ক্লোজ < হলে, সমান হলে doji।
 // ন্যূনতম টিক: 1m ক্যান্ডেলে >=30, 5m ক্যান্ডেলে >=50 (পুরনো sampled ডাটা বাদ দিতে)।
 // অতীত = লোড হওয়া পুরনো ক্যান্ডেলে টিক-ধরে-টিক রেস চালিয়ে হিসাব (প্রমাণ নয়)।
-// লাইভ = এখন থেকে আসল সিগনালের ফল (নতুন লগ, পেয়ার + timeframe আলাদা)।
-// প্যানেলে এক লাইনে অতীত ও লাইভ উইন রেট: জয়/মোট ও %।
+// লাইভ = নতুন নিয়মে এখন থেকে আসল সিগনালের ফল (নতুন লগ, আগের 64/134 মেশে না)।
+// প্যানেলে অতীত ও লাইভ উইন রেট, MTG কতবার, সর্বোচ্চ একটানা লস।
+// রিসেট বোতাম: ওই পেয়ার + timeframe-এর লাইভ হিসাব মুছে এখন থেকে ফ্রেশ।
+// মিনিমাইজ (—) বোতাম: প্যানেল অ্যানিমেশনসহ গোল বৃত্ত হয়ে থাকে (পালস রিং,
+// UP সবুজ/DOWN লাল/WAIT শান্ত রঙ), টাচে আবার খোলে, হিসাব চলতেই থাকে।
+// অতীত Quotex-এর লোড হওয়া ক্যান্ডেল থেকে আবার গোনা হয়, রিসেটে মোছে না।
 // 80% পেআউটে ব্রেক-ইভেন 55.6%। ডেমো টেস্টের জন্য।
 (()=>{try{
 let{max:A,min:Z,abs:B,floor:F}=Math,D=document,W=innerWidth*.96-10|0,H=innerHeight*.58-30|0,d=D.createElement('div');
-D.getElementById('qcp')?.remove();d.id='qcp';
+D.getElementById('qcp')?.remove();D.getElementById('qcpmin')?.remove();D.getElementById('qcpstyle')?.remove();d.id='qcp';
 d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:1px solid lime;font:13px Arial;touch-action:none;width:'+(W+2)+'px';
 d.innerHTML='<b id=qi style="font-size:19px">WAIT</b> <button id=qauto style="font-size:14px;padding:2px 8px">অটো</button> <button id=q1 style="font-size:14px;padding:2px 8px">1m</button> <button id=q5 style="font-size:14px;padding:2px 8px">5m</button>'
-+'<span id=qt style="float:right;color:#ff0;font-size:16px;font-weight:bold">--</span><button id=qx style=float:right>x</button><button id=qr style=float:right>R</button>'
++'<span id=qt style="float:right;color:#ff0;font-size:16px;font-weight:bold">--</span><button id=qx style=float:right>x</button><button id=qr style="float:right;font-size:14px;padding:2px 8px">রিসেট</button><button id=qmin style="float:right;font-size:16px;padding:2px 9px" title="মিনিমাইজ">—</button>'
 +'<div id=qrace style="font-size:16px;color:#fff;font-weight:bold;padding:2px 0"></div>'
-+'<div id=qs style="font-size:15px;color:#ff0;font-weight:bold;padding:2px 0"></div><canvas id=qc width='+W+' height='+H+' style=display:block>';
++'<div id=qs style="font-size:15px;color:#ff0;font-weight:bold;padding:2px 0;white-space:pre-line;line-height:1.35"></div><canvas id=qc width='+W+' height='+H+' style=display:block>';
 D.body.append(d);
-let c=d.children,I=c[0],BA=c[1],B1=c[2],B5=c[3],T=c[4],RC=c[7],ST=c[8],x=c[9].getContext('2d'),
-S,Y,PF,L=[],j,K='',n=0,R,CM=0,PR='',TF=60,MAN=0,DET=0,
+let c=d.children,I=c[0],BA=c[1],B1=c[2],B5=c[3],T=c[4],RC=c[8],ST=c[9],x=c[10].getContext('2d'),
+S,Y,PF,L=[],j,K='',n=0,R,CM=0,NOW=0,PR='',TF=60,MAN=0,DET=0,
 E=s=>I.textContent=s,V=setInterval(U,500);
-c[5].onclick=()=>{clearInterval(V);d.remove()};
-c[6].onclick=()=>{if(PR&&confirm((TF==300?'5m':'1m')+' LIVE হিসাব মুছে নতুন করে শুরু করবে?')){
- localStorage.setItem(logKey(PR,TF),JSON.stringify({s:CM,l:[]}));U()}};
+c[5].onclick=()=>{clearInterval(V);d.remove();MB.remove()};
+c[6].onclick=()=>{if(PR&&confirm(PR+' '+(TF==300?'5m':'1m')+
+ ' লাইভ উইন রেট, MTG আর একটানা লসের হিসাব মুছে এখন থেকে ফ্রেশ শুরু করবে?')){
+ localStorage.setItem(logKey(PR,TF),JSON.stringify({s:NOW||CM,l:[]}));U()}};
+
+// মিনিমাইজ: প্যানেল লুকিয়ে গোল বৃত্ত থাকে, টাচ করলে আবার খোলে। হিসাব চলতেই থাকে।
+
+let QS=D.createElement('style');QS.id='qcpstyle';
+QS.textContent='@keyframes qcpPulse{0%{box-shadow:0 0 0 0 currentColor;transform:scale(1)}'+
+ '50%{box-shadow:0 0 18px 4px currentColor;transform:scale(1.07)}'+
+ '100%{box-shadow:0 0 0 0 currentColor;transform:scale(1)}}'+
+ '@keyframes qcpPop{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}'+
+ '@keyframes qcpIn{0%{opacity:0;transform:scale(.96)}100%{opacity:1;transform:scale(1)}}';
+D.body.append(QS);
+let MB=D.createElement('div');MB.id='qcpmin';MB.textContent='টিক';
+MB.style.cssText='position:fixed;right:14px;bottom:90px;width:56px;height:56px;border-radius:50%;'+
+ 'background:#000;color:lime;border:2px solid lime;font:bold 16px Arial;display:none;'+
+ 'align-items:center;justify-content:center;z-index:100000;touch-action:none;text-align:center;line-height:56px;transition:color .3s,border-color .3s';
+D.body.append(MB);
+let mDrag=null,mMoved=0;
+MB.ontouchstart=e=>{let t=e.touches[0],r=MB.getBoundingClientRect();
+ mDrag=[t.clientX-r.left,t.clientY-r.top,t.clientX,t.clientY];mMoved=0};
+MB.ontouchmove=e=>{if(mDrag){let t=e.touches[0];
+ MB.style.left=(t.clientX-mDrag[0])+'px';MB.style.top=(t.clientY-mDrag[1])+'px';
+ MB.style.right='auto';MB.style.bottom='auto';
+ mMoved=Math.max(mMoved,Math.abs(t.clientX-mDrag[2])+Math.abs(t.clientY-mDrag[3]));e.preventDefault()}};
+MB.ontouchend=()=>{if(mDrag&&mMoved<10){MB.style.display='none';d.style.display='block';
+ d.style.animation='none';void d.offsetWidth;d.style.animation='qcpIn .25s ease'}mDrag=null};
+MB.onclick=()=>{if(mMoved<10){MB.style.display='none';d.style.display='block';
+ d.style.animation='none';void d.offsetWidth;d.style.animation='qcpIn .25s ease'}};
+c[7].onclick=()=>{d.style.display='none';MB.style.display='flex';
+ MB.style.animation='none';void MB.offsetWidth;
+ MB.style.animation='qcpPop .3s ease,qcpPulse 1.6s ease-in-out .3s infinite'};
 BA.onclick=()=>{MAN=0;U()};B1.onclick=()=>{MAN=60;U()};B5.onclick=()=>{MAN=300;U()};
 d.ontouchstart=e=>{let t=e.touches[0],r=d.getBoundingClientRect();
  if(e.target.tagName!='BUTTON')R=[t.clientX-r.left,t.clientY-r.top]};
 d.ontouchmove=e=>{if(R){let t=e.touches[0];d.style.left=t.clientX-R[0]+'px';
  d.style.top=t.clientY-R[1]+'px';e.preventDefault()}};
 d.ontouchend=()=>R=0;
-function logKey(m,tf){return tf==300?'qtick-race-5m:'+m:'qtick-race:'+m} // রেসের নতুন লগ, পুরনো নিয়মের সঙ্গে মেশে না
+function logKey(m,tf){return tf==300?'qtick-race2-5m:'+m:'qtick-race2:'+m} // রেসের নতুন লগ, পুরনো নিয়মের সঙ্গে মেশে না
 // timeframe মান পড়া: 60/300 সেকেন্ড, 1/5 মিনিট, '1m'/'5m'/'M1'/'M5'/'300' ইত্যাদি
 function parseTF(v){
  if(v==null)return 0;
@@ -89,7 +128,7 @@ function U(){try{
  let tf=TF,minN=tf==300?50:30,tfName=tf==300?'5m':'1m';
  [BA,B1,B5].forEach((b,i)=>{let on=(i==0&&!MAN)||(i==1&&MAN==60)||(i==2&&MAN==300);
   b.style.background=on?'lime':'#222';b.style.color=on?'#000':'#fff'});
- let a=q.time>1e11?q.time/1000:+q.time,rem=tf-(F(a)%tf),k=a+'_'+q.price,O={},e={};
+ let a=q.time>1e11?q.time/1000:+q.time,rem=tf-(F(a)%tf),k=a+'_'+q.price,O={},e={};NOW=a;
  CM=F(a/tf)*tf;
  T.textContent=F(rem/60)+':'+((rem%60)<10?'0':'')+(rem%60);
  if(k!=K){K=k;L.push({time:a,value:+q.price})}
@@ -106,37 +145,81 @@ function U(){try{
   c.p.forEach(q=>{let v=q[1];if(p!=null)v>p?z=1:v<p&&(z=0);z?c.g++:c.r++;p=v;
    if(D>0&&!c.touch&&(c.g>=D||c.r>=D))c.touch={dir:c.g>=D?1:-1,price:v,t:q[0],g:c.g,r:c.r}})});
  let done=b.filter(c=>c.time<CM),prev=done[done.length-1],curr=b.find(c=>c.time==CM);
- // ---- অতীত: পুরনো ক্যান্ডেলে টিক-ধরে-টিক রেস, ফল ছোঁয়ার দাম থেকে ক্লোজ ----
- let bt={w:0,l:0,d:0};
- done.forEach(c=>{if(!c.touch||c.prevN<minN||c.n<minN)return;
+ let limit=tf/2; // 1m-এ ৩০s, 5m-এ ১৫০s
+ // ---- অতীত: টিক-ধরে-টিক রেস + ৩০s বৈধতা + এক ধাপ MTG ----
+ let bt={w:0,l:0,d:0,mtg:0,maxLoss:0},btStreak=0,pending=0;
+ let recordBt=res=>{if(res>0){bt.w++;btStreak=0}else if(res<0){bt.l++;btStreak++;
+   if(btStreak>bt.maxLoss)bt.maxLoss=btStreak}else{bt.d++;btStreak=0}};
+ for(let i=0;i<done.length;i++){let c=done[i];
+  if(pending){ // এই ক্যান্ডেল MTG, রেস সিগনাল ধরা হয় না
+   bt.mtg++;
+   recordBt(c.c==c.o?0:((c.c>c.o)==(pending>0)?1:-1));
+   pending=0;continue}
+  if(!c.touch||c.touch.t-c.time>limit||c.prevN<minN||c.n<minN)continue;
   let res=c.c==c.touch.price?0:((c.c>c.touch.price)==(c.touch.dir>0)?1:-1);
-  res>0?bt.w++:res<0?bt.l++:bt.d++});
+  if(res<0){
+   let nx=done[i+1];
+   if(nx&&nx.time-c.time==tf)pending=c.touch.dir; // পরের ক্যান্ডেল MTG
+   else if(!nx&&c.time+tf==CM)pending=c.touch.dir; // চলতি ক্যান্ডেল MTG
+   else recordBt(-1); // MTG ক্যান্ডেল নেই/ফাঁক, হারই থাকে
+  }else recordBt(res);
+ }
  let btT=bt.w+bt.l+bt.d;
+ // চলতি ক্যান্ডেল MTG কি না (আগের সিগনাল হেরে থাকলে)
+ let mtgDir=(pending&&prev&&prev.time+tf==CM)?pending:0;
  // ---- এখনকার রেস ----
  let validPrev=prev&&prev.time+tf==CM&&prev.n>=minN;
  let D=validPrev?B(prev.g-prev.r):0;
  let cg=curr?curr.g:0,cr=curr?curr.r:0;
  let touch=(validPrev&&D>0&&curr)?curr.touch:null;
- let sigDir=touch?touch.dir:0;
- // ---- লাইভ লগ (নতুন key, timeframe আলাদা) ----
+ let touchValid=touch&&touch.t-CM<=limit;
+ let sigDir=mtgDir||(touchValid?touch.dir:0);
+ // ---- লাইভ লগ (নতুন key, আগের হিসাব মেশে না, timeframe আলাদা) ----
  let key=logKey(m,tf),db;
  try{db=JSON.parse(localStorage.getItem(key))}catch(_){}
  if(!db||!db.l){db={s:a,l:[]};localStorage.setItem(key,JSON.stringify(db))}
  let dirty=0;
- if(touch&&touch.t>=db.s&&!db.l.some(s=>s.t==CM)){
-  db.l.push({t:CM,dir:touch.dir,D:D,entry:touch.price,tt:touch.t,o:null});dirty=1}
- db.l.forEach(s=>{if(s.o==null&&s.t<CM){let cd=b.find(c=>c.time==s.t);
-  if(cd&&cd.time<CM){s.o=cd.c==s.entry?0:((cd.c>s.entry)==(s.dir>0)?1:-1);dirty=1}}});
+ if(!mtgDir&&touchValid&&touch.t>=db.s&&!db.l.some(s=>s.t==CM)){
+  db.l.push({t:CM,dir:touch.dir,D:D,entry:touch.price,tt:touch.t,o:null,mtg:0});dirty=1}
+ db.l.forEach(s=>{if(s.o!=null)return;
+  let cd=b.find(c=>c.time==s.t);
+  if(!cd||cd.time>=CM)return;
+  let res=cd.c==s.entry?0:((cd.c>s.entry)==(s.dir>0)?1:-1);
+  if(res>=0){s.o=res;dirty=1;return}
+  // প্রথমটা হার, এবার MTG ক্যান্ডেল
+  let mc=b.find(c=>c.time==s.t+tf);
+  if(mc&&mc.time<CM){s.mtg=1;
+   s.o=mc.c==mc.o?0:((mc.c>mc.o)==(s.dir>0)?1:-1);dirty=1}
+  else if(CM==s.t+tf){if(!s.mtg){s.mtg=1;dirty=1}}
+  else if(CM>s.t+tf){s.o=-1;dirty=1} // MTG ক্যান্ডেল পাওয়া যায়নি
+ });
  if(dirty)localStorage.setItem(key,JSON.stringify(db));
  let lw=db.l.filter(s=>s.o>0).length,ll=db.l.filter(s=>s.o<0).length,
      ld=db.l.filter(s=>s.o==0).length,lt=lw+ll+ld;
+ let liveMtg=db.l.filter(s=>s.mtg).length;
+ let maxLoss=0,curStreak=0;
+ db.l.filter(s=>s.o!=null).sort((x,y)=>x.t-y.t).forEach(s=>{
+  if(s.o<0){curStreak++;if(curStreak>maxLoss)maxLoss=curStreak}
+  else curStreak=0});
  // ---- header ----
  E((sigDir>0?'UP ↑':sigDir<0?'DOWN ↓':'WAIT')+'  '+tfName);
  I.style.color=sigDir>0?'lime':sigDir<0?'#f88':'#fff';
- RC.textContent=!validPrev?'লক্ষ্য নেই':D==0?'লক্ষ্য 0 · রেস নেই':
-  'লক্ষ্য '+D+' · বায়ার '+cg+' · সেলার '+cr+(touch?' · '+F(touch.t-CM)+'s এ ছুঁয়েছে':'');
+ // মিনিমাইজ বৃত্তের রঙ সিগনাল অনুযায়ী: UP সবুজ, DOWN লাল, WAIT শান্ত
+ let mbState=sigDir>0?'UP ↑':sigDir<0?'DOWN ↓':'টিক';
+ if(MB.textContent!=mbState){MB.textContent=mbState;
+  MB.style.color=sigDir>0?'lime':sigDir<0?'#f66':'#9fd8a8';
+  MB.style.borderColor=MB.style.color}
+
+ RC.textContent=mtgDir?'MTG · '+(mtgDir>0?'UP ↑':'DOWN ↓')+' · উল্টো সিগনাল বাতিল':
+  !validPrev?'লক্ষ্য নেই':D==0?'লক্ষ্য 0 · রেস নেই':
+  'লক্ষ্য '+D+' · বায়ার '+cg+' · সেলার '+cr+
+  (touch?(touchValid?' · '+F(touch.t-CM)+'s এ সিগনাল':' · দেরি, বাতিল'):
+   (a-CM>limit?' · সময় পার, বাতিল':''));
  RC.style.color=sigDir>0?'lime':sigDir<0?'#f88':'#fff';
- ST.textContent='উইন রেট · অতীত '+bt.w+'/'+btT+' '+pc(bt.w,btT)+' · লাইভ '+lw+'/'+lt+' '+pc(lw,lt);
+ ST.textContent='উইন রেট · অতীত '+bt.w+'/'+btT+' '+pc(bt.w,btT)+
+  ' · লাইভ '+lw+'/'+lt+' '+pc(lw,lt)+
+  '\nMTG লাইভ '+liveMtg+' · সর্বোচ্চ একটানা লস '+maxLoss+
+  (curStreak?' · এখন একটানা লস '+curStreak:'');
  let sig={dir:sigDir};
  // ---- chart ----
  let Q=b.slice(-20);m=Q.length;if(!m)return;
