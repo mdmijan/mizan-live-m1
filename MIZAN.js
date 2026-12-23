@@ -1,4 +1,4 @@
-// qtick — পরিষ্কার প্যানেল: টিকের পার্থক্য + সিগনাল + অতীত/লাইভ উইন রেট (2026-12-23)
+// qtick — পরিষ্কার প্যানেল: টিকের পার্থক্য + রেস সিগনাল + অতীত/লাইভ উইন রেট (2026-12-23)
 // Timeframe: Quotex চার্টে 1m সিলেক্ট করলে ১ মিনিটের, 5m সিলেক্ট করলে ৫ মিনিটের ক্যান্ডেলের টিক।
 // চার্টের timeframe অটো ধরার চেষ্টা হয়; না পারলে প্যানেলের [1m] [5m] বোতামে হাতে বদলানো যায়।
 // বায়ার টিক = সবুজ টিক, সেলার টিক = লাল টিক (ভেতরে দুটোই গোনা হয়)।
@@ -6,25 +6,28 @@
 // যেমন সবুজ 44, লাল 40 -> 4; সবুজ 30, লাল 52 -> 22।
 // সবুজ ক্যান্ডেলে সংখ্যাটা নিচে (lime), লাল ক্যান্ডেলে উপরে (#f88)।
 // Doji হলে বায়ার টিক বেশি/সমান হলে নিচে, সেলার টিক বেশি হলে উপরে।
-// নিয়ম — শুধু ব্যবহারকারীর নিজের নিয়ম (শেষ ৩ শেষ-হওয়া, একটানা ক্যান্ডেল):
-//  সবুজ টিক বাড়ছে (g1<g2<g3) + অন্তত ২ সবুজ ক্যান্ডেল -> UP
-//  লাল টিক বাড়ছে (r1<r2<r3) + অন্তত ২ লাল ক্যান্ডেল -> DOWN
-//  নইলে WAIT। টিক কমা (falling/DEC) দিয়ে কোনো সিগনাল নয়।
-//  উদাহরণ: 30/52, 35/45, 44/40 -> UP। সবুজ 72,75,58 -> WAIT।
+// রেস সিগনাল (ব্যবহারকারীর নিশ্চিত নিয়ম, আগের ৩-ক্যান্ডেল নিয়মের বদলে):
+//  আগের শেষ-হওয়া ক্যান্ডেলের পার্থক্য D = |বায়ার − সেলার| হলো লক্ষ্য।
+//  যেমন বায়ার 30, সেলার 52 -> লক্ষ্য 22।
+//  চলতি ক্যান্ডেলে বায়ার টিক আগে 22 ছুঁলে UP, সেলার টিক আগে 22 ছুঁলে DOWN।
+//  D=0 হলে কোনো রেস নেই, WAIT। ছোট D (1-2) প্রায় সঙ্গে সঙ্গে ছুঁয়ে যাবে।
+//  সিগনাল মাঝ-ক্যান্ডেলে আসে, তাই জয়/হার ছোঁয়ার মুহূর্তের দাম থেকে ক্যান্ডেলের
+//  ক্লোজ পর্যন্ত: UP জিতবে ক্লোজ > ছোঁয়ার দাম হলে, DOWN জিতবে ক্লোজ < হলে, সমান হলে doji।
 // ন্যূনতম টিক: 1m ক্যান্ডেলে >=30, 5m ক্যান্ডেলে >=50 (পুরনো sampled ডাটা বাদ দিতে)।
-// অতীত = লোড হওয়া পুরনো ক্যান্ডেলের হিসাব (in-sample, প্রমাণ নয়)।
-// লাইভ = সিগনালের আসল ফল (localStorage, পেয়ার + timeframe অনুযায়ী আলাদা)।
-// পুরনো 1m লগ আগের জায়গাতেই থাকে; পুরনো DEC সিগনাল মোছা হয় না, হিসাবে গোনা হয় না।
-// Doji জয় নয়, আলাদা গোনা। 80% পেআউটে ব্রেক-ইভেন 55.6%। ডেমো টেস্টের জন্য।
+// অতীত = লোড হওয়া পুরনো ক্যান্ডেলে টিক-ধরে-টিক রেস চালিয়ে হিসাব (প্রমাণ নয়)।
+// লাইভ = এখন থেকে আসল সিগনালের ফল (নতুন লগ, পেয়ার + timeframe আলাদা)।
+// প্যানেলে এক লাইনে অতীত ও লাইভ উইন রেট: জয়/মোট ও %।
+// 80% পেআউটে ব্রেক-ইভেন 55.6%। ডেমো টেস্টের জন্য।
 (()=>{try{
 let{max:A,min:Z,abs:B,floor:F}=Math,D=document,W=innerWidth*.96-10|0,H=innerHeight*.58-30|0,d=D.createElement('div');
 D.getElementById('qcp')?.remove();d.id='qcp';
 d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:1px solid lime;font:13px Arial;touch-action:none;width:'+(W+2)+'px';
 d.innerHTML='<b id=qi style="font-size:19px">WAIT</b> <button id=qauto style="font-size:14px;padding:2px 8px">অটো</button> <button id=q1 style="font-size:14px;padding:2px 8px">1m</button> <button id=q5 style="font-size:14px;padding:2px 8px">5m</button>'
 +'<span id=qt style="float:right;color:#ff0;font-size:16px;font-weight:bold">--</span><button id=qx style=float:right>x</button><button id=qr style=float:right>R</button>'
-+'<div id=qs style="font-size:14px;color:#ff0;font-weight:bold;padding:2px 0"></div><canvas id=qc width='+W+' height='+H+' style=display:block>';
++'<div id=qrace style="font-size:16px;color:#fff;font-weight:bold;padding:2px 0"></div>'
++'<div id=qs style="font-size:15px;color:#ff0;font-weight:bold;padding:2px 0"></div><canvas id=qc width='+W+' height='+H+' style=display:block>';
 D.body.append(d);
-let c=d.children,I=c[0],BA=c[1],B1=c[2],B5=c[3],T=c[4],ST=c[7],x=c[8].getContext('2d'),
+let c=d.children,I=c[0],BA=c[1],B1=c[2],B5=c[3],T=c[4],RC=c[7],ST=c[8],x=c[9].getContext('2d'),
 S,Y,PF,L=[],j,K='',n=0,R,CM=0,PR='',TF=60,MAN=0,DET=0,
 E=s=>I.textContent=s,V=setInterval(U,500);
 c[5].onclick=()=>{clearInterval(V);d.remove()};
@@ -36,7 +39,7 @@ d.ontouchstart=e=>{let t=e.touches[0],r=d.getBoundingClientRect();
 d.ontouchmove=e=>{if(R){let t=e.touches[0];d.style.left=t.clientX-R[0]+'px';
  d.style.top=t.clientY-R[1]+'px';e.preventDefault()}};
 d.ontouchend=()=>R=0;
-function logKey(m,tf){return tf==300?'qtick3-5m:'+m:'qtick3:'+m} // 1m = পুরনো key, লগ অক্ষত
+function logKey(m,tf){return tf==300?'qtick-race-5m:'+m:'qtick-race:'+m} // রেসের নতুন লগ, পুরনো নিয়মের সঙ্গে মেশে না
 // timeframe মান পড়া: 60/300 সেকেন্ড, 1/5 মিনিট, '1m'/'5m'/'M1'/'M5'/'300' ইত্যাদি
 function parseTF(v){
  if(v==null)return 0;
@@ -74,15 +77,6 @@ function G(){let r=D.querySelector('#graph');if(!r)return;
      }
     }
 }
-// pattern on 3 candles -> {dir:1|-1|0, pats:[names]}
-function PA(a,b,c,tf,minN){
- if(b.time-a.time!=tf||c.time-b.time!=tf||a.n<minN||b.n<minN||c.n<minN)return{dir:0,pats:[]};
- let gr=[a,b,c].filter(k=>k.c>k.o).length,rd=[a,b,c].filter(k=>k.c<k.o).length,p=[];
- if(a.g<b.g&&b.g<c.g&&gr>=2)p.push(['সবুজ-বাড়া',1]);
- if(a.r<b.r&&b.r<c.r&&rd>=2)p.push(['লাল-বাড়া',-1]);
- let up=p.some(k=>k[1]>0),dn=p.some(k=>k[1]<0);
- return{dir:up&&dn?0:up?1:dn?-1:0,pats:p,conf:up&&dn};
-}
 let pc=(w,t)=>t?Math.round(w/t*100)+'%':'-';
 function U(){try{
  if(++n%4<1||!S)S=G()||S;if(!S)return E('NO STORE');
@@ -107,43 +101,43 @@ function U(){try{
  let p,z=1;
  b.forEach((c,i)=>{c.p.sort((a,b)=>a[0]-b[0]);c.c=c.p[c.p.length-1][1];
   c.o=i?b[i-1].c:c.p[0][1];c.h=A(c.h,c.o,c.c);c.l=Z(c.l,c.o,c.c);
-  c.p.forEach(q=>{let v=q[1];if(p!=null)v>p?z=1:v<p&&(z=0);z?c.g++:c.r++;p=v})});
- let done=b.filter(c=>c.time<CM),last3=done.slice(-3);
- // ---- অতীত (backtest) ----
+  let pv=i?b[i-1]:null,D=pv&&c.time-pv.time==tf?B(pv.g-pv.r):0;
+  c.target=D;c.prevN=pv?pv.n:0;c.touch=null;
+  c.p.forEach(q=>{let v=q[1];if(p!=null)v>p?z=1:v<p&&(z=0);z?c.g++:c.r++;p=v;
+   if(D>0&&!c.touch&&(c.g>=D||c.r>=D))c.touch={dir:c.g>=D?1:-1,price:v,t:q[0],g:c.g,r:c.r}})});
+ let done=b.filter(c=>c.time<CM),prev=done[done.length-1],curr=b.find(c=>c.time==CM);
+ // ---- অতীত: পুরনো ক্যান্ডেলে টিক-ধরে-টিক রেস, ফল ছোঁয়ার দাম থেকে ক্লোজ ----
  let bt={w:0,l:0,d:0};
- for(let i=2;i<done.length-1;i++){
-  let r=PA(done[i-2],done[i-1],done[i],tf,minN),nx=done[i+1];
-  if(!r.dir||nx.time-done[i].time!=tf)continue;
-  let res=nx.c==nx.o?0:((nx.c>nx.o)==(r.dir>0)?1:-1);
-  res>0?bt.w++:res<0?bt.l++:bt.d++;
- }
+ done.forEach(c=>{if(!c.touch||c.prevN<minN||c.n<minN)return;
+  let res=c.c==c.touch.price?0:((c.c>c.touch.price)==(c.touch.dir>0)?1:-1);
+  res>0?bt.w++:res<0?bt.l++:bt.d++});
  let btT=bt.w+bt.l+bt.d;
- // ---- এখনকার সিগনাল + লাইভ লগ (timeframe অনুযায়ী আলাদা) ----
- let sig=last3.length==3?PA(last3[0],last3[1],last3[2],tf,minN):{dir:0,pats:[]};
- if(last3.length==3&&last3[2].time+tf!=CM)sig={dir:0,pats:[]};
+ // ---- এখনকার রেস ----
+ let validPrev=prev&&prev.time+tf==CM&&prev.n>=minN;
+ let D=validPrev?B(prev.g-prev.r):0;
+ let cg=curr?curr.g:0,cr=curr?curr.r:0;
+ let touch=(validPrev&&D>0&&curr)?curr.touch:null;
+ let sigDir=touch?touch.dir:0;
+ // ---- লাইভ লগ (নতুন key, timeframe আলাদা) ----
  let key=logKey(m,tf),db;
  try{db=JSON.parse(localStorage.getItem(key))}catch(_){}
- if(!db||!db.l){db={s:CM,l:[]};localStorage.setItem(key,JSON.stringify(db))}
+ if(!db||!db.l){db={s:a,l:[]};localStorage.setItem(key,JSON.stringify(db))}
  let dirty=0;
- if(sig.dir&&CM>=db.s&&!db.l.some(s=>s.t==CM)){
-  db.l.push({t:CM,dir:sig.dir,p:sig.pats.map(s=>s[0]).join('+'),
-   g:last3.map(c=>c.g),r:last3.map(c=>c.r),o:null});dirty=1}
+ if(touch&&touch.t>=db.s&&!db.l.some(s=>s.t==CM)){
+  db.l.push({t:CM,dir:touch.dir,D:D,entry:touch.price,tt:touch.t,o:null});dirty=1}
  db.l.forEach(s=>{if(s.o==null&&s.t<CM){let cd=b.find(c=>c.time==s.t);
-  if(cd){s.o=cd.c==cd.o?0:((cd.c>cd.o)==(s.dir>0)?1:-1);dirty=1}}});
+  if(cd&&cd.time<CM){s.o=cd.c==s.entry?0:((cd.c>s.entry)==(s.dir>0)?1:-1);dirty=1}}});
  if(dirty)localStorage.setItem(key,JSON.stringify(db));
- let okLog=s=>{let p=String(s.p||'');
-   if(p.includes('INC')||p.includes('বাড়া'))return 1;
-   if(p.includes('DEC'))return 0;
-   if(s.dir>0&&s.g&&s.g[0]<s.g[1]&&s.g[1]<s.g[2])return 1;
-   if(s.dir<0&&s.r&&s.r[0]<s.r[1]&&s.r[1]<s.r[2])return 1;
-   return 0};
- let live=db.l.filter(okLog),excl=db.l.length-live.length;
- let lw=live.filter(s=>s.o>0).length,ll=live.filter(s=>s.o<0).length,
-     ld=live.filter(s=>s.o==0).length,lt=lw+ll+ld,pend=live.length-lt;
+ let lw=db.l.filter(s=>s.o>0).length,ll=db.l.filter(s=>s.o<0).length,
+     ld=db.l.filter(s=>s.o==0).length,lt=lw+ll+ld;
  // ---- header ----
- E((sig.dir>0?'UP ↑':sig.dir<0?'DOWN ↓':'WAIT')+'  '+tfName);
- I.style.color=sig.dir>0?'lime':sig.dir<0?'#f88':'#fff';
- ST.textContent='অতীত '+bt.w+'/'+btT+' '+pc(bt.w,btT)+' · লাইভ '+lw+'/'+lt+' '+pc(lw,lt);
+ E((sigDir>0?'UP ↑':sigDir<0?'DOWN ↓':'WAIT')+'  '+tfName);
+ I.style.color=sigDir>0?'lime':sigDir<0?'#f88':'#fff';
+ RC.textContent=!validPrev?'লক্ষ্য নেই':D==0?'লক্ষ্য 0 · রেস নেই':
+  'লক্ষ্য '+D+' · বায়ার '+cg+' · সেলার '+cr+(touch?' · '+F(touch.t-CM)+'s এ ছুঁয়েছে':'');
+ RC.style.color=sigDir>0?'lime':sigDir<0?'#f88':'#fff';
+ ST.textContent='উইন রেট · অতীত '+bt.w+'/'+btT+' '+pc(bt.w,btT)+' · লাইভ '+lw+'/'+lt+' '+pc(lw,lt);
+ let sig={dir:sigDir};
  // ---- chart ----
  let Q=b.slice(-20);m=Q.length;if(!m)return;
  x.clearRect(0,0,W,H);
