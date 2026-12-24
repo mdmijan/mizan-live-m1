@@ -30,7 +30,13 @@
 // প্যানেলে অতীত ও লাইভ উইন রেট, কোন ধাপে কত জয় (1-5), ৫ ধাপে হার কত,
 // আর সর্বোচ্চ কত ধাপ পর্যন্ত গেছে।
 // যাচাই লাইন: আগের ক্যান্ডেলের বায়ার, সেলার ও পার্থক্য আলাদা করে দেখায়।
-// রিসেট বোতাম: ওই পেয়ার + timeframe-এর লাইভ হিসাব মুছে এখন থেকে ফ্রেশ।
+// ছায়া-পরীক্ষা (শুধু গোনা, আসল ট্রেড নয়; মূল লাইভ লগ একদম অক্ষত):
+//  শুধু ধাপ১ জয়/মোট; মান৫+ (শুরুর B মান >=5) ধাপ১ জয়/মোট;
+//  ১.৫গুণ (B মান >= A মানের ১.৫ গুণ, A>0) ধাপ১ জয়/মোট;
+//  ৩ ধাপে থামা: ৩ ধাপের মধ্যে জয়/মোট ও ৩ ধাপে হার।
+//  ছায়া হিসাব আলাদা লগে, এই আপডেট চালুর পর শুরু হওয়া চক্র থেকেই গোনা —
+//  তাই সংখ্যা মূল লাইভের চেয়ে পিছিয়ে থাকবে, সেটাই স্বাভাবিক।
+// রিসেট বোতাম: ওই পেয়ার + timeframe-এর লাইভ ও ছায়া হিসাব মুছে এখন থেকে ফ্রেশ।
 // মিনিমাইজ (—) বোতাম: প্যানেল অ্যানিমেশনসহ গোল বৃত্ত হয়ে থাকে (পালস রিং,
 // UP সবুজ/DOWN লাল/WAIT শান্ত রঙ), টাচে আবার খোলে, হিসাব চলতেই থাকে।
 // অতীত Quotex-এর লোড হওয়া ক্যান্ডেল থেকে আবার গোনা হয়, রিসেটে মোছে না।
@@ -43,16 +49,18 @@ d.innerHTML='<b id=qi style="font-size:19px">WAIT</b> <button id=qauto style="fo
 +'<span id=qt style="float:right;color:#ff0;font-size:16px;font-weight:bold">--</span><button id=qx style=float:right>x</button><button id=qr style="float:right;font-size:14px;padding:2px 8px">রিসেট</button><button id=qmin style="float:right;font-size:16px;padding:2px 9px" title="মিনিমাইজ">—</button>'
 +'<div id=qchain style="font-size:16px;color:#fff;font-weight:bold;padding:2px 0"></div>'
 +'<div id=qverify style="font-size:14px;color:#ccc;padding:1px 0"></div>'
-+'<div id=qs style="font-size:14px;color:#ff0;font-weight:bold;padding:2px 0;white-space:pre-line;line-height:1.35"></div><canvas id=qc width='+W+' height='+H+' style=display:block>';
++'<div id=qs style="font-size:14px;color:#ff0;font-weight:bold;padding:2px 0;white-space:pre-line;line-height:1.35"></div>'
++'<div id=qshadow style="font-size:13px;color:#8ef;font-weight:bold;padding:1px 0;white-space:pre-line;line-height:1.35"></div><canvas id=qc width='+W+' height='+H+' style=display:block>';
 D.body.append(d);
-let c=d.children,I=c[0],BA=c[1],B1=c[2],B5=c[3],T=c[4],RC=c[8],VF=c[9],ST=c[10],x=c[11].getContext('2d'),
+let c=d.children,I=c[0],BA=c[1],B1=c[2],B5=c[3],T=c[4],RC=c[8],VF=c[9],ST=c[10],SH=c[11],x=c[12].getContext('2d'),
 S,Y,PF,L=[],j,K='',n=0,R,CM=0,NOW=0,PR='',TF=60,MAN=0,DET=0,
 E=s=>I.textContent=s,V=setInterval(U,500);
 c[5].onclick=()=>{clearInterval(V);d.remove();MB.remove()};
 c[6].onclick=()=>{if(PR&&confirm(PR+' '+(TF==300?'5m':'1m')+
- ' লাইভ চেইনের হিসাব মুছে এখন থেকে ফ্রেশ শুরু করবে?')){
+ ' লাইভ চেইন আর ছায়া-পরীক্ষার হিসাব মুছে এখন থেকে ফ্রেশ শুরু করবে?')){
  localStorage.setItem(logKey(PR,TF),JSON.stringify(
-  {s:NOW,last:CM-TF,cycles:[],state:newState(),cancelled:0,maxStep:0}));U()}};
+  {s:NOW,last:CM-TF,cycles:[],state:newState(),cancelled:0,maxStep:0}));
+ localStorage.setItem(shadowKey(PR,TF),JSON.stringify(newShadow(NOW,CM-TF)));U()}};
 
 // মিনিমাইজ: প্যানেল লুকিয়ে গোল বৃত্ত থাকে, টাচ করলে আবার খোলে। হিসাব চলতেই থাকে।
 
@@ -88,7 +96,10 @@ d.ontouchstart=e=>{let t=e.touches[0],r=d.getBoundingClientRect();
 d.ontouchmove=e=>{if(R){let t=e.touches[0];d.style.left=t.clientX-R[0]+'px';
  d.style.top=t.clientY-R[1]+'px';e.preventDefault()}};
 d.ontouchend=()=>R=0;
-function logKey(m,tf){return tf==300?'qtick-chain-5m:'+m:'qtick-chain:'+m} // চেইনের নতুন লগ, রেসের হিসাব মেশে না
+function logKey(m,tf){return tf==300?'qtick-chain-5m:'+m:'qtick-chain:'+m} // মূল লাইভ লগ — এই আপডেটে একদম বদলানো হয়নি
+function shadowKey(m,tf){return tf==300?'qtick-shadow-5m:'+m:'qtick-shadow:'+m} // ছায়া-পরীক্ষার আলাদা লগ
+function newShadow(s,last){return{s:s,last:last,state:newState(),pend:null,
+ cnt:{s1w:0,s1t:0,f5w:0,f5t:0,rw:0,rt:0,st3w:0,st3t:0,st3l:0}}}
 // ---- চেইন state machine (অতীত ও লাইভ দুটোতেই একই) ----
 function newState(){return{phase:'seek',prev:null,lastT:0,step:0,dir:0,comp:null,maxEver:0}}
 function cinfo(c){return{t:c.time,col:c.c>c.o?1:c.c<c.o?-1:0,dif:B(c.g-c.r),n:c.n}}
@@ -126,6 +137,29 @@ function stats(cycles){
  cycles.forEach(cy=>{if(cy.win){s.w++;s.dist[cy.steps]++}else{s.l++;s.loss5++}
   if(cy.steps>s.maxStep)s.maxStep=cy.steps});
  s.t=s.w+s.l;return s}
+// ছায়া-পরীক্ষা: মূল চেইনের হুবহু একই state machine, আলাদা state-এ চালানো হয়
+// যাতে মূল লাইভ লগে হাত না পড়ে। শুধু গোনা হয়, কোনো সিগনাল বদলায় না।
+function shadowFeed(sh,c,tf,minN){
+ let st=sh.state,ci=cinfo(c),cnt=sh.cnt;
+ let wasPhase=st.phase,wasStep=st.step,wasDir=st.dir,wasPrev=st.prev;
+ let gap=st.lastT&&ci.t-st.lastT!=tf,out=[];
+ let res=feed(st,c,tf,minN,out);
+ if(gap){sh.pend=null;return res}
+ if(wasPhase=='seek'){
+  if(st.phase=='trade'&&st.step==1)
+   sh.pend={a:wasPrev?wasPrev.dif:0,b:ci.dif}; // শুরুর A ও B-র মান
+  return res}
+ if(ci.n<minN){sh.pend=null;return res} // ডাটা কম: চক্র বাতিল, ছায়ায়ও নয়
+ if(ci.col==0)return res; // doji: একই ধাপ আবার, এখনো ফল নয়
+ let win=ci.col==wasDir;
+ if(wasStep==1&&sh.pend){
+  cnt.s1t++;if(win)cnt.s1w++; // শুধু ধাপ১
+  if(sh.pend.b>=5){cnt.f5t++;if(win)cnt.f5w++} // মান৫+
+  if(sh.pend.a>0&&sh.pend.b>=1.5*sh.pend.a){cnt.rt++;if(win)cnt.rw++}} // ১.৫গুণ
+ if(win&&wasStep<=3){cnt.st3t++;cnt.st3w++} // ৩ ধাপে থামা: জয়
+ else if(!win&&wasStep==3){cnt.st3t++;cnt.st3l++} // ৩ ধাপে থামা: হার
+ if(res)sh.pend=null; // চক্র শেষ/বাতিল
+ return res}
 // timeframe মান পড়া: 60/300 সেকেন্ড, 1/5 মিনিট, '1m'/'5m'/'M1'/'M5'/'300' ইত্যাদি
 function parseTF(v){
  if(v==null)return 0;
@@ -212,6 +246,19 @@ function U(){try{
   db.last=prev.time;
   if(db.state.maxEver>db.maxStep)db.maxStep=db.state.maxEver;
   localStorage.setItem(key,JSON.stringify(db))}
+ // ---- ছায়া-পরীক্ষা: আলাদা লগ, এই আপডেট চালুর পরের চক্র থেকেই গোনা ----
+ let skey=shadowKey(m,tf),sh;
+ try{sh=JSON.parse(localStorage.getItem(skey))}catch(_){}
+ if(!sh||!sh.state||!sh.cnt){
+  sh=newShadow(a,CM-tf);
+  localStorage.setItem(skey,JSON.stringify(sh))}
+ if(prev&&prev.time>sh.last){
+  if(prev.time-sh.last>tf){
+   sh.state=newState();sh.state.lastT=prev.time;sh.pend=null;
+   let ci=cinfo(prev);if(ci.col&&ci.n>=minN)sh.state.prev=ci;
+  }else shadowFeed(sh,prev,tf,minN);
+  sh.last=prev.time;
+  localStorage.setItem(skey,JSON.stringify(sh))}
  let lv=stats(db.cycles);
  let liveMax=A(db.maxStep||0,lv.maxStep,db.state.phase=='trade'?db.state.step:0);
  let sigDir=db.state.phase=='trade'?db.state.dir:0;
@@ -238,6 +285,12 @@ function U(){try{
   '\nঅতীত ধাপ '+distLine(bt)+
   '\nলাইভ ধাপ '+distLine(lv)+' · সর্বোচ্চ ধাপ '+liveMax+
   (db.cancelled?' · বাতিল '+db.cancelled:'');
+ let sc=sh.cnt;
+ SH.textContent='ছায়া · ধাপ১ '+sc.s1w+'/'+sc.s1t+' '+pc(sc.s1w,sc.s1t)+
+  ' · মান৫+ '+sc.f5w+'/'+sc.f5t+' '+pc(sc.f5w,sc.f5t)+
+  ' · ১.৫গুণ '+sc.rw+'/'+sc.rt+' '+pc(sc.rw,sc.rt)+
+  '\nছায়া · ৩ধাপে থামা '+sc.st3w+'/'+sc.st3t+' '+pc(sc.st3w,sc.st3t)+
+  ' · হার '+sc.st3l;
  // ---- chart ----
  let Q=b.slice(-20);m=Q.length;if(!m)return;
  x.clearRect(0,0,W,H);
