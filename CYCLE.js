@@ -1,5 +1,6 @@
 // CYCLE.js — সাইকেল সিগন্যাল লাইভ টেস্ট প্যানেল (আলাদা প্যানেল, qtick/MIZAN ছোঁবে না) (2026-12-24)
-// গেট পাস না করলে WAIT। লাইভ হিসাব শুধু চালুর পরের সিগন্যাল থেকে। লুকাও বোতামে প্যানেল ছোট বৃত্ত হয়, গোনা চলতে থাকে।
+// ডাটা সংগ্রহ: ব্যবহারকারীর MIZAN HISTORY TRACKER পদ্ধতি (initialPoints+historyPoints+store, স্ক্রলে জমা হয়)
+// গেট পাস না করলে WAIT। লাইভ হিসাব শুধু চালুর পরের সিগন্যাল থেকে।
 // Cycle Signal Algorithm — honest gated version
 // It searches many cycle/pattern candidates, scores each one ONLY on
 // walk-forward predictions (data available before each candle), and
@@ -187,6 +188,10 @@ function evaluate(candles, options = {}) {
 
 
 // ---- CYCLE panel (separate from qtick/MIZAN panels) ----
+// Data collection follows the user's MIZAN HISTORY TRACKER: merge
+// initialPoints + historyPoints (React props, plot, and Redux store),
+// accumulate every point across scans while the user scrolls back,
+// and build M1 candles from all accumulated points.
 (function () {
   const D = document;
   const old = D.getElementById('cycle-panel');
@@ -194,7 +199,7 @@ function evaluate(candles, options = {}) {
   const oldMini = D.getElementById('cycle-mini');
   if (oldMini) oldMini.remove();
   const F = Math.floor;
-  let S = null, Y = null, L = [], lastQuoteKey = '', lastEvalCM = 0, result = null;
+  let store = null, sym = '', points = new Map(), lastEvalCM = 0, result = null, scans = 0, source = 'Waiting';
 
   const box = D.createElement('div');
   box.id = 'cycle-panel';
@@ -214,22 +219,19 @@ function evaluate(candles, options = {}) {
     '<button id="cy-close" style="flex:1;padding:10px;font-size:15px;border-radius:8px;border:0;background:#333;color:#fff">বন্ধ ✕</button></div>';
   D.body.appendChild(box);
   const $ = (id) => D.getElementById(id);
-  $('cy-close').onclick = () => { box.remove(); clearInterval(timer); mini.remove(); };
-  // minimize circle: panel hides so the chart can be scrolled back,
-  // counting/accumulation keeps running underneath.
   const mini = D.createElement('div');
   mini.id = 'cycle-mini';
   mini.textContent = 'সাইকেল';
   mini.style.cssText = 'position:fixed;right:14px;bottom:90px;width:64px;height:64px;border-radius:50%;background:#000;color:#9fd8a8;border:2px solid #2e7d32;z-index:999999;display:none;align-items:center;justify-content:center;font-family:sans-serif;font-weight:bold;font-size:14px';
   D.body.appendChild(mini);
+  $('cy-close').onclick = () => { box.remove(); mini.remove(); clearInterval(timer); };
   $('cy-hide').onclick = () => { box.style.display = 'none'; mini.style.display = 'flex'; };
   mini.onclick = () => { box.style.display = 'block'; mini.style.display = 'none'; };
   $('cy-reset').onclick = () => {
     if (!confirm('লাইভ টেস্টের হিসাব মুছে নতুন করে শুরু করবে?')) return;
-    if (Y) localStorage.removeItem('cycle-live:' + Y);
+    if (sym) localStorage.removeItem('cycle-live:' + sym);
     lastEvalCM = 0; result = null;
   };
-  // drag
   let drag = null;
   $('cy-drag').addEventListener('pointerdown', (e) => {
     drag = { x: e.clientX - box.offsetLeft, y: e.clientY - box.offsetTop };
@@ -242,123 +244,170 @@ function evaluate(candles, options = {}) {
   });
   $('cy-drag').addEventListener('pointerup', () => (drag = null));
 
-  function getStore() {
-    const r = D.querySelector('#graph');
-    if (!r) return null;
-    for (const e of [r, ...r.querySelectorAll('*')])
-      for (const k of Object.keys(e))
-        if (k.startsWith('__react'))
-          for (let f = e[k]; f; f = f.return) {
-            Y = (f.memoizedProps && f.memoizedProps.symbol) || Y;
-            for (let h = f.memoizedState; h; h = h.next) {
-              const v = h.memoizedState, s = v && v[1] && v[1][0];
-              if (s && s.getState) return s;
-              if (v && v.getState) return v;
-            }
+  // --- user's tracker collection method ---
+  function timeSec(v) {
+    let t = Number(v);
+    if (!isFinite(t) || t <= 0) return NaN;
+    if (t > 1e12) t /= 1000;
+    return t;
+  }
+  function getChartData() {
+    const root = D.querySelector('#graph');
+    if (!root) return null;
+    let foundStore = null, symbol = '', history = [], initial = [];
+    const nodes = [root, ...root.querySelectorAll('*')].slice(0, 2500);
+    for (const el of nodes) {
+      for (const key of Object.keys(el)) {
+        if (!key.startsWith('__reactFiber$') && !key.startsWith('__reactInternalInstance$') && !key.startsWith('__react')) continue;
+        for (let f = el[key], depth = 0; f && depth < 28; f = f.return, depth++) {
+          const props = f.memoizedProps || f.pendingProps;
+          if (props) {
+            const s = props.symbol || props.asset || props.activeSymbol;
+            if (typeof s === 'string' && s.length > 2) symbol = s;
+            if (Array.isArray(props.historyPoints) && props.historyPoints.length > history.length) history = props.historyPoints;
+            if (Array.isArray(props.initialPoints) && props.initialPoints.length > initial.length) initial = props.initialPoints;
           }
-    return null;
+          const node = f.stateNode;
+          if (node && node.plot) {
+            if (Array.isArray(node.plot.initialPoints) && node.plot.initialPoints.length > initial.length) initial = node.plot.initialPoints;
+            if (Array.isArray(node.plot.historyPoints) && node.plot.historyPoints.length > history.length) history = node.plot.historyPoints;
+          }
+          for (let h = f.memoizedState; h; h = h.next) {
+            const v = h.memoizedState, cand = v && v[1] && v[1][0];
+            if (cand && typeof cand.getState === 'function') foundStore = cand;
+            if (v && typeof v.getState === 'function') foundStore = v;
+          }
+        }
+      }
+    }
+    if (foundStore) store = foundStore;
+    let storePoints = [], quote = null;
+    if (store) {
+      try {
+        const st = store.getState();
+        const g = st && st.chartSettings && st.chartSettings.chartById && st.chartSettings.chartById.graph;
+        if (g) {
+          symbol = g.symbol || symbol;
+          if (Array.isArray(g.historyPoints)) storePoints = g.historyPoints;
+          if (Array.isArray(g.initialPoints) && g.initialPoints.length > initial.length) initial = g.initialPoints;
+        }
+        if (symbol && st.quotes && st.quotes.quoteBySymbol) quote = st.quotes.quoteBySymbol[symbol] || null;
+      } catch (_) {}
+    }
+    const unique = new Map();
+    const add = (arr) => {
+      if (!Array.isArray(arr)) return;
+      for (const p of arr) {
+        const t = timeSec(p && (p.time ?? p.timestamp ?? p.t));
+        const v = Number(p && (p.value ?? p.price ?? p.close ?? p.y));
+        if (!isFinite(t) || !isFinite(v) || v <= 0) continue;
+        unique.set(t.toFixed(4) + '_' + v, { time: t, value: v });
+      }
+    };
+    add(initial); add(history); add(storePoints);
+    if (quote) {
+      const t = timeSec(quote.time), v = Number(quote.price);
+      if (isFinite(t) && isFinite(v) && v > 0) unique.set(t.toFixed(4) + '_' + v, { time: t, value: v });
+    }
+    return {
+      symbol: symbol || 'UNKNOWN',
+      points: [...unique.values()].sort((a, b) => a.time - b.time),
+      quote,
+      source: [initial.length ? 'initialPoints' : '', history.length ? 'historyPoints' : '', storePoints.length ? 'store' : ''].filter(Boolean).join('+') || 'React chart',
+    };
   }
 
-  function loadStored(sym) {
-    try { return JSON.parse(localStorage.getItem('cycle-candles:' + sym)) || {}; }
-    catch (_) { return {}; }
+  function makeCandles() {
+    const map = new Map();
+    const pts = [...points.values()].sort((a, b) => a.time - b.time);
+    for (const p of pts) {
+      const t = F(p.time / 60) * 60;
+      let c = map.get(t);
+      if (!c) { c = { time: t, open: p.value, close: p.value, first: p.time, last: p.time }; map.set(t, c); }
+      if (p.time < c.first) { c.first = p.time; c.open = p.value; }
+      if (p.time >= c.last) { c.last = p.time; c.close = p.value; }
+    }
+    return [...map.values()].sort((a, b) => a.time - b.time);
   }
-  function saveStored(sym, map) {
+
+  function loadStored(s) {
+    try { return JSON.parse(localStorage.getItem('cycle-candles:' + s)) || {}; } catch (_) { return {}; }
+  }
+  function saveStored(s, map) {
     const keys = Object.keys(map).sort((a, b) => a - b);
     while (keys.length > 12000) delete map[keys.shift()];
-    try { localStorage.setItem('cycle-candles:' + sym, JSON.stringify(map)); } catch (_) {}
+    try { localStorage.setItem('cycle-candles:' + s, JSON.stringify(map)); } catch (_) {}
   }
-  function loadLive(sym) {
+  function loadLive(s) {
     try {
-      const db = JSON.parse(localStorage.getItem('cycle-live:' + sym));
+      const db = JSON.parse(localStorage.getItem('cycle-live:' + s));
       if (db && db.start) return db;
     } catch (_) {}
     return { start: Date.now(), wins: 0, total: 0, sWins: 0, sTotal: 0, pending: null, sPending: null, lastJudged: 0 };
   }
-  function saveLive(sym, db) {
-    try { localStorage.setItem('cycle-live:' + sym, JSON.stringify(db)); } catch (_) {}
-  }
+  function saveLive(s, db) { try { localStorage.setItem('cycle-live:' + s, JSON.stringify(db)); } catch (_) {} }
   const pct = (w, t) => (t ? Math.round((w / t) * 100) + '%' : '-');
 
   function tick() {
     try {
-      if (!S) S = getStore();
-      if (!S) { $('cy-best').textContent = 'NO STORE — Quotex চার্ট খুলে আবার চালাও'; return; }
-      const t = S.getState();
-      const g = t.chartSettings.chartById.graph;
-      const sym = Y || g.symbol;
-      const h = g.historyPoints;
-      const q = t.quotes.quoteBySymbol[sym];
-      if (!sym || !h || !q) { $('cy-best').textContent = 'NO DATA'; return; }
-      if (Y !== sym) { Y = sym; L = []; lastEvalCM = 0; result = null; }
-      const now = q.time > 1e11 ? q.time / 1000 : +q.time;
+      scans++;
+      const data = getChartData();
+      if (!data || !data.points.length) { $('cy-best').textContent = 'NO DATA — চার্ট লোড হয়েছে কি না দেখো'; return; }
+      if (sym && sym !== data.symbol) { points.clear(); lastEvalCM = 0; result = null; }
+      sym = data.symbol; source = data.source;
+      let added = 0;
+      for (const p of data.points) {
+        const k = p.time.toFixed(4) + '_' + p.value;
+        if (!points.has(k)) { points.set(k, p); added++; }
+      }
+      if (points.size > 300000) {
+        const a = [...points.entries()].sort((x, y) => x[1].time - y[1].time);
+        for (let i = 0; i < a.length - 250000; i++) points.delete(a[i][0]);
+      }
+      const now = data.quote ? timeSec(data.quote.time) : data.points[data.points.length - 1].time;
       const CM = F(now / 60) * 60;
       const rem = 60 - F(now % 60);
       $('cy-sym').textContent = sym + ' · 1m';
       $('cy-timer').textContent = '0:' + (rem < 10 ? '0' : '') + rem;
-      const qk = now + '_' + q.price;
-      if (qk !== lastQuoteKey) { lastQuoteKey = qk; L.push({ time: now, value: +q.price }); if (L.length > 5000) L.shift(); }
 
-      // Build 1m candles from history points + live quote points.
-      const seen = {}, byTime = {};
-      h.concat(L).forEach((p) => {
-        const pt = p.time > 1e11 ? p.time / 1000 : +p.time;
-        const v = +p.value;
-        if (!isFinite(pt + v) || v <= 0 || seen[pt + '_' + v]) return;
-        seen[pt + '_' + v] = 1;
-        const k = F(pt / 60) * 60;
-        const c = byTime[k] || (byTime[k] = { time: k, pts: [] });
-        c.pts.push([pt, v]);
-      });
-      const fresh = Object.values(byTime).sort((a, b) => a.time - b.time);
-      fresh.forEach((c, i) => {
-        c.pts.sort((a, b) => a[0] - b[0]);
-        c.close = c.pts[c.pts.length - 1][1];
-        c.open = i ? fresh[i - 1].close : c.pts[0][1];
-      });
-      // Merge finished candles into per-symbol storage.
+      // Merge finished candles into per-symbol storage (survives reload).
       const stored = loadStored(sym);
-      fresh.filter((c) => c.time < CM).forEach((c) => { stored[c.time] = [c.open, c.close]; });
+      makeCandles().filter((c) => c.time < CM).forEach((c) => { stored[c.time] = [c.open, c.close]; });
       saveStored(sym, stored);
       const candles = Object.keys(stored).sort((a, b) => a - b)
         .map((k) => ({ time: +k, open: stored[k][0], close: stored[k][1] }));
       const db = loadLive(sym);
 
-      // Judge pending signals with the candle that just finished.
       const prev = candles[candles.length - 1];
       if (prev && prev.time === CM - 60 && db.lastJudged < prev.time) {
         const col = prev.close > prev.open ? 1 : prev.close < prev.open ? -1 : 0;
         if (col) {
-          if (db.pending && db.pending.time === prev.time) {
-            db.total++; if (db.pending.dir === col) db.wins++; db.pending = null;
-          }
-          if (db.sPending && db.sPending.time === prev.time) {
-            db.sTotal++; if (db.sPending.dir === col) db.sWins++; db.sPending = null;
-          }
+          if (db.pending && db.pending.time === prev.time) { db.total++; if (db.pending.dir === col) db.wins++; db.pending = null; }
+          if (db.sPending && db.sPending.time === prev.time) { db.sTotal++; if (db.sPending.dir === col) db.sWins++; db.sPending = null; }
         } else { db.pending = null; db.sPending = null; }
         db.lastJudged = prev.time;
         saveLive(sym, db);
       }
 
-      // Evaluate once per new candle, signal applies to current candle.
       if (CM !== lastEvalCM && candles.length >= 1500) {
         lastEvalCM = CM;
         result = evaluate(candles, { payout: 0.82 });
-        const elapsed = now - CM;
-        if (elapsed <= 10) { // launch guard: late start = not counted
-          if (result.signal === 'UP' || result.signal === 'DOWN') {
+        if (now - CM <= 10) {
+          if (result.signal === 'UP' || result.signal === 'DOWN')
             db.pending = { time: CM, dir: result.signal === 'UP' ? 1 : -1 };
-          }
-          if (result.best && result.best.livePred) {
+          if (result.best && result.best.livePred)
             db.sPending = { time: CM, dir: result.best.livePred };
-          }
           saveLive(sym, db);
         }
       }
 
+      const oldest = candles.length ? new Date(candles[0].time * 1000).toLocaleString() : '-';
       if (candles.length < 1500) {
         $('cy-sig').textContent = 'WAIT';
-        $('cy-best').textContent = 'ক্যান্ডেল মাত্র ' + candles.length + 'টা। চার্ট পেছনে স্ক্রল করে আরও ডাটা লোড করো, কমপক্ষে ১৫০০ লাগবে।';
+        $('cy-best').innerHTML = 'ক্যান্ডেল ' + candles.length + 'টা · পয়েন্ট ' + points.size +
+          '<br>সবচেয়ে পুরনো: ' + oldest +
+          '<br>লুকাও চেপে চার্ট বাঁদিকে টেনে পেছনে নাও, সংখ্যা বাড়বে। কমপক্ষে ১৫০০ লাগবে।';
+        $('cy-note').textContent = 'উৎস: ' + source + ' · এই স্ক্যানে নতুন পয়েন্ট ' + added;
       } else if (result) {
         const sig = result.signal;
         $('cy-sig').textContent = sig === 'UP' ? 'UP ↑' : sig === 'DOWN' ? 'DOWN ↓' : 'WAIT';
@@ -369,9 +418,10 @@ function evaluate(candles, options = {}) {
             result.best.wins + '/' + result.best.n + ' = ' + result.best.rate + '%' +
             ' · ১ম অর্ধেক ' + result.best.firstHalf + '% · ২য় অর্ধেক ' + result.best.secondHalf + '%';
         }
-        $('cy-note').textContent = sig === 'WAIT'
-          ? 'গেট পাস করেনি, তাই সিগন্যাল নেই। ব্রেক-ইভেন ' + result.breakEven + '% (82% পেআউট)। ক্যান্ডেল ' + candles.length + 'টা।'
-          : 'গেট পাস করেছে: ' + (result.reason || '') + ' · ব্রেক-ইভেন ' + result.breakEven + '%। ডেমোতে যাচাই করো।';
+        $('cy-note').textContent = (sig === 'WAIT'
+          ? 'গেট পাস করেনি, তাই সিগন্যাল নেই। ব্রেক-ইভেন ' + result.breakEven + '% (82% পেআউট)। '
+          : 'গেট পাস করেছে: ' + (result.reason || '') + ' · ব্রেক-ইভেন ' + result.breakEven + '%। ডেমোতে যাচাই করো। ') +
+          'ক্যান্ডেল ' + candles.length + 'টা · পয়েন্ট ' + points.size + ' · উৎস ' + source;
       }
       $('cy-live').innerHTML =
         'লাইভ টেস্ট: ' + db.wins + '/' + db.total + ' ' + pct(db.wins, db.total) +
