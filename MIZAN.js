@@ -1,4 +1,4 @@
-// qtick — পরিষ্কার প্যানেল: টিকের পার্থক্য + রেস সিগনাল + অতীত/লাইভ উইন রেট (2026-12-23)
+// qtick — পরিষ্কার প্যানেল: টিকের পার্থক্য + রঙ-বদল চেইন (সর্বোচ্চ ৫ ধাপ) (2026-12-24)
 // Timeframe: Quotex চার্টে 1m সিলেক্ট করলে ১ মিনিটের, 5m সিলেক্ট করলে ৫ মিনিটের ক্যান্ডেলের টিক।
 // চার্টের timeframe অটো ধরার চেষ্টা হয়; না পারলে প্যানেলের [1m] [5m] বোতামে হাতে বদলানো যায়।
 // বায়ার টিক = সবুজ টিক, সেলার টিক = লাল টিক (ভেতরে দুটোই গোনা হয়)।
@@ -6,52 +6,53 @@
 // যেমন সবুজ 44, লাল 40 -> 4; সবুজ 30, লাল 52 -> 22।
 // সবুজ ক্যান্ডেলে সংখ্যাটা নিচে (lime), লাল ক্যান্ডেলে উপরে (#f88)।
 // Doji হলে বায়ার টিক বেশি/সমান হলে নিচে, সেলার টিক বেশি হলে উপরে।
-// রেস সিগনাল (ব্যবহারকারীর নিশ্চিত নিয়ম):
-//  আগের শেষ-হওয়া ক্যান্ডেলের পার্থক্য D = |বায়ার − সেলার| হলো লক্ষ্য।
-//  যেমন বায়ার 30, সেলার 52 -> লক্ষ্য 22।
-//  চলতি ক্যান্ডেলে বায়ার টিক আগে 22 ছুঁলে UP, সেলার টিক আগে 22 ছুঁলে DOWN।
-//  D=0 হলে কোনো রেস নেই, WAIT। ছোট D (1-2) প্রায় সঙ্গে সঙ্গে ছুঁয়ে যাবে।
-//  বৈধতা: 1m-এ প্রথম ৩০ সেকেন্ডের মধ্যে ছুঁলে সিগনাল, পরে ছুঁলে বাতিল।
-//  5m-এ অর্ধেক সময়, অর্থাৎ প্রথম ১৫০ সেকেন্ডের মধ্যে ছুঁতে হবে।
-//  শুরুর গার্ড: স্ক্রিপ্ট চালু বা রিসেটের সময় চলতি ক্যান্ডেলের ৩০ সেকেন্ড
-//  (5m-এ ১৫০ সেকেন্ড) ইতিমধ্যে পার হয়ে গেলে ওই ক্যান্ডেল পুরো বাতিল —
-//  সিগনালও নয়, লাইভ হিসাবেও নয়, পরের ক্যান্ডেল থেকে শুরু। চালু/রিসেটের
-//  আগেই ছুঁয়ে ফেলা সিগনালও লাইভে গোনা হয় না; চালুর পরে সীমার মধ্যে
-//  ছুঁলেই কেবল বৈধ। রিসেটে MTG অবস্থাও মুছে যায়।
-//  এক ধাপ MTG: সিগনাল হারলে পরের ক্যান্ডেলে একই দিকে আবার। MTG জিতলে
-//  পুরো সিগনাল জয়, MTG হারলে হার। MTG ক্যান্ডেলে উল্টো রেস সিগনাল বাতিল।
-//  MTG-র ফল ওই ক্যান্ডেলের ওপেন থেকে ক্লোজ পর্যন্ত। Doji হলে MTG নয়।
-//  সিগনাল মাঝ-ক্যান্ডেলে আসে, তাই জয়/হার ছোঁয়ার মুহূর্তের দাম থেকে ক্যান্ডেলের
-//  ক্লোজ পর্যন্ত: UP জিতবে ক্লোজ > ছোঁয়ার দাম হলে, DOWN জিতবে ক্লোজ < হলে, সমান হলে doji।
+// চেইন নিয়ম (ব্যবহারকারীর নিশ্চিত নিয়ম, রেস/MTG/৩০ সেকেন্ডের নিয়ম বাদ):
+//  শুরু রঙ-বদল প্যাটার্ন থেকে: ক্যান্ডেল A-র পরের ক্যান্ডেল B উল্টো রঙের এবং
+//  B-র পার্থক্য A-র পার্থক্যের চেয়ে বড় হলে পরের ক্যান্ডেলে ১ম ধাপের ট্রেড,
+//  দিক B-র রঙের দিকে (সবুজ হলে UP, লাল হলে DOWN)।
+//  যেমন সবুজ 5 -> লাল 15 (15>5) হলে ১ম ট্রেড DOWN; ওই ক্যান্ডেল সবুজ 16 হয়ে
+//  হারলে 16>15 বলে ২য় ট্রেড UP; ওই ক্যান্ডেল লাল 27 হয়ে হারলে 27>16 বলে
+//  ৩য় ট্রেড DOWN; ওই ক্যান্ডেল লাল হলে চক্রটা ১টা জয়, জয় এসেছে ৩ ধাপে।
+//  ধাপ হারলে শেষ দুটো মান (আগের ক্যান্ডেল বনাম ট্রেডের ক্যান্ডেল) দেখে যার
+//  মান বড়, পরের ধাপের ট্রেড সেই রঙের দিকে। সর্বোচ্চ ৫ ধাপ; ৫ম ধাপও হারলে
+//  চক্রটা ১টা হার, শেষ। তারপর নতুন প্যাটার্ন খোঁজা শুরু।
+//  জয়/হার ট্রেডের ক্যান্ডেলের রঙে: সবুজ হলে UP জয়, লাল হলে DOWN জয়
+//  (ওপেন থেকে ক্লোজ)। Doji হলে জয়ও নয় হারও নয় — একই ধাপ একই দিকে
+//  পরের ক্যান্ডেলে আবার, doji-র মান তুলনায় ধরা হয় না।
+//  হারার পর দুটো মান সমান হলে কোনো পরিষ্কার দিক নেই — চক্র বাতিল,
+//  উইন রেটে গোনা হয় না (প্যানেলে বাতিলের সংখ্যা থাকলে দেখায়)।
+//  চক্র চলার সময় নতুন প্যাটার্ন ধরা হয় না (non-overlapping)।
 // ন্যূনতম টিক: 1m ক্যান্ডেলে >=30, 5m ক্যান্ডেলে >=50 (পুরনো sampled ডাটা বাদ দিতে)।
-// অতীত = লোড হওয়া পুরনো ক্যান্ডেলে টিক-ধরে-টিক রেস চালিয়ে হিসাব (প্রমাণ নয়)।
-// লাইভ = নতুন নিয়মে এখন থেকে আসল সিগনালের ফল (নতুন লগ, আগের 64/134 মেশে না)।
-// প্যানেলে অতীত ও লাইভ উইন রেট, MTG কতবার, সর্বোচ্চ একটানা লস।
-// যাচাই লাইন: আগের ক্যান্ডেলের বায়ার, সেলার ও পার্থক্য আলাদা করে দেখায়,
-// যাতে লক্ষ্য = পার্থক্য নিজে মিলিয়ে দেখা যায়।
+// অতীত = লোড হওয়া ক্যান্ডেলে একই চেইন চালিয়ে হিসাব (প্রমাণ নয়; পুরনো
+//  ক্যান্ডেলের টিক sampled হতে পারে)।
+// লাইভ = স্ক্রিপ্ট চালু/রিসেটের পরে শেষ-হওয়া ক্যান্ডেল থেকে নতুন চক্রের হিসাব
+//  (নতুন লগ, রেসের পুরনো হিসাব মেশে না; আগের প্যাটার্ন ধরে সিগনাল আসে না)।
+// প্যানেলে অতীত ও লাইভ উইন রেট, কোন ধাপে কত জয় (1-5), ৫ ধাপে হার কত,
+// আর সর্বোচ্চ কত ধাপ পর্যন্ত গেছে।
+// যাচাই লাইন: আগের ক্যান্ডেলের বায়ার, সেলার ও পার্থক্য আলাদা করে দেখায়।
 // রিসেট বোতাম: ওই পেয়ার + timeframe-এর লাইভ হিসাব মুছে এখন থেকে ফ্রেশ।
 // মিনিমাইজ (—) বোতাম: প্যানেল অ্যানিমেশনসহ গোল বৃত্ত হয়ে থাকে (পালস রিং,
 // UP সবুজ/DOWN লাল/WAIT শান্ত রঙ), টাচে আবার খোলে, হিসাব চলতেই থাকে।
 // অতীত Quotex-এর লোড হওয়া ক্যান্ডেল থেকে আবার গোনা হয়, রিসেটে মোছে না।
-// 80% পেআউটে ব্রেক-ইভেন 55.6%। ডেমো টেস্টের জন্য।
+// ডেমো টেস্টের জন্য। ধাপ বাড়লে বাজিও বাড়ে — সর্বোচ্চ ধাপের সংখ্যাটাই আসল পরীক্ষা।
 (()=>{try{
 let{max:A,min:Z,abs:B,floor:F}=Math,D=document,W=innerWidth*.96-10|0,H=innerHeight*.58-30|0,d=D.createElement('div');
 D.getElementById('qcp')?.remove();D.getElementById('qcpmin')?.remove();D.getElementById('qcpstyle')?.remove();d.id='qcp';
 d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:1px solid lime;font:13px Arial;touch-action:none;width:'+(W+2)+'px';
 d.innerHTML='<b id=qi style="font-size:19px">WAIT</b> <button id=qauto style="font-size:14px;padding:2px 8px">অটো</button> <button id=q1 style="font-size:14px;padding:2px 8px">1m</button> <button id=q5 style="font-size:14px;padding:2px 8px">5m</button>'
 +'<span id=qt style="float:right;color:#ff0;font-size:16px;font-weight:bold">--</span><button id=qx style=float:right>x</button><button id=qr style="float:right;font-size:14px;padding:2px 8px">রিসেট</button><button id=qmin style="float:right;font-size:16px;padding:2px 9px" title="মিনিমাইজ">—</button>'
-+'<div id=qrace style="font-size:16px;color:#fff;font-weight:bold;padding:2px 0"></div>'
++'<div id=qchain style="font-size:16px;color:#fff;font-weight:bold;padding:2px 0"></div>'
 +'<div id=qverify style="font-size:14px;color:#ccc;padding:1px 0"></div>'
-+'<div id=qs style="font-size:15px;color:#ff0;font-weight:bold;padding:2px 0;white-space:pre-line;line-height:1.35"></div><canvas id=qc width='+W+' height='+H+' style=display:block>';
++'<div id=qs style="font-size:14px;color:#ff0;font-weight:bold;padding:2px 0;white-space:pre-line;line-height:1.35"></div><canvas id=qc width='+W+' height='+H+' style=display:block>';
 D.body.append(d);
 let c=d.children,I=c[0],BA=c[1],B1=c[2],B5=c[3],T=c[4],RC=c[8],VF=c[9],ST=c[10],x=c[11].getContext('2d'),
-S,Y,PF,L=[],j,K='',n=0,R,CM=0,NOW=0,PR='',TF=60,MAN=0,DET=0,START={},
+S,Y,PF,L=[],j,K='',n=0,R,CM=0,NOW=0,PR='',TF=60,MAN=0,DET=0,
 E=s=>I.textContent=s,V=setInterval(U,500);
 c[5].onclick=()=>{clearInterval(V);d.remove();MB.remove()};
 c[6].onclick=()=>{if(PR&&confirm(PR+' '+(TF==300?'5m':'1m')+
- ' লাইভ উইন রেট, MTG আর একটানা লসের হিসাব মুছে এখন থেকে ফ্রেশ শুরু করবে?')){
- START[PR+'|'+TF]={t:NOW,candle:F(NOW/TF)*TF};
- localStorage.setItem(logKey(PR,TF),JSON.stringify({s:NOW||CM,l:[]}));U()}};
+ ' লাইভ চেইনের হিসাব মুছে এখন থেকে ফ্রেশ শুরু করবে?')){
+ localStorage.setItem(logKey(PR,TF),JSON.stringify(
+  {s:NOW,last:CM-TF,cycles:[],state:newState(),cancelled:0,maxStep:0}));U()}};
 
 // মিনিমাইজ: প্যানেল লুকিয়ে গোল বৃত্ত থাকে, টাচ করলে আবার খোলে। হিসাব চলতেই থাকে।
 
@@ -87,7 +88,44 @@ d.ontouchstart=e=>{let t=e.touches[0],r=d.getBoundingClientRect();
 d.ontouchmove=e=>{if(R){let t=e.touches[0];d.style.left=t.clientX-R[0]+'px';
  d.style.top=t.clientY-R[1]+'px';e.preventDefault()}};
 d.ontouchend=()=>R=0;
-function logKey(m,tf){return tf==300?'qtick-race2-5m:'+m:'qtick-race2:'+m} // রেসের নতুন লগ, পুরনো নিয়মের সঙ্গে মেশে না
+function logKey(m,tf){return tf==300?'qtick-chain-5m:'+m:'qtick-chain:'+m} // চেইনের নতুন লগ, রেসের হিসাব মেশে না
+// ---- চেইন state machine (অতীত ও লাইভ দুটোতেই একই) ----
+function newState(){return{phase:'seek',prev:null,lastT:0,step:0,dir:0,comp:null,maxEver:0}}
+function cinfo(c){return{t:c.time,col:c.c>c.o?1:c.c<c.o?-1:0,dif:B(c.g-c.r),n:c.n}}
+// একটা শেষ-হওয়া ক্যান্ডেল খাওয়াও; চক্র শেষ হলে out-এ {win,steps} যায়।
+// ফেরত: 'win'/'loss'/'cancel'/'' (cancel = সমান মান বা ডাটা ফাঁক, হিসাবে নয়)
+function feed(st,c,tf,minN,out){
+ let ci=cinfo(c);
+ if(st.lastT&&ci.t-st.lastT!=tf){ // ফাঁক: চলতি চক্র বাতিল, নতুন করে খোঁজা
+  let was=st.phase=='trade';
+  st.phase='seek';st.step=0;st.dir=0;st.comp=null;st.prev=null;st.lastT=ci.t;
+  if(ci.col&&ci.n>=minN)st.prev=ci;
+  return was?'cancel':''}
+ st.lastT=ci.t;
+ if(st.phase=='seek'){
+  let a=st.prev;
+  if(a&&ci.t-a.t==tf&&a.col&&ci.col==-a.col&&ci.dif>a.dif&&a.n>=minN&&ci.n>=minN){
+   st.phase='trade';st.step=1;st.dir=ci.col;st.comp=ci;st.prev=ci;
+   if(st.maxEver<1)st.maxEver=1;
+   return ''}
+  st.prev=(ci.col&&ci.n>=minN)?ci:null;
+  return ''}
+ // trade ধাপের ক্যান্ডেল
+ if(ci.n<minN){st.phase='seek';st.step=0;st.dir=0;st.comp=null;st.prev=null;return 'cancel'}
+ if(ci.col==0){st.prev=ci;return ''} // doji: একই ধাপ একই দিকে আবার
+ if(ci.col==st.dir){out.push({win:1,steps:st.step});
+  st.phase='seek';st.step=0;st.dir=0;st.comp=null;st.prev=ci;return 'win'}
+ if(st.step>=5){out.push({win:0,steps:5});
+  st.phase='seek';st.step=0;st.dir=0;st.comp=null;st.prev=ci;return 'loss'}
+ if(ci.dif==st.comp.dif){st.phase='seek';st.step=0;st.dir=0;st.comp=null;st.prev=ci;return 'cancel'}
+ st.dir=ci.dif>st.comp.dif?ci.col:st.comp.col;
+ st.step++;if(st.step>st.maxEver)st.maxEver=st.step;
+ st.comp=ci;st.prev=ci;return ''}
+function stats(cycles){
+ let s={w:0,l:0,dist:[0,0,0,0,0,0],loss5:0,maxStep:0};
+ cycles.forEach(cy=>{if(cy.win){s.w++;s.dist[cy.steps]++}else{s.l++;s.loss5++}
+  if(cy.steps>s.maxStep)s.maxStep=cy.steps});
+ s.t=s.w+s.l;return s}
 // timeframe মান পড়া: 60/300 সেকেন্ড, 1/5 মিনিট, '1m'/'5m'/'M1'/'M5'/'300' ইত্যাদি
 function parseTF(v){
  if(v==null)return 0;
@@ -134,14 +172,11 @@ function U(){try{
  // timeframe: হাতে বাছা থাকলে সেটা, নইলে চার্ট থেকে অটো, নইলে 1m
  DET=findTF(g,2)||findTF(t.chartSettings,2)||PF||0;
  TF=MAN||DET||60;
- let tf=TF,minN=tf==300?50:30,tfName=tf==300?'5m':'1m',limit=tf/2; // 1m-এ ৩০s, 5m-এ ১৫০s
+ let tf=TF,minN=tf==300?50:30,tfName=tf==300?'5m':'1m';
  [BA,B1,B5].forEach((b,i)=>{let on=(i==0&&!MAN)||(i==1&&MAN==60)||(i==2&&MAN==300);
   b.style.background=on?'lime':'#222';b.style.color=on?'#000':'#fff'});
  let a=q.time>1e11?q.time/1000:+q.time,rem=tf-(F(a)%tf),k=a+'_'+q.price,O={},e={};NOW=a;
  CM=F(a/tf)*tf;
- // শুরুর গার্ড: এই পেয়ার+timeframe এই স্ক্রিপ্টে প্রথম দেখা মুহূর্ত (Quotex সময়)
- let skey=m+'|'+tf;
- if(!START[skey])START[skey]={t:a,candle:CM};
  T.textContent=F(rem/60)+':'+((rem%60)<10?'0':'')+(rem%60);
  if(k!=K){K=k;L.push({time:a,value:+q.price})}
  h.concat(L).forEach(p=>{let t=p.time>1e11?p.time/1000:+p.time,v=+p.value;
@@ -152,98 +187,57 @@ function U(){try{
  let p,z=1;
  b.forEach((c,i)=>{c.p.sort((a,b)=>a[0]-b[0]);c.c=c.p[c.p.length-1][1];
   c.o=i?b[i-1].c:c.p[0][1];c.h=A(c.h,c.o,c.c);c.l=Z(c.l,c.o,c.c);
-  let pv=i?b[i-1]:null,D=pv&&c.time-pv.time==tf?B(pv.g-pv.r):0;
-  c.target=D;c.prevN=pv?pv.n:0;c.touch=null;
-  c.p.forEach(q=>{let v=q[1];if(p!=null)v>p?z=1:v<p&&(z=0);z?c.g++:c.r++;p=v;
-   if(D>0&&!c.touch&&(c.g>=D||c.r>=D))c.touch={dir:c.g>=D?1:-1,price:v,t:q[0],g:c.g,r:c.r}})});
- let done=b.filter(c=>c.time<CM),prev=done[done.length-1],curr=b.find(c=>c.time==CM);
- // ---- অতীত: টিক-ধরে-টিক রেস + ৩০s বৈধতা + এক ধাপ MTG ----
- let bt={w:0,l:0,d:0,mtg:0,maxLoss:0},btStreak=0,pending=0;
- let recordBt=res=>{if(res>0){bt.w++;btStreak=0}else if(res<0){bt.l++;btStreak++;
-   if(btStreak>bt.maxLoss)bt.maxLoss=btStreak}else{bt.d++;btStreak=0}};
- for(let i=0;i<done.length;i++){let c=done[i];
-  if(pending){ // এই ক্যান্ডেল MTG, রেস সিগনাল ধরা হয় না
-   bt.mtg++;
-   recordBt(c.c==c.o?0:((c.c>c.o)==(pending>0)?1:-1));
-   pending=0;continue}
-  if(!c.touch||c.touch.t-c.time>limit||c.prevN<minN||c.n<minN)continue;
-  let res=c.c==c.touch.price?0:((c.c>c.touch.price)==(c.touch.dir>0)?1:-1);
-  if(res<0){
-   let nx=done[i+1];
-   if(nx&&nx.time-c.time==tf)pending=c.touch.dir; // পরের ক্যান্ডেল MTG
-   else if(!nx&&c.time+tf==CM)pending=c.touch.dir; // চলতি ক্যান্ডেল MTG
-   else recordBt(-1); // MTG ক্যান্ডেল নেই/ফাঁক, হারই থাকে
-  }else recordBt(res);
- }
- let btT=bt.w+bt.l+bt.d;
- // ---- এখনকার রেস ----
- let validPrev=prev&&prev.time+tf==CM&&prev.n>=minN;
- let D=validPrev?B(prev.g-prev.r):0;
- let cg=curr?curr.g:0,cr=curr?curr.r:0;
- let touch=(validPrev&&D>0&&curr)?curr.touch:null;
- let touchValid=touch&&touch.t-CM<=limit;
- // ---- লাইভ লগ (নতুন key, আগের হিসাব মেশে না, timeframe আলাদা) ----
+  c.p.forEach(q=>{let v=q[1];if(p!=null)v>p?z=1:v<p&&(z=0);z?c.g++:c.r++;p=v})});
+ let done=b.filter(c=>c.time<CM),prev=done[done.length-1];
+ // ---- অতীত: লোড হওয়া ক্যান্ডেলে একই চেইন, non-overlapping ----
+ let pastState=newState(),pastCycles=[],pastCancel=0;
+ done.forEach(c=>{if(feed(pastState,c,tf,minN,pastCycles)=='cancel')pastCancel++});
+ let bt=stats(pastCycles);
+ // ---- লাইভ: নতুন লগ, শুধু চালু/রিসেটের পরে শেষ-হওয়া ক্যান্ডেল ----
  let key=logKey(m,tf),db;
  try{db=JSON.parse(localStorage.getItem(key))}catch(_){}
- if(!db||!db.l){db={s:a,l:[]};localStorage.setItem(key,JSON.stringify(db))}
- // লাইভ MTG শুধু লাইভ লগের সিগনাল থেকে; অতীত সিমুলেশনের pending দিয়ে নয়।
- // তাই রিসেটে লগ মুছলেই MTG অবস্থাও মুছে যায়, শুরুর আগের সিগনাল MTG আনে না।
- let mtgEntry=db.l.find(s=>s.o==null&&s.t+tf==CM&&(s.mtg||(()=>{
-  let cd=b.find(c=>c.time==s.t);
-  return cd&&cd.c!=s.entry&&((cd.c>s.entry)!==(s.dir>0))})()));
- let mtgDir=mtgEntry?mtgEntry.dir:0;
- // শুরুর গার্ড: চালু/রিসেটের ক্যান্ডেলে সীমা পার হয়ে গেলে, বা ছোঁয়া চালু/
- // রিসেটের আগেই হয়ে গেলে, ওই ক্যান্ডেল বাতিল — সিগনালও নয়, লগেও নয়।
- let st0=START[skey];
- let startSkip=st0&&st0.candle==CM&&(st0.t-CM>limit||(touch&&touch.t<st0.t));
- let sigDir=mtgDir||(!startSkip&&touchValid?touch.dir:0);
- let dirty=0;
- if(!mtgDir&&!startSkip&&touchValid&&touch.t>=db.s&&touch.t>=st0.t&&!db.l.some(s=>s.t==CM)){
-  db.l.push({t:CM,dir:touch.dir,D:D,entry:touch.price,tt:touch.t,o:null,mtg:0});dirty=1}
- db.l.forEach(s=>{if(s.o!=null)return;
-  let cd=b.find(c=>c.time==s.t);
-  if(!cd||cd.time>=CM)return;
-  let res=cd.c==s.entry?0:((cd.c>s.entry)==(s.dir>0)?1:-1);
-  if(res>=0){s.o=res;dirty=1;return}
-  // প্রথমটা হার, এবার MTG ক্যান্ডেল
-  let mc=b.find(c=>c.time==s.t+tf);
-  if(mc&&mc.time<CM){s.mtg=1;
-   s.o=mc.c==mc.o?0:((mc.c>mc.o)==(s.dir>0)?1:-1);dirty=1}
-  else if(CM==s.t+tf){if(!s.mtg){s.mtg=1;dirty=1}}
-  else if(CM>s.t+tf){s.o=-1;dirty=1} // MTG ক্যান্ডেল পাওয়া যায়নি
- });
- if(dirty)localStorage.setItem(key,JSON.stringify(db));
- let lw=db.l.filter(s=>s.o>0).length,ll=db.l.filter(s=>s.o<0).length,
-     ld=db.l.filter(s=>s.o==0).length,lt=lw+ll+ld;
- let liveMtg=db.l.filter(s=>s.mtg).length;
- let maxLoss=0,curStreak=0;
- db.l.filter(s=>s.o!=null).sort((x,y)=>x.t-y.t).forEach(s=>{
-  if(s.o<0){curStreak++;if(curStreak>maxLoss)maxLoss=curStreak}
-  else curStreak=0});
+ if(!db||!db.cycles||!db.state){
+  db={s:a,last:CM-tf,cycles:[],state:newState(),cancelled:0,maxStep:0};
+  localStorage.setItem(key,JSON.stringify(db))}
+ if(prev&&prev.time>db.last){
+  if(prev.time-db.last>tf){
+   // প্যানেল বন্ধ থাকায় একাধিক ক্যান্ডেল মিস: পুরনো চক্র বাতিল, হিসাব নয়,
+   // সদ্য শেষ-হওয়া ক্যান্ডেল থেকে নতুন প্যাটার্ন খোঁজা শুরু।
+   if(db.state.phase=='trade')db.cancelled++;
+   db.state=newState();db.state.lastT=prev.time;
+   let ci=cinfo(prev);if(ci.col&&ci.n>=minN)db.state.prev=ci;
+  }else{
+   if(feed(db.state,prev,tf,minN,db.cycles)=='cancel')db.cancelled++;
+  }
+  db.last=prev.time;
+  if(db.state.maxEver>db.maxStep)db.maxStep=db.state.maxEver;
+  localStorage.setItem(key,JSON.stringify(db))}
+ let lv=stats(db.cycles);
+ let liveMax=A(db.maxStep||0,lv.maxStep,db.state.phase=='trade'?db.state.step:0);
+ let sigDir=db.state.phase=='trade'?db.state.dir:0;
  // ---- header ----
  E((sigDir>0?'UP ↑':sigDir<0?'DOWN ↓':'WAIT')+'  '+tfName);
  I.style.color=sigDir>0?'lime':sigDir<0?'#f88':'#fff';
- // মিনিমাইজ বৃত্তের রঙ সিগনাল অনুযায়ী: UP সবুজ, DOWN লাল, WAIT শান্ত
+ // মিনিমাইজ বৃত্তের রঙ দিক অনুযায়ী: UP সবুজ, DOWN লাল, WAIT শান্ত
  let mbState=sigDir>0?'UP ↑':sigDir<0?'DOWN ↓':'টিক';
  if(MB.textContent!=mbState){MB.textContent=mbState;
   MB.style.color=sigDir>0?'lime':sigDir<0?'#f66':'#9fd8a8';
   MB.style.borderColor=MB.style.color}
-
- RC.textContent=mtgDir?'MTG · '+(mtgDir>0?'UP ↑':'DOWN ↓')+' · উল্টো সিগনাল বাতিল':
-  startSkip?'এই ক্যান্ডেল বাতিল, পরেরটা থেকে শুরু':
-  !validPrev?'লক্ষ্য নেই':D==0?'লক্ষ্য 0 · রেস নেই':
-  'লক্ষ্য '+D+' · বায়ার '+cg+' · সেলার '+cr+
-  (touch?(touchValid?' · '+F(touch.t-CM)+'s এ সিগনাল':' · দেরি, বাতিল'):
-   (a-CM>limit?' · সময় পার, বাতিল':''));
+ RC.textContent=db.state.phase=='trade'?
+  'ধাপ '+db.state.step+'/5 · '+(sigDir>0?'UP ↑':'DOWN ↓')+' · তুলনা মান '+db.state.comp.dif:
+  'প্যাটার্ন খুঁজছে'+(db.state.prev?
+   ' · আগের '+(db.state.prev.col>0?'সবুজ':'লাল')+' '+db.state.prev.dif:'');
  RC.style.color=sigDir>0?'lime':sigDir<0?'#f88':'#fff';
  VF.textContent=(prev&&prev.time+tf==CM)?
   'আগের ক্যান্ডেল · বায়ার '+prev.g+' · সেলার '+prev.r+' · পার্থক্য '+B(prev.g-prev.r):
   'আগের ক্যান্ডেল · বায়ার - · সেলার - · পার্থক্য -';
- ST.textContent='উইন রেট · অতীত '+bt.w+'/'+btT+' '+pc(bt.w,btT)+
-  ' · লাইভ '+lw+'/'+lt+' '+pc(lw,lt)+
-  '\nMTG লাইভ '+liveMtg+' · সর্বোচ্চ একটানা লস '+maxLoss+
-  (curStreak?' · এখন একটানা লস '+curStreak:'');
- let sig={dir:sigDir};
+ let distLine=s=>'1:'+s.dist[1]+' 2:'+s.dist[2]+' 3:'+s.dist[3]+
+  ' 4:'+s.dist[4]+' 5:'+s.dist[5]+' · হার5:'+s.loss5;
+ ST.textContent='উইন রেট · অতীত '+bt.w+'/'+bt.t+' '+pc(bt.w,bt.t)+
+  ' · লাইভ '+lv.w+'/'+lv.t+' '+pc(lv.w,lv.t)+
+  '\nঅতীত ধাপ '+distLine(bt)+
+  '\nলাইভ ধাপ '+distLine(lv)+' · সর্বোচ্চ ধাপ '+liveMax+
+  (db.cancelled?' · বাতিল '+db.cancelled:'');
  // ---- chart ----
  let Q=b.slice(-20);m=Q.length;if(!m)return;
  x.clearRect(0,0,W,H);
@@ -251,8 +245,8 @@ function U(){try{
  let w=W-44,y=s=>46+(u-s)/(u-v)*(H-96),s=w/m,
  J=(a,b,c,e)=>{x.beginPath();x.moveTo(a,b);x.lineTo(c,e);x.stroke()};
  x.strokeStyle='#555';x.setLineDash([4,4]);J(w-s/2,0,w-s/2,H);x.setLineDash([]);
- if(sig.dir){x.font='bold 26px Arial';x.textAlign='center';x.fillStyle=sig.dir>0?'lime':'#f88';
-  x.fillText(sig.dir>0?'↑':'↓',W-22,34)}
+ if(sigDir){x.font='bold 26px Arial';x.textAlign='center';x.fillStyle=sigDir>0?'lime':'#f88';
+  x.fillText(sigDir>0?'↑':'↓',W-22,34)}
  x.font='bold 14px Arial';x.textAlign='center';
  let N=(t,a,b,c)=>{x.lineWidth=4;x.strokeStyle='#000';x.strokeText(t,a,b);x.fillStyle=c;x.fillText(t,a,b)};
  Q.forEach((c,i)=>{let a=s*i+s/2,o=i%2*15,bw=A(5,Z(9,s*.42));
