@@ -1,5 +1,5 @@
 // CYCLE.js — সাইকেল সিগন্যাল লাইভ টেস্ট প্যানেল (আলাদা প্যানেল, qtick/MIZAN ছোঁবে না) (2026-12-24)
-// গেট পাস না করলে WAIT। লাইভ হিসাব শুধু চালুর পরের সিগন্যাল থেকে।
+// গেট পাস না করলে WAIT। লাইভ হিসাব শুধু চালুর পরের সিগন্যাল থেকে। লুকাও বোতামে প্যানেল ছোট বৃত্ত হয়, গোনা চলতে থাকে।
 // Cycle Signal Algorithm — honest gated version
 // It searches many cycle/pattern candidates, scores each one ONLY on
 // walk-forward predictions (data available before each candle), and
@@ -191,6 +191,8 @@ function evaluate(candles, options = {}) {
   const D = document;
   const old = D.getElementById('cycle-panel');
   if (old) old.remove();
+  const oldMini = D.getElementById('cycle-mini');
+  if (oldMini) oldMini.remove();
   const F = Math.floor;
   let S = null, Y = null, L = [], lastQuoteKey = '', lastEvalCM = 0, result = null;
 
@@ -207,11 +209,21 @@ function evaluate(candles, options = {}) {
     '<div id="cy-live" style="font-size:16px;line-height:1.5;margin-top:6px;font-weight:bold"></div>' +
     '<div id="cy-note" style="font-size:13px;color:#bbb;line-height:1.4;margin-top:6px"></div>' +
     '<div style="display:flex;gap:8px;margin-top:10px">' +
+    '<button id="cy-hide" style="flex:1;padding:10px;font-size:15px;border-radius:8px;border:0;background:#2e7d32;color:#fff">লুকাও ●</button>' +
     '<button id="cy-reset" style="flex:1;padding:10px;font-size:15px;border-radius:8px;border:0;background:#333;color:#fff">লাইভ রিসেট</button>' +
     '<button id="cy-close" style="flex:1;padding:10px;font-size:15px;border-radius:8px;border:0;background:#333;color:#fff">বন্ধ ✕</button></div>';
   D.body.appendChild(box);
   const $ = (id) => D.getElementById(id);
-  $('cy-close').onclick = () => { box.remove(); clearInterval(timer); };
+  $('cy-close').onclick = () => { box.remove(); clearInterval(timer); mini.remove(); };
+  // minimize circle: panel hides so the chart can be scrolled back,
+  // counting/accumulation keeps running underneath.
+  const mini = D.createElement('div');
+  mini.id = 'cycle-mini';
+  mini.textContent = 'সাইকেল';
+  mini.style.cssText = 'position:fixed;right:14px;bottom:90px;width:64px;height:64px;border-radius:50%;background:#000;color:#9fd8a8;border:2px solid #2e7d32;z-index:999999;display:none;align-items:center;justify-content:center;font-family:sans-serif;font-weight:bold;font-size:14px';
+  D.body.appendChild(mini);
+  $('cy-hide').onclick = () => { box.style.display = 'none'; mini.style.display = 'flex'; };
+  mini.onclick = () => { box.style.display = 'block'; mini.style.display = 'none'; };
   $('cy-reset').onclick = () => {
     if (!confirm('লাইভ টেস্টের হিসাব মুছে নতুন করে শুরু করবে?')) return;
     if (Y) localStorage.removeItem('cycle-live:' + Y);
