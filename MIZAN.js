@@ -1,4 +1,4 @@
-// qtick — পরিষ্কার প্যানেল: টিকের পার্থক্য + রঙ-বদল চেইন (সর্বোচ্চ ৫ ধাপ) (2026-12-25)
+// qtick — পরিষ্কার প্যানেল: টিকের পার্থক্য + রঙ-বদল চেইন (সর্বোচ্চ ৫ ধাপ) (2026-12-24)
 // Timeframe: Quotex চার্টে 1m সিলেক্ট করলে ১ মিনিটের, 5m সিলেক্ট করলে ৫ মিনিটের ক্যান্ডেলের টিক।
 // চার্টের timeframe অটো ধরার চেষ্টা হয়; না পারলে প্যানেলের [1m] [5m] বোতামে হাতে বদলানো যায়।
 // বায়ার টিক = সবুজ টিক, সেলার টিক = লাল টিক (ভেতরে দুটোই গোনা হয়)।
@@ -36,20 +36,7 @@
 //  ৩ ধাপে থামা: ৩ ধাপের মধ্যে জয়/মোট ও ৩ ধাপে হার।
 //  ছায়া হিসাব আলাদা লগে, এই আপডেট চালুর পর শুরু হওয়া চক্র থেকেই গোনা —
 //  তাই সংখ্যা মূল লাইভের চেয়ে পিছিয়ে থাকবে, সেটাই স্বাভাবিক।
-// লাইভ পরীক্ষা১/২ (বডি-রেশিও ব্যাকটেস্টের প্রার্থী, শুধু গোনা, আসল ট্রেড নয়;
-//  মূল লাইভ ও ছায়া লগ একদম অক্ষত, আলাদা নতুন লগ):
-//  পরীক্ষা১: লাল A -> সবুজ B, বডি রেশিও B/A 1.25 থেকে 2.0-এর মধ্যে
-//   (দুই প্রান্তই ধরা হয়: 1.25<=রেশিও<=2.0) হলে পরের ক্যান্ডেলে UP,
-//   পরের ক্যান্ডেল সবুজ হলে জয়, লাল হলে হার, doji হলে হিসাবে নয়।
-//  পরীক্ষা২: ক্যান্ডেলের বডি আগের ১৪টা শেষ-হওয়া ক্যান্ডেলের গড় বডির
-//   1.5 থেকে 2.5 গুণের মধ্যে (দুই প্রান্তই ধরা হয়) হলে পরের ক্যান্ডেলে
-//   একই দিক, পরের ক্যান্ডেল একই রঙ হলে জয়, উল্টো হলে হার, doji হিসাবে নয়।
-//  ট্রিগার ক্যান্ডেলটা স্ক্রিপ্ট চালু/রিসেটের পরে শেষ হলেই কেবল গোনা হয়;
-//  A ও আগের ১৪ ক্যান্ডেল শুধু তুলনার প্রসঙ্গ। প্রতিটার লক্ষ্য ২০০ সিগনাল।
-// রিপোর্ট কপি বোতাম: তারিখ, পেয়ার, timeframe, মূল লাইভ, ধাপের হিসাব,
-//  ছায়া ও পরীক্ষা১/২-এর সংখ্যা কপি করে (clipboard না হলে textarea fallback)।
-// রিসেট বোতাম: ওই পেয়ার + timeframe-এর লাইভ, ছায়া ও পরীক্ষা১/২ হিসাব
-//  মুছে এখন থেকে ফ্রেশ।
+// রিসেট বোতাম: ওই পেয়ার + timeframe-এর লাইভ ও ছায়া হিসাব মুছে এখন থেকে ফ্রেশ।
 // মিনিমাইজ (—) বোতাম: প্যানেল অ্যানিমেশনসহ গোল বৃত্ত হয়ে থাকে (পালস রিং,
 // UP সবুজ/DOWN লাল/WAIT শান্ত রঙ), টাচে আবার খোলে, হিসাব চলতেই থাকে।
 // অতীত Quotex-এর লোড হওয়া ক্যান্ডেল থেকে আবার গোনা হয়, রিসেটে মোছে না।
@@ -63,19 +50,17 @@ d.innerHTML='<b id=qi style="font-size:19px">WAIT</b> <button id=qauto style="fo
 +'<div id=qchain style="font-size:16px;color:#fff;font-weight:bold;padding:2px 0"></div>'
 +'<div id=qverify style="font-size:14px;color:#ccc;padding:1px 0"></div>'
 +'<div id=qs style="font-size:14px;color:#ff0;font-weight:bold;padding:2px 0;white-space:pre-line;line-height:1.35"></div>'
-+'<div id=qshadow style="font-size:13px;color:#8ef;font-weight:bold;padding:1px 0;white-space:pre-line;line-height:1.35"></div>'
-+'<div style="font-size:13px;color:#fc8;font-weight:bold;padding:1px 0;line-height:1.35"><span id=qtest></span><button id=qrep style="float:right;font-size:13px;padding:2px 8px">রিপোর্ট কপি</button></div><canvas id=qc width='+W+' height='+H+' style=display:block>';
++'<div id=qshadow style="font-size:13px;color:#8ef;font-weight:bold;padding:1px 0;white-space:pre-line;line-height:1.35"></div><canvas id=qc width='+W+' height='+H+' style=display:block>';
 D.body.append(d);
-let c=d.children,I=c[0],BA=c[1],B1=c[2],B5=c[3],T=c[4],RC=c[8],VF=c[9],ST=c[10],SH=c[11],TS=c[12].children[0],RP=c[12].children[1],x=c[13].getContext('2d'),
-S,Y,PF,L=[],j,K='',n=0,R,CM=0,NOW=0,PR='',TF=60,MAN=0,DET=0,REP='qtick রিপোর্ট · এখনো ডাটা আসেনি',
+let c=d.children,I=c[0],BA=c[1],B1=c[2],B5=c[3],T=c[4],RC=c[8],VF=c[9],ST=c[10],SH=c[11],x=c[12].getContext('2d'),
+S,Y,PF,L=[],j,K='',n=0,R,CM=0,NOW=0,PR='',TF=60,MAN=0,DET=0,
 E=s=>I.textContent=s,V=setInterval(U,500);
 c[5].onclick=()=>{clearInterval(V);d.remove();MB.remove()};
 c[6].onclick=()=>{if(PR&&confirm(PR+' '+(TF==300?'5m':'1m')+
- ' লাইভ চেইন, ছায়া আর পরীক্ষা১/২-এর হিসাব মুছে এখন থেকে ফ্রেশ শুরু করবে?')){
+ ' লাইভ চেইন আর ছায়া-পরীক্ষার হিসাব মুছে এখন থেকে ফ্রেশ শুরু করবে?')){
  localStorage.setItem(logKey(PR,TF),JSON.stringify(
   {s:NOW,last:CM-TF,cycles:[],state:newState(),cancelled:0,maxStep:0}));
- localStorage.setItem(shadowKey(PR,TF),JSON.stringify(newShadow(NOW,CM-TF)));
- localStorage.setItem(bodyKey(PR,TF),JSON.stringify(newBodyTest(NOW,CM-TF)));U()}};
+ localStorage.setItem(shadowKey(PR,TF),JSON.stringify(newShadow(NOW,CM-TF)));U()}};
 
 // মিনিমাইজ: প্যানেল লুকিয়ে গোল বৃত্ত থাকে, টাচ করলে আবার খোলে। হিসাব চলতেই থাকে।
 
@@ -106,16 +91,6 @@ c[7].onclick=()=>{d.style.display='none';MB.style.display='flex';
  MB.style.animation='none';void MB.offsetWidth;
  MB.style.animation='qcpPop .3s ease,qcpPulse 1.6s ease-in-out .3s infinite'};
 BA.onclick=()=>{MAN=0;U()};B1.onclick=()=>{MAN=60;U()};B5.onclick=()=>{MAN=300;U()};
-// রিপোর্ট কপি: clipboard API, না হলে textarea fallback; কপি হলে বোতামে জানায়
-RP.onclick=()=>{
- let done=()=>{RP.textContent='কপি হয়েছে ✓';
-  setTimeout(()=>RP.textContent='রিপোর্ট কপি',2000)};
- let fallback=()=>{let ta=D.createElement('textarea');ta.value=REP;
-  ta.style.cssText='position:fixed;top:0;left:0;opacity:0';D.body.append(ta);
-  ta.select();try{D.execCommand('copy');done()}catch(_){RP.textContent='কপি হয়নি'}ta.remove()};
- if(navigator.clipboard&&navigator.clipboard.writeText)
-  navigator.clipboard.writeText(REP).then(done,fallback);
- else fallback()};
 d.ontouchstart=e=>{let t=e.touches[0],r=d.getBoundingClientRect();
  if(e.target.tagName!='BUTTON')R=[t.clientX-r.left,t.clientY-r.top]};
 d.ontouchmove=e=>{if(R){let t=e.touches[0];d.style.left=t.clientX-R[0]+'px';
@@ -123,41 +98,6 @@ d.ontouchmove=e=>{if(R){let t=e.touches[0];d.style.left=t.clientX-R[0]+'px';
 d.ontouchend=()=>R=0;
 function logKey(m,tf){return tf==300?'qtick-chain-5m:'+m:'qtick-chain:'+m} // মূল লাইভ লগ — এই আপডেটে একদম বদলানো হয়নি
 function shadowKey(m,tf){return tf==300?'qtick-shadow-5m:'+m:'qtick-shadow:'+m} // ছায়া-পরীক্ষার আলাদা লগ
-function bodyKey(m,tf){return tf==300?'qtick-bodytest-5m:'+m:'qtick-bodytest:'+m} // পরীক্ষা১/২-এর আলাদা লগ
-function newBodyTest(s,last){return{s:s,last:last,p1:null,p2:null,
- cnt:{t1w:0,t1t:0,t2w:0,t2t:0}}}
-function bodyOf(c){return B(c.c-c.o)}
-function colOf(c){return c.c>c.o?1:c.c<c.o?-1:0}
-// পরীক্ষা১/২: একটা নতুন শেষ-হওয়া ক্যান্ডেল (prev) এলে আগে ঝুলন্ত
-// সিগনালের ফল মেলাও, তারপর ওই ক্যান্ডেল থেকে নতুন ট্রিগার দেখো।
-// done = শেষ-হওয়া ক্যান্ডেলের তালিকা (প্রসঙ্গের জন্য), prev তার শেষটা।
-function bodyTestFeed(bt,done,prev,tf){
- let col=colOf(prev);
- [['p1','t1'],['p2','t2']].forEach(([pk,ck])=>{
-  let pend=bt[pk];if(!pend)return;
-  if(prev.time==pend.t+tf){
-   if(col){bt.cnt[ck+'t']++;if(col==pend.dir)bt.cnt[ck+'w']++} // doji হিসাবে নয়
-   bt[pk]=null;
-  }else if(prev.time>pend.t+tf)bt[pk]=null}); // ফাঁক: ফল মিস, হিসাবে নয়
- let i=done.length-1;
- if(i<0||done[i].time!=prev.time)return;
- let bBody=bodyOf(prev);
- // পরীক্ষা১: লাল A -> সবুজ B, 1.25<=বডি রেশিও<=2.0, পরের ক্যান্ডেলে UP
- let A=done[i-1];
- if(A&&prev.time-A.time==tf&&colOf(A)==-1&&col==1){
-  let aBody=bodyOf(A);
-  if(aBody>0){let ratio=bBody/aBody;
-   if(ratio>=1.25&&ratio<=2)bt.p1={t:prev.time,dir:1}}}
- // পরীক্ষা২: বডি আগের ১৪ ক্যান্ডেলের গড় বডির 1.5-2.5 গুণ, একই দিক
- if(col&&i>=14){
-  let ok=1,sum=0;
-  for(let k=i-14;k<i;k++){
-   if(done[k+1].time-done[k].time!=tf){ok=0;break}
-   sum+=bodyOf(done[k])}
-  if(ok&&prev.time-done[i-1].time==tf){
-   let avg=sum/14;
-   if(avg>0){let ratio=bBody/avg;
-    if(ratio>=1.5&&ratio<=2.5)bt.p2={t:prev.time,dir:col}}}}}
 function newShadow(s,last){return{s:s,last:last,state:newState(),pend:null,
  cnt:{s1w:0,s1t:0,f5w:0,f5t:0,rw:0,rt:0,st3w:0,st3t:0,st3l:0}}}
 // ---- চেইন state machine (অতীত ও লাইভ দুটোতেই একই) ----
@@ -319,17 +259,6 @@ function U(){try{
   }else shadowFeed(sh,prev,tf,minN);
   sh.last=prev.time;
   localStorage.setItem(skey,JSON.stringify(sh))}
- // ---- পরীক্ষা১/২: আলাদা লগ, ট্রিগার ক্যান্ডেল চালু/রিসেটের পরে শেষ হলেই গোনা ----
- let bkey=bodyKey(m,tf),btst;
- try{btst=JSON.parse(localStorage.getItem(bkey))}catch(_){}
- if(!btst||!btst.cnt){
-  btst=newBodyTest(a,CM-tf);
-  localStorage.setItem(bkey,JSON.stringify(btst))}
- if(prev&&prev.time>btst.last){
-  if(prev.time-btst.last>tf){btst.p1=null;btst.p2=null} // ফাঁক: ঝুলন্ত সিগনাল বাতিল, নতুন ট্রিগারও নয়
-  else bodyTestFeed(btst,done,prev,tf);
-  btst.last=prev.time;
-  localStorage.setItem(bkey,JSON.stringify(btst))}
  let lv=stats(db.cycles);
  let liveMax=A(db.maxStep||0,lv.maxStep,db.state.phase=='trade'?db.state.step:0);
  let sigDir=db.state.phase=='trade'?db.state.dir:0;
@@ -362,22 +291,6 @@ function U(){try{
   ' · ১.৫গুণ '+sc.rw+'/'+sc.rt+' '+pc(sc.rw,sc.rt)+
   '\nছায়া · ৩ধাপে থামা '+sc.st3w+'/'+sc.st3t+' '+pc(sc.st3w,sc.st3t)+
   ' · হার '+sc.st3l;
- let bc=btst.cnt;
- TS.textContent='পরীক্ষা১ লাল→সবুজ '+bc.t1w+'/'+bc.t1t+' '+pc(bc.t1w,bc.t1t)+
-  ' · পরীক্ষা২ বড় বডি '+bc.t2w+'/'+bc.t2t+' '+pc(bc.t2w,bc.t2t);
- REP='qtick রিপোর্ট · '+new Date().toLocaleString()+
-  '\nপেয়ার: '+PR+' · timeframe: '+tfName+
-  '\nমূল লাইভ: '+lv.w+'/'+lv.t+' '+pc(lv.w,lv.t)+
-  ' · ধাপ '+distLine(lv)+' · সর্বোচ্চ ধাপ '+liveMax+
-  (db.cancelled?' · বাতিল '+db.cancelled:'')+
-  '\nঅতীত: '+bt.w+'/'+bt.t+' '+pc(bt.w,bt.t)+' · ধাপ '+distLine(bt)+
-  '\nছায়া ধাপ১: '+sc.s1w+'/'+sc.s1t+' '+pc(sc.s1w,sc.s1t)+
-  ' · মান৫+: '+sc.f5w+'/'+sc.f5t+' '+pc(sc.f5w,sc.f5t)+
-  ' · ১.৫গুণ: '+sc.rw+'/'+sc.rt+' '+pc(sc.rw,sc.rt)+
-  '\nছায়া ৩ধাপে থামা: '+sc.st3w+'/'+sc.st3t+' '+pc(sc.st3w,sc.st3t)+' · হার '+sc.st3l+
-  '\nপরীক্ষা১ লাল→সবুজ (বডি রেশিও 1.25-2.0, UP): '+bc.t1w+'/'+bc.t1t+' '+pc(bc.t1w,bc.t1t)+
-  '\nপরীক্ষা২ বড় বডি (আগের ১৪ গড়ের 1.5-2.5 গুণ, একই দিক): '+bc.t2w+'/'+bc.t2t+' '+pc(bc.t2w,bc.t2t)+
-  '\nলক্ষ্য: প্রতিটা পরীক্ষায় ২০০ সিগনাল। ব্রেক-ইভেন: 90% পেআউটে 52.6%, 93% পেআউটে 51.8%।';
  // ---- chart ----
  let Q=b.slice(-20);m=Q.length;if(!m)return;
  x.clearRect(0,0,W,H);
