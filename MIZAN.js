@@ -1,14 +1,19 @@
 // qgrid — গ্রিড প্যাটার্ন লাইভ টেস্ট প্যানেল (2026-12-25)
 // নিয়ম (ব্যবহারকারীর সংশোধিত নিয়ম):
-//  রেড-গ্রিন-রেড প্যাটার্ন হলে পরের ক্যান্ডেলেই ১ম ধাপ UP ট্রেড।
+//  সিঙ্গেল ক্যান্ডেল থেকে শুরু: রেড-গ্রিন-রেড ধরতে হলে প্রথম রেডের
+//  আগের ক্যান্ডেল গ্রিন হতে হবে (গ্রিন-রেড-গ্রিন-রেড); আগে রেড থাকলে
+//  প্যাটার্ন নয়। প্যাটার্ন হলে পরের ক্যান্ডেলেই ১ম ধাপ UP ট্রেড।
 //  হারলে এরপর প্রথম গ্রিন ক্যান্ডেল খোঁজা হয়; সেই গ্রিনের ৩ ক্যান্ডেল পরে
 //  ২য় ধাপ UP ট্রেড। আবার হারলে একইভাবে, সর্বোচ্চ ৫ ধাপ।
-//  উল্টো: গ্রিন-রেড-গ্রিন হলে পরের ক্যান্ডেলে ১ম ধাপ DOWN, হারলে পরের
+//  উল্টো: গ্রিন-রেড-গ্রিন ধরতে হলে প্রথম গ্রিনের আগের ক্যান্ডেল রেড হতে
+//  হবে (রেড-গ্রিন-রেড-গ্রিন); আগে গ্রিন থাকলে প্যাটার্ন নয়। প্যাটার্ন হলে
+//  পরের ক্যান্ডেলে ১ম ধাপ DOWN, হারলে পরের
 //  প্রথম রেডের ৩ ক্যান্ডেল পরে আবার DOWN, সর্বোচ্চ ৫ ধাপ।
 //  জয়/হার ট্রেড ক্যান্ডেলের রঙে (সবুজ=UP জয়, লাল=DOWN জয়); doji জয় নয়,
 //  ধাপ খরচ হয়। ৫ম ধাপও হারলে চক্র ১টা হার।
 // ব্যাকটেস্টে এই নিয়মে edge পাওয়া যায়নি (চক্র জয় 96.47%, টাকায় লস) —
 // এই প্যানেল শুধু ডেমো লাইভ টেস্ট/গোনার জন্য, আসল টাকার সিগনাল নয়।
+// লাইভ লগ qgrid2 (সিঙ্গেল-শুরু নিয়মে ফ্রেশ, পুরনো ভুল-নিয়মের লগ মেশে না)।
 // লাইভ হিসাব স্ক্রিপ্ট চালু/রিসেটের পরে শেষ-হওয়া ক্যান্ডেল থেকে; অতীত
 // লোড হওয়া ক্যান্ডেলে একই নিয়ম চালিয়ে। রিসেটে অতীত মোছে না।
 // আলাদা ফাইল/বুকমার্কে রাখলে qtick চেইন প্যানেল অক্ষত থাকে।
@@ -71,7 +76,7 @@ d.ontouchstart=e=>{let t=e.touches[0],r=d.getBoundingClientRect();
 d.ontouchmove=e=>{if(R){let t=e.touches[0];d.style.left=t.clientX-R[0]+'px';
  d.style.top=t.clientY-R[1]+'px';e.preventDefault()}};
 d.ontouchend=()=>R=0;
-function key(m,tf){return tf==300?'qgrid-5m:'+m:'qgrid:'+m}
+function key(m,tf){return tf==300?'qgrid2-5m:'+m:'qgrid2:'+m}
 function newState(){return{phase:'seek',buf:[],dir:0,step:0,tradeAt:0,lastT:0,maxEver:0}}
 function newLog(s,last){return{s:s,last:last,cycles:[],state:newState(),cancelled:0,maxStep:0}}
 // একটা শেষ-হওয়া ক্যান্ডেল {time,col} খাওয়াও; চক্র শেষ হলে out-এ {win,steps}
@@ -82,10 +87,12 @@ function feed(st,ci,tf,out){
  st.lastT=ci.t;
  if(st.phase=='seek'){
   if(!ci.col){st.buf=[];return ''}
-  st.buf.push(ci.col);if(st.buf.length>3)st.buf.shift();
+  st.buf.push(ci.col);if(st.buf.length>4)st.buf.shift();
   let b=st.buf;
-  if(b.length==3&&b[0]==-1&&b[1]==1&&b[2]==-1||b.length==3&&b[0]==1&&b[1]==-1&&b[2]==1){
-   st.dir=b[1];st.step=1;st.phase='wait';st.tradeAt=ci.t+tf;st.buf=[];
+  // সিঙ্গেল শুরু: আগের ক্যান্ডেলসহ ৪টা একটানা উল্টোপাল্টা হতে হবে
+  // গ্রিন-রেড-গ্রিন-রেড -> UP; রেড-গ্রিন-রেড-গ্রিন -> DOWN
+  if(b.length==4&&b[0]==-b[1]&&b[1]==-b[2]&&b[2]==-b[3]){
+   st.dir=b[2];st.step=1;st.phase='wait';st.tradeAt=ci.t+tf;st.buf=[];
    if(st.maxEver<1)st.maxEver=1}
   return ''}
  if(st.phase=='search'){
@@ -94,9 +101,11 @@ function feed(st,ci,tf,out){
  // wait: tradeAt ক্যান্ডেলটাই ট্রেড ক্যান্ডেল
  if(ci.t<st.tradeAt)return '';
  if(ci.col==st.dir){out.push({win:1,steps:st.step});
-  let me=st.maxEver;Object.assign(st,newState());st.lastT=ci.t;st.maxEver=me;return 'win'}
+  let me=st.maxEver;Object.assign(st,newState());st.lastT=ci.t;st.maxEver=me;
+  if(ci.col)st.buf=[ci.col];return 'win'}
  if(st.step>=5){out.push({win:0,steps:5});
-  let me=st.maxEver;Object.assign(st,newState());st.lastT=ci.t;st.maxEver=me;return 'loss'}
+  let me=st.maxEver;Object.assign(st,newState());st.lastT=ci.t;st.maxEver=me;
+  if(ci.col)st.buf=[ci.col];return 'loss'}
  st.step++;if(st.step>st.maxEver)st.maxEver=st.step;
  st.phase='search';st.tradeAt=0;return ''}
 function stats(cycles){let s={w:0,l:0,dist:[0,0,0,0,0,0],loss5:0,maxStep:0};
@@ -183,7 +192,7 @@ function U(){try{
   st.phase=='search'?'ধাপ '+st.step+'/5 · '+(dir>0?'UP ↑':'DOWN ↓')+' · '+(dir>0?'গ্রিন':'রেড')+' খুঁজছে':
   'ধাপ '+st.step+'/5 · '+(dir>0?'UP ↑':'DOWN ↓')+(isTradeNow?' · এই ক্যান্ডেলেই ট্রেড':' · ট্রেড আরো '+tradeIn+' ক্যান্ডেল পরে');
  ST8.style.color=dir>0?'lime':dir<0?'#f88':'#fff';
- VF.textContent='শেষ ৩ ক্যান্ডেল: '+done.slice(-3).map(c=>colName(c.col)).join(' · ');
+ VF.textContent='শেষ ৪ ক্যান্ডেল: '+done.slice(-4).map(c=>colName(c.col)).join(' · ');
  let distLine=s=>'1:'+s.dist[1]+' 2:'+s.dist[2]+' 3:'+s.dist[3]+
   ' 4:'+s.dist[4]+' 5:'+s.dist[5]+' · হার5:'+s.loss5;
  ST.textContent='উইন রেট · অতীত '+bt.w+'/'+bt.t+' '+pc(bt.w,bt.t)+
@@ -194,7 +203,7 @@ function U(){try{
  PR8.textContent=PR+' · গ্রিড প্যাটার্ন (ডেমো টেস্ট)';
  REP='qgrid রিপোর্ট · '+new Date().toLocaleString()+
   '\nপেয়ার: '+PR+' · timeframe: '+tfName+
-  '\nনিয়ম: রেড-গ্রিন-রেড -> পরের ক্যান্ডেলে UP, হারলে পরের গ্রিনের ৩ ক্যান্ডেল পরে আবার, ৫ ধাপ। উল্টো গ্রিন-রেড-গ্রিন -> DOWN।'+
+  '\nনিয়ম: সিঙ্গেল শুরু — গ্রিন-রেড-গ্রিন-রেড হলে পরের ক্যান্ডেলে UP, হারলে পরের গ্রিনের ৩ ক্যান্ডেল পরে আবার, ৫ ধাপ। উল্টো রেড-গ্রিন-রেড-গ্রিন হলে DOWN। প্যাটার্নের আগে একই রঙ থাকলে প্যাটার্ন নয়।'+
   '\nঅবস্থা: '+ST8.textContent+
   '\nলাইভ: '+lv.w+'/'+lv.t+' '+pc(lv.w,lv.t)+' · ধাপ '+distLine(lv)+
   ' · সর্বোচ্চ ধাপ '+liveMax+(db.cancelled?' · বাতিল '+db.cancelled:'')+
