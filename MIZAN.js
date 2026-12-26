@@ -1,70 +1,108 @@
-// qgrid — গ্রিড প্যাটার্ন লাইভ টেস্ট প্যানেল (2026-12-25)
-// নিয়ম (ব্যবহারকারীর সংশোধিত নিয়ম):
-//  সিঙ্গেল ক্যান্ডেল থেকে শুরু: রেড-গ্রিন-রেড ধরতে হলে প্রথম রেডের
-//  আগের ক্যান্ডেল গ্রিন হতে হবে (গ্রিন-রেড-গ্রিন-রেড); আগে রেড থাকলে
-//  প্যাটার্ন নয়। প্যাটার্ন হলে পরের ক্যান্ডেলেই ১ম ধাপ UP ট্রেড।
-//  হারলে এরপর প্রথম গ্রিন ক্যান্ডেল খোঁজা হয়; সেই গ্রিনের ৩ ক্যান্ডেল পরে
-//  ২য় ধাপ UP ট্রেড। আবার হারলে একইভাবে, সর্বোচ্চ ৫ ধাপ।
-//  উল্টো: গ্রিন-রেড-গ্রিন ধরতে হলে প্রথম গ্রিনের আগের ক্যান্ডেল রেড হতে
-//  হবে (রেড-গ্রিন-রেড-গ্রিন); আগে গ্রিন থাকলে প্যাটার্ন নয়। প্যাটার্ন হলে
-//  পরের ক্যান্ডেলে ১ম ধাপ DOWN, হারলে পরের
-//  প্রথম রেডের ৩ ক্যান্ডেল পরে আবার DOWN, সর্বোচ্চ ৫ ধাপ।
-//  জয়/হার ট্রেড ক্যান্ডেলের রঙে (সবুজ=UP জয়, লাল=DOWN জয়); doji জয় নয়,
-// ধাপ খরচ হয়। ৫ম ধাপও হারলে চক্র ১টা হার।
-// Overlapping: আগের চক্র চলার সময় নতুন প্যাটার্ন তৈরি হলেও সেটা আলাদা
-// স্বতন্ত্র চক্র হিসেবে গোনা হয়; একসাথে একাধিক চক্র চলতে পারে, একই
-// ক্যান্ডেলে একাধিক ট্রেডও হতে পারে (দুই দিকেই)।
-// Overlapping ব্যাকটেস্টে (OTC, 94% payout) চক্র জয় 97.0% হলেও টাকায় লস
-// (flat -159, doubling -289 একক) — edge পাওয়া যায়নি।
-// এই প্যানেল শুধু ডেমো লাইভ টেস্ট/গোনার জন্য, আসল টাকার সিগনাল নয়।
-// লাইভ লগ qgrid3 (overlapping নিয়মে ফ্রেশ, পুরনো লগ মেশে না)।
-// লাইভ হিসাব স্ক্রিপ্ট চালু/রিসেটের পরে শেষ-হওয়া ক্যান্ডেল থেকে; অতীত
-// লোড হওয়া ক্যান্ডেলে একই নিয়ম চালিয়ে। রিসেটে অতীত মোছে না।
-// আলাদা ফাইল/বুকমার্কে রাখলে qtick চেইন প্যানেল অক্ষত থাকে।
+// qtm — টিক মেট্রিকস লাইভ টেস্ট প্যানেল (2026-12-26)
+// Quotex ডেটায় আসল লট/ভলিউম নেই; এখানে সব সংখ্যা টিকের, লটের নয়।
+// বায়ার টিক = আগের টিকের চেয়ে দাম উপরে, সেলার = নিচে, সমান হলে আগের রঙ।
+// প্রতি ক্যান্ডেলের উপরে বায়ার সংখ্যা (সবুজ), নিচে সেলার সংখ্যা (লাল);
+// শেষ হওয়া ক্যান্ডেলের সংখ্যা শেষ ২০টা পর্যন্ত লেখা থাকে, localStorage-এ
+// জমা থাকে বলে রিলোডের পরেও থাকে। প্যানেল চালুর আগের ক্যান্ডেলের সংখ্যা
+// sampled (আসল টিক নয়) — ধূসর রঙে দেখায়।
+// প্রতিটা মেট্রিকের অনুপাত দেখায়: টিকের গতি ও গড়ের তুলনায় অনুপাত,
+// বায়ার অনুপাত, শোষণ অনুপাত (টিক ÷ আগের মাঝারি টিক) ও বডি/রেঞ্জ,
+// ডাইভারজেন্স অনুপাত (বায়ার-সেলার)÷মোট, প্রথম ১৫সে (5m-এ ৭৫সে) চাপের
+// অনুপাত, টিক-গড় দামের বিচ্যুতির অনুপাত, বেশি টিকের দামের অংশ।
+// আগে থেকে ঘোষিত ৪টা নিয়মের লাইভ কাউন্টার, পরের ক্যান্ডেলের রঙে জয়/হার,
+// doji গোনা হয় না। প্রতিটার রায় ২০০ সিগনালে; তার আগে প্রমাণ নয়।
+//  ১ অনুপাত: বায়ার অনুপাত >=60% হলে UP, <=40% হলে DOWN (একই দিকে)
+//  ২ শোষণ: টিক আগের মাঝারির >=1.5 গুণ, বডি/রেঞ্জ <=30%, এক পক্ষ >=55%
+//     হলে সেই পক্ষের উল্টো দিকে
+//  ৩ প্রথম১৫: প্রথম অংশের বায়ার অনুপাত >=60% UP, <=40% DOWN
+//  ৪ ডাইভারজেন্স: সবুজ ক্যান্ডেলে বায়ার অনুপাত <45% হলে DOWN,
+//     লাল ক্যান্ডেলে >55% হলে UP
+// ট্রিগার শুধু প্যানেল খোলা অবস্থায় পুরো দেখা, যথেষ্ট টিকওয়ালা
+// (1m >=30, 5m >=50) শেষ-হওয়া ক্যান্ডেল থেকে। অর্ধেক সেকেন্ড পরপর
+// দেখায় মাঝখানে উল্টে যাওয়া টিক মিস হতে পারে।
+// লাইভ লগ qtm1 (1m) / qtm1-5m (5m), পেয়ার অনুযায়ী আলাদা।
+// ড্যাশবোর্ড উপরের বার ধরে ডানে-বামে-উপরে-নিচে-কোণাকুণি টানা যায়,
+// জায়গা মনে থাকে (qtm-pos); মিনিমাইজে অ্যানিমেশনসহ বৃত্ত হয়, বৃত্তটাও
+// টানা যায় (qtm-minpos), ট্যাপে খোলে, গণনা চলতেই থাকে।
+// ডেমো লাইভ টেস্টের জন্য, আসল টাকার সিগনাল নয়।
 (()=>{try{
-let{max:A,min:Z,abs:B,floor:F}=Math,D=document,W=innerWidth*.96-10|0,H=innerHeight*.42-20|0,d=D.createElement('div');
-D.getElementById('qgrid')?.remove();D.getElementById('qgridmin')?.remove();D.getElementById('qgridstyle')?.remove();d.id='qgrid';
-d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:1px solid #fc8;font:13px Arial;touch-action:none;width:'+(W+2)+'px';
-d.innerHTML='<b id=gi style="font-size:19px">WAIT</b> <button id=gauto style="font-size:14px;padding:2px 8px">অটো</button> <button id=g1 style="font-size:14px;padding:2px 8px">1m</button> <button id=g5 style="font-size:14px;padding:2px 8px">5m</button>'
-+'<span id=gt style="float:right;color:#ff0;font-size:16px;font-weight:bold">--</span><button id=gx style=float:right>x</button><button id=gr style="float:right;font-size:14px;padding:2px 8px">রিসেট</button><button id=gmin style="float:right;font-size:16px;padding:2px 9px" title="মিনিমাইজ">—</button>'
-+'<div id=gstate style="font-size:16px;font-weight:bold;padding:2px 0"></div>'
-+'<div id=gverify style="font-size:14px;color:#ccc;padding:1px 0"></div>'
-+'<div id=gs style="font-size:14px;color:#ff0;font-weight:bold;padding:2px 0;white-space:pre-line;line-height:1.35"></div>'
-+'<div style="font-size:13px;padding:1px 0"><span id=gpair style="color:#8ef"></span><button id=grep style="float:right;font-size:13px;padding:2px 8px">রিপোর্ট কপি</button></div><canvas id=gc width='+W+' height='+H+' style=display:block>';
+let{max:A,min:Z,abs:B,floor:F}=Math,D=document,W=innerWidth*.96-10|0,H=innerHeight*.40-20|0,d=D.createElement('div');
+D.getElementById('qtm')?.remove();D.getElementById('qtmmin')?.remove();D.getElementById('qtmstyle')?.remove();d.id='qtm';
+d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:1px solid #9fd8a8;font:13px Arial;touch-action:none;width:'+(W+2)+'px';
+d.innerHTML='<div id=tdrag style="background:#063;color:#fff;text-align:center;font-size:15px;font-weight:bold;padding:7px 0;touch-action:none;user-select:none;-webkit-user-select:none;cursor:move">✥ এখানে ধরে ৪ দিকে টানো ← ↑ ↓ →</div>'
++'<b id=ti style="font-size:19px">টিক মেট্রিকস</b> <button id=tauto style="font-size:14px;padding:2px 8px">অটো</button> <button id=t1 style="font-size:14px;padding:2px 8px">1m</button> <button id=t5 style="font-size:14px;padding:2px 8px">5m</button>'
++'<span id=tt style="float:right;color:#ff0;font-size:16px;font-weight:bold">--</span><button id=tx style=float:right>x</button><button id=tr style="float:right;font-size:14px;padding:2px 8px">রিসেট</button><button id=tmin style="float:right;font-size:16px;padding:2px 9px" title="মিনিমাইজ">—</button>'
++'<div id=tm1 style="font-size:15px;font-weight:bold;padding:2px 0;line-height:1.4"></div>'
++'<div id=tm2 style="font-size:15px;padding:1px 0;line-height:1.4;color:#cfe"></div>'
++'<div id=tverify style="font-size:14px;color:#ccc;padding:1px 0"></div>'
++'<div id=tcnt style="font-size:15px;color:#ff0;font-weight:bold;padding:2px 0;white-space:pre-line;line-height:1.4"></div>'
++'<div style="font-size:13px;padding:1px 0"><span id=tpair style="color:#8ef"></span><button id=trep style="float:right;font-size:13px;padding:2px 8px">রিপোর্ট কপি</button></div><canvas id=tc width='+W+' height='+H+' style=display:block>';
 D.body.append(d);
-let c=d.children,I=c[0],BA=c[1],B1=c[2],B5=c[3],T=c[4],ST8=c[8],VF=c[9],ST=c[10],PR8=c[11].children[0],RP=c[11].children[1],x=c[12].getContext('2d'),
-S,Y,PF,j,K='',L=[],n=0,R,CM=0,NOW=0,PR='',TF=60,MAN=0,REP='qgrid রিপোর্ট · এখনো ডাটা আসেনি',
-E=s=>I.textContent=s,V=setInterval(U,500);
-c[5].onclick=()=>{clearInterval(V);d.remove();MB.remove()};
-c[6].onclick=()=>{if(PR&&confirm(PR+' '+(TF==300?'5m':'1m')+
- ' গ্রিড লাইভ হিসাব মুছে এখন থেকে ফ্রেশ শুরু করবে?')){
- localStorage.setItem(key(PR,TF),JSON.stringify(newLog(NOW,CM-TF)));U()}};
-let QS=D.createElement('style');QS.id='qgridstyle';
-QS.textContent='@keyframes qgPulse{0%{box-shadow:0 0 0 0 currentColor;transform:scale(1)}'+
+let q=id=>d.querySelector('#'+id),I=q('ti'),BA=q('tauto'),B1=q('t1'),B5=q('t5'),T=q('tt'),BX=q('tx'),BR=q('tr'),BM=q('tmin'),DR=q('tdrag'),M1=q('tm1'),M2=q('tm2'),VF=q('tverify'),CNT=q('tcnt'),PR8=q('tpair'),RP=q('trep'),x=q('tc').getContext('2d'),
+S,Y,PF,j,K='',L=[],n=0,R,CM=0,NOW=0,PR='',TF=60,MAN=0,REP='qtm রিপোর্ট · এখনো ডাটা আসেনি',
+SESS={},E=s=>I.textContent=s,V=setInterval(U,500);
+BX.onclick=()=>{clearInterval(V);d.remove();MB.remove()};
+BR.onclick=()=>{if(PR&&confirm(PR+' '+(TF==300?'5m':'1m')+
+ ' টিক মেট্রিকস লাইভ হিসাব মুছে এখন থেকে ফ্রেশ শুরু করবে?')){
+ localStorage.setItem(key(PR,TF),JSON.stringify(newLog(NOW,CM,TF)));U()}};
+let QS=D.createElement('style');QS.id='qtmstyle';
+QS.textContent='@keyframes qtPulse{0%{box-shadow:0 0 0 0 currentColor;transform:scale(1)}'+
  '50%{box-shadow:0 0 18px 4px currentColor;transform:scale(1.07)}'+
  '100%{box-shadow:0 0 0 0 currentColor;transform:scale(1)}}'+
- '@keyframes qgPop{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}'+
- '@keyframes qgIn{0%{opacity:0;transform:scale(.96)}100%{opacity:1;transform:scale(1)}}';
+ '@keyframes qtPop{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}'+
+ '@keyframes qtIn{0%{opacity:0;transform:scale(.96)}100%{opacity:1;transform:scale(1)}}';
 D.body.append(QS);
-let MB=D.createElement('div');MB.id='qgridmin';MB.textContent='গ্রিড';
+let MB=D.createElement('div');MB.id='qtmmin';MB.textContent='টিক';
 MB.style.cssText='position:fixed;right:14px;bottom:90px;width:56px;height:56px;border-radius:50%;'+
- 'background:#000;color:#fc8;border:2px solid #fc8;font:bold 15px Arial;display:none;'+
- 'align-items:center;justify-content:center;z-index:100000;touch-action:none;text-align:center;line-height:56px;transition:color .3s,border-color .3s';
+ 'background:#000;color:#9fd8a8;border:2px solid #9fd8a8;font:bold 15px Arial;display:none;'+
+ 'align-items:center;justify-content:center;z-index:100000;touch-action:none;text-align:center;line-height:56px';
 D.body.append(MB);
-let mDrag=null,mMoved=0;
-MB.ontouchstart=e=>{let t=e.touches[0],r=MB.getBoundingClientRect();
- mDrag=[t.clientX-r.left,t.clientY-r.top,t.clientX,t.clientY];mMoved=0};
-MB.ontouchmove=e=>{if(mDrag){let t=e.touches[0];
- MB.style.left=(t.clientX-mDrag[0])+'px';MB.style.top=(t.clientY-mDrag[1])+'px';
- MB.style.right='auto';MB.style.bottom='auto';
- mMoved=Math.max(mMoved,Math.abs(t.clientX-mDrag[2])+Math.abs(t.clientY-mDrag[3]));e.preventDefault()}};
-let reopen=()=>{MB.style.display='none';d.style.display='block';
- d.style.animation='none';void d.offsetWidth;d.style.animation='qgIn .25s ease'};
-MB.ontouchend=()=>{if(mDrag&&mMoved<10)reopen();mDrag=null};
-MB.onclick=()=>{if(mMoved<10)reopen()};
-c[7].onclick=()=>{d.style.display='none';MB.style.display='flex';
+let clamp=(v,a,b)=>A(a,Z(b,v));
+function clampPanel(){let w=d.getBoundingClientRect().width||W+2,
+ lv=parseFloat(d.style.left),tv=parseFloat(d.style.top);
+ d.style.left=clamp(isFinite(lv)?lv:4,-(w-80),innerWidth-80)+'px';
+ d.style.top=clamp(isFinite(tv)?tv:8,0,A(0,innerHeight-46))+'px'}
+function clampMB(){if(!MB.style.left)return;
+ let lv=parseFloat(MB.style.left),tv=parseFloat(MB.style.top);
+ MB.style.left=clamp(isFinite(lv)?lv:4,4,A(4,innerWidth-60))+'px';
+ MB.style.top=clamp(isFinite(tv)?tv:4,4,A(4,innerHeight-60))+'px';
+ MB.style.right='auto';MB.style.bottom='auto'}
+function savePos(k,el){try{localStorage.setItem(k,JSON.stringify(
+ [parseFloat(el.style.left)||4,parseFloat(el.style.top)||8]))}catch(_){}}
+function loadPos(k,el){try{let v=JSON.parse(localStorage.getItem(k));
+ if(v&&isFinite(v[0])&&isFinite(v[1])){el.style.left=v[0]+'px';el.style.top=v[1]+'px';
+  el.style.right='auto';el.style.bottom='auto'}}catch(_){}}
+loadPos('qtm-pos',d);clampPanel();loadPos('qtm-minpos',MB);clampMB();
+// যেকোনো দিকে টানা: ড্র্যাগ বার ও বৃত্ত দুটোতেই, ট্যাপ আর টানা আলাদা
+function makeDrag(el,tgt,clampFn,saveKey,onTap){let dg=null;
+ el.addEventListener('pointerdown',e=>{let r=tgt.getBoundingClientRect();
+  if(!tgt.style.left){tgt.style.left=r.left+'px';tgt.style.top=r.top+'px';
+   tgt.style.right='auto';tgt.style.bottom='auto'}
+  dg={id:e.pointerId,x:e.clientX,y:e.clientY,
+   l:parseFloat(tgt.style.left)||r.left,t:parseFloat(tgt.style.top)||r.top,moved:0};
+  try{el.setPointerCapture(e.pointerId)}catch(_){}
+  e.preventDefault()});
+ el.addEventListener('pointermove',e=>{if(!dg||e.pointerId!=dg.id)return;
+  let dx=e.clientX-dg.x,dy=e.clientY-dg.y;
+  dg.moved=A(dg.moved,B(dx)+B(dy));
+  tgt.style.left=(dg.l+dx)+'px';tgt.style.top=(dg.t+dy)+'px';clampFn();
+  e.preventDefault()});
+ let end=e=>{if(!dg||e.pointerId!=dg.id)return;
+  let tap=dg.moved<10;dg=null;clampFn();savePos(saveKey,tgt);
+  if(tap&&onTap)onTap()};
+ el.addEventListener('pointerup',end);
+ el.addEventListener('pointercancel',end)}
+let reopen=()=>{MB.style.display='none';d.style.display='block';clampPanel();
+ d.style.animation='none';void d.offsetWidth;d.style.animation='qtIn .25s ease'};
+makeDrag(DR,d,clampPanel,'qtm-pos',null);
+makeDrag(MB,MB,clampMB,'qtm-minpos',reopen);
+addEventListener('resize',()=>{clampPanel();clampMB()});
+BM.onclick=()=>{d.style.display='none';MB.style.display='flex';
+ if(!MB.style.left){let r=MB.getBoundingClientRect();
+  MB.style.left=r.left+'px';MB.style.top=r.top+'px'}
+ clampMB();savePos('qtm-minpos',MB);
  MB.style.animation='none';void MB.offsetWidth;
- MB.style.animation='qgPop .3s ease,qgPulse 1.6s ease-in-out .3s infinite'};
+ MB.style.animation='qtPop .3s ease,qtPulse 1.6s ease-in-out .3s infinite'};
 BA.onclick=()=>{MAN=0;U()};B1.onclick=()=>{MAN=60;U()};B5.onclick=()=>{MAN=300;U()};
 RP.onclick=()=>{
  let done=()=>{RP.textContent='কপি হয়েছে ✓';
@@ -75,46 +113,41 @@ RP.onclick=()=>{
  if(navigator.clipboard&&navigator.clipboard.writeText)
   navigator.clipboard.writeText(REP).then(done,fallback);
  else fallback()};
-d.ontouchstart=e=>{let t=e.touches[0],r=d.getBoundingClientRect();
- if(e.target.tagName!='BUTTON')R=[t.clientX-r.left,t.clientY-r.top]};
-d.ontouchmove=e=>{if(R){let t=e.touches[0];d.style.left=t.clientX-R[0]+'px';
- d.style.top=t.clientY-R[1]+'px';e.preventDefault()}};
-d.ontouchend=()=>R=0;
-function key(m,tf){return tf==300?'qgrid3-5m:'+m:'qgrid3:'+m}
-function newState(){return{buf:[],active:[],lastT:0,maxEver:0}}
-function newLog(s,last){return{s:s,last:last,cycles:[],state:newState(),cancelled:0,maxStep:0}}
-// একটা শেষ-হওয়া ক্যান্ডেল {t,col} খাওয়াও; শেষ হওয়া চক্র out-এ {win,steps,dir}
-// ফেরত: gap-এ বাতিল হওয়া চলতি চক্রের সংখ্যা। Overlapping: প্রতিটা
-// সিঙ্গেল-শুরু প্যাটার্ন আলাদা চক্র, আগের চক্র চললেও নতুনটা শুরু হয়।
-function feed(st,ci,tf,out){
- if(st.lastT&&ci.t-st.lastT!=tf){let n=st.active.length,me=st.maxEver;
-  Object.assign(st,newState());st.lastT=ci.t;st.maxEver=me;
-  if(ci.col)st.buf=[ci.col];return n}
- st.lastT=ci.t;
- let keep=[];
- for(let a of st.active){
-  if(a.phase=='search'){
-   if(ci.col==a.dir){a.phase='wait';a.tradeAt=ci.t+3*tf}
-   keep.push(a)}
-  else if(ci.t>=a.tradeAt){
-   if(ci.col==a.dir)out.push({win:1,steps:a.step,dir:a.dir});
-   else if(a.step>=5)out.push({win:0,steps:5,dir:a.dir});
-   else{a.step++;if(a.step>st.maxEver)st.maxEver=a.step;
-    a.phase='search';a.tradeAt=0;keep.push(a)}}
-  else keep.push(a)}
- st.active=keep;
- if(!ci.col){st.buf=[];return 0}
- st.buf.push(ci.col);if(st.buf.length>4)st.buf.shift();
- let b=st.buf;
- // সিঙ্গেল শুরু: আগের ক্যান্ডেলসহ ৪টা একটানা উল্টোপাল্টা হতে হবে
- // গ্রিন-রেড-গ্রিন-রেড -> UP; রেড-গ্রিন-রেড-গ্রিন -> DOWN
- if(b.length==4&&b[0]==-b[1]&&b[1]==-b[2]&&b[2]==-b[3]&&st.active.length<100){
-  st.active.push({dir:b[2],step:1,phase:'wait',tradeAt:ci.t+tf});
-  if(st.maxEver<1)st.maxEver=1}
- return 0}
-function stats(cycles){let s={w:0,l:0,dist:[0,0,0,0,0,0],loss5:0,maxStep:0};
- cycles.forEach(cy=>{if(cy.win){s.w++;s.dist[cy.steps]++}else{s.l++;s.loss5++}
-  if(cy.steps>s.maxStep)s.maxStep=cy.steps});s.t=s.w+s.l;return s}
+function key(m,tf){return tf==300?'qtm1-5m:'+m:'qtm1:'+m}
+function newLog(s,cm,tf){return{s:s,last:cm-tf,firstFull:cm+tf,
+ cnt:{ratio:[0,0],absorb:[0,0],first15:[0,0],diverg:[0,0]},
+ pend:[],prevNs:[],labels:{},cancelled:0}}
+let median=a=>{if(!a.length)return 0;let b=[...a].sort((p,q)=>p-q);
+ return b.length%2?b[b.length>>1]:(b[b.length/2-1]+b[b.length/2])/2};
+// একটা ক্যান্ডেলের মেট্রিক ও অনুপাত। c={time,o,h,l,c,col,g,r,p:[[t,v]..]}
+// prevNs = আগের শেষ-হওয়া লাইভ ক্যান্ডেলগুলোর মোট টিক (শেষ ১০টা)
+function metrics(c,prevNs,tf){
+ let tot=c.g+c.r,ratio=tot?c.g/tot:0,range=c.h-c.l,body=B(c.c-c.o),
+  win=tf/4,fg=0,fr=0,prev=null,z=1,sum=0,mode={},modeP=null,modeN=0;
+ c.p.forEach(q=>{let v=q[1];sum+=v;
+  if(prev!=null)v>prev?z=1:v<prev&&(z=0);
+  if(q[0]<c.time+win)z?fg++:fr++;
+  prev=v;let kk=v.toFixed(8);mode[kk]=(mode[kk]||0)+1;
+  if(mode[kk]>modeN){modeN=mode[kk];modeP=v}});
+ let ftot=fg+fr,med=median(prevNs),twap=c.p.length?sum/c.p.length:c.c;
+ return{tot:tot,ratio:ratio,delta:tot?(c.g-c.r)/tot:0,
+  speed:tot/tf,medN:med,absorbRatio:med?tot/med:0,
+  bodyRatio:range?body/range:0,
+  firstRatio:ftot?fg/ftot:null,firstN:ftot,
+  twap:twap,twapDev:range?(twap-c.o)/range:0,
+  modeP:modeP,modeShare:c.p.length?modeN/c.p.length:0,
+  absorb:prevNs.length>=5&&med>0&&tot>=1.5*med&&range>0&&body/range<=0.3&&(ratio>=0.55||ratio<=0.45),
+  diverg:(c.col>0&&tot&&ratio<0.45)||(c.col<0&&tot&&ratio>0.55)}}
+// ঘোষিত নিয়ম: মেট্রিক থেকে পরের ক্যান্ডেলের দিকের সিগনাল তালিকা
+function signals(m,col){
+ let out=[];
+ if(m.tot&&m.ratio>=0.60)out.push({rule:'ratio',dir:1});
+ else if(m.tot&&m.ratio<=0.40)out.push({rule:'ratio',dir:-1});
+ if(m.absorb)out.push({rule:'absorb',dir:m.ratio>=0.55?-1:1});
+ if(m.firstRatio!=null&&m.firstN>=5&&m.firstRatio>=0.60)out.push({rule:'first15',dir:1});
+ else if(m.firstRatio!=null&&m.firstN>=5&&m.firstRatio<=0.40)out.push({rule:'first15',dir:-1});
+ if(m.diverg)out.push({rule:'diverg',dir:col>0?-1:1});
+ return out}
 function parseTF(v){if(v==null)return 0;
  if(typeof v=='number'){if(v==60||v==1)return 60;if(v==300||v==5)return 300;return 0}
  let s=String(v).trim().toLowerCase();
@@ -141,102 +174,113 @@ function G(){let r=D.querySelector('#graph');if(!r)return;
       if(s?.getState)return s;
       if(v?.getState)return v}}}}}}
 let pc=(w,t)=>t?Math.round(w/t*100)+'%':'-';
+let p1=v=>Math.round(v*100)+'%';
 let colName=c=>c>0?'সবুজ':c<0?'লাল':'doji';
+let RULES=[['ratio','অনুপাত৬০'],['absorb','শোষণ'],['first15','প্রথম১৫'],['diverg','ডাইভারজেন্স']];
 function U(){try{
  if(++n%4<1||!S)S=G()||S;if(!S)return E('NO STORE');
  let t=S.getState(),g=t.chartSettings.chartById.graph,m=Y||g.symbol,h=g.historyPoints,q=t.quotes.quoteBySymbol[m];
  if(!m||!h||!q)return E('NO DATA');
  if(j!=m){j=m;L=[];K=''}PR=m;
  TF=MAN||findTF(g,2)||findTF(t.chartSettings,2)||PF||60;
- let tf=TF,tfName=tf==300?'5m':'1m';
+ let tf=TF,tfName=tf==300?'5m':'1m',minN=tf==300?50:30;
  [BA,B1,B5].forEach((b,i)=>{let on=(i==0&&!MAN)||(i==1&&MAN==60)||(i==2&&MAN==300);
   b.style.background=on?'lime':'#222';b.style.color=on?'#000':'#fff'});
  let a=q.time>1e11?q.time/1000:+q.time,rem=tf-(F(a)%tf),k=a+'_'+q.price,O={},e={};NOW=a;
  CM=F(a/tf)*tf;
+ if(!SESS[tf])SESS[tf]=CM+tf;
  T.textContent=F(rem/60)+':'+((rem%60)<10?'0':'')+(rem%60);
- if(k!=K){K=k;L.push({time:a,value:+q.price})}
+ if(k!=K){K=k;L.push({time:a,value:+q.price});
+  if(L.length>20000)L=L.slice(-10000)}
  h.concat(L).forEach(p=>{let t=p.time>1e11?p.time/1000:+p.time,v=+p.value;
   if(!isFinite(t+v)||v<=0||e[t+'_'+v])return;e[t+'_'+v]=1;
-  let kk=F(t/tf)*tf,c=O[kk]||(O[kk]={time:kk,o:v,h:v,l:v,c:v,p:[]});
+  let kk=F(t/tf)*tf,c=O[kk]||(O[kk]={time:kk,o:v,h:v,l:v,c:v,p:[],g:0,r:0});
   c.h=A(c.h,v);c.l=Z(c.l,v);c.p.push([t,v])});
- let b=Object.values(O).sort((a,c)=>a.time-c.time);
+ let b=Object.values(O).sort((a,c)=>a.time-c.time),pPrev=null,z=1;
  b.forEach((c,i)=>{c.p.sort((a,b)=>a[0]-b[0]);c.c=c.p[c.p.length-1][1];
   c.o=i?b[i-1].c:c.p[0][1];c.h=A(c.h,c.o,c.c);c.l=Z(c.l,c.o,c.c);
-  c.col=c.c>c.o?1:c.c<c.o?-1:0});
- let done=b.filter(c=>c.time<CM),prev=done[done.length-1];
- // অতীত: লোড হওয়া ক্যান্ডেলে একই নিয়ম
- let pastState=newState(),pastCycles=[],pastCancel=0;
- done.forEach(c=>{pastCancel+=feed(pastState,{t:c.time,col:c.col},tf,pastCycles)});
- let bt=stats(pastCycles);
- // লাইভ: আলাদা লগ, চালু/রিসেটের পরের ক্যান্ডেল থেকে
+  c.col=c.c>c.o?1:c.c<c.o?-1:0;
+  c.p.forEach(q=>{let v=q[1];if(pPrev!=null)v>pPrev?z=1:v<pPrev&&(z=0);
+   z?c.g++:c.r++;pPrev=v})});
+ let done=b.filter(c=>c.time<CM),prev=done[done.length-1],
+  cur=b.find(c=>c.time==CM)||b[b.length-1];
  let db;try{db=JSON.parse(localStorage.getItem(key(m,tf)))}catch(_){}
- if(!db||!db.cycles||!db.state||!Array.isArray(db.state.active)){db=newLog(a,CM-tf);
+ if(!db||!db.cnt||!db.labels){db=newLog(a,CM,tf);
   localStorage.setItem(key(m,tf),JSON.stringify(db))}
+ // শেষ হওয়া ক্যান্ডেল একবারই প্রসেস: ঝুলন্ত সিগনালের ফল, লেবেল জমা, নতুন ট্রিগার
  if(prev&&prev.time>db.last){
-  if(prev.time-db.last>tf){
-   db.cancelled+=db.state.active.length;
-   let me=db.state.maxEver;db.state=newState();db.state.maxEver=me;db.state.lastT=prev.time;
-   if(prev.col)db.state.buf=[prev.col];
-  }else db.cancelled+=feed(db.state,{t:prev.time,col:prev.col},tf,db.cycles);
+  let gap=prev.time-db.last>tf;
+  if(gap){db.cancelled+=db.pend.length;db.pend=[]}
+  else{
+   db.pend=db.pend.filter(pd=>{
+    if(pd.forTime!=prev.time)return true;
+    if(prev.col){db.cnt[pd.rule][1]++;
+     if(prev.col==pd.dir)db.cnt[pd.rule][0]++}
+    return false});
+   let pm=metrics(prev,db.prevNs,tf),full=prev.time>=A(db.firstFull,SESS[tf]);
+   if(full&&pm.tot>=minN){
+    db.labels[prev.time]=[prev.g,prev.r];
+    signals(pm,prev.col).forEach(sg=>
+     db.pend.push({rule:sg.rule,dir:sg.dir,forTime:prev.time+tf}));
+    db.prevNs.push(pm.tot);if(db.prevNs.length>10)db.prevNs.shift()}
+  }
   db.last=prev.time;
-  if(db.state.maxEver>db.maxStep)db.maxStep=db.state.maxEver;
+  let lk=Object.keys(db.labels).sort();
+  while(lk.length>60)delete db.labels[lk.shift()];
   localStorage.setItem(key(m,tf),JSON.stringify(db))}
- let lv=stats(db.cycles),st=db.state,act=st.active||[];
- let liveMax=A(db.maxStep||0,lv.maxStep,st.maxEver||0,...act.map(a=>a.step));
- let waits=act.filter(a=>a.phase=='wait')
-  .map(a=>({dir:a.dir,step:a.step,in:A(0,Math.round((a.tradeAt-CM)/tf))}))
-  .sort((p,q)=>p.in-q.in||q.dir-p.dir);
- let nowTrades=waits.filter(a=>a.in==0),searching=act.filter(a=>a.phase=='search');
- let hasUp=nowTrades.some(a=>a.dir>0),hasDown=nowTrades.some(a=>a.dir<0);
- let tradeList=list=>list.map(a=>(a.dir>0?'UP ↑':'DOWN ↓')+' ধাপ'+a.step).join(', ');
- E((nowTrades.length?(hasUp&&hasDown?'UP↑ DOWN↓':hasUp?'UP ↑':'DOWN ↓'):'WAIT')+'  '+tfName);
- I.style.color=hasUp&&hasDown?'#ff0':hasUp?'lime':hasDown?'#f88':'#fff';
- let mbState=nowTrades.length?(hasUp&&hasDown?'UP+DOWN':hasUp?'UP ↑':'DOWN ↓'):'গ্রিড';
- if(MB.textContent!=mbState){MB.textContent=mbState;
-  MB.style.color=hasUp&&hasDown?'#ff0':hasUp?'lime':hasDown?'#f66':'#fc8';
-  MB.style.borderColor=MB.style.color}
- ST8.textContent=!act.length?'প্যাটার্ন খুঁজছে (রেড-গ্রিন-রেড / গ্রিন-রেড-গ্রিন)':
-  'চলতি চক্র '+act.length+'টা · '+(nowTrades.length?
-   'এই ক্যান্ডেলে ট্রেড: '+tradeList(nowTrades):
-   waits.length?'পরের ট্রেড '+waits[0].in+' ক্যান্ডেল পরে: '+
-    tradeList(waits.filter(a=>a.in==waits[0].in)):
-   'রঙ খুঁজছে '+searching.length+'টা')+
-  (searching.length&&(nowTrades.length||waits.length)?
-   ' · রঙ খুঁজছে '+searching.length+'টা':'');
- ST8.style.color=hasUp&&hasDown?'#ff0':hasUp?'lime':hasDown?'#f88':'#fff';
- VF.textContent='শেষ ৪ ক্যান্ডেল: '+done.slice(-4).map(c=>colName(c.col)).join(' · ');
- let distLine=s=>'1:'+s.dist[1]+' 2:'+s.dist[2]+' 3:'+s.dist[3]+
-  ' 4:'+s.dist[4]+' 5:'+s.dist[5]+' · হার5:'+s.loss5;
- ST.textContent='উইন রেট · অতীত '+bt.w+'/'+bt.t+' '+pc(bt.w,bt.t)+
-  ' · লাইভ '+lv.w+'/'+lv.t+' '+pc(lv.w,lv.t)+
-  '\nঅতীত ধাপ '+distLine(bt)+
-  '\nলাইভ ধাপ '+distLine(lv)+' · সর্বোচ্চ ধাপ '+liveMax+
+ let cm=cur?metrics(cur,db.prevNs,tf):null;
+ let avgSpeed=db.prevNs.length?median(db.prevNs)/tf:0;
+ let last10=L.filter(p=>p.time>a-10).length,curSpeed=last10/10;
+ E('টিক মেট্রিকস  '+tfName);
+ if(cm){
+  M1.textContent='চলতি ক্যান্ডেল · বায়ার '+cur.g+' · সেলার '+cur.r+
+   ' · বায়ার অনুপাত '+p1(cm.ratio)+
+   '\nগতি '+curSpeed.toFixed(1)+'/সে · গড়ের অনুপাত '+
+   (avgSpeed?(curSpeed/avgSpeed).toFixed(2)+'x':'-')+
+   ' · ডেল্টা অনুপাত '+(cm.delta>=0?'+':'')+p1(cm.delta);
+  M2.textContent='শোষণ অনুপাত '+(cm.medN?cm.absorbRatio.toFixed(2)+'x':'-')+
+   ' · বডি/রেঞ্জ '+p1(cm.bodyRatio)+(cm.absorb?' · শোষণ হ্যাঁ':'')+
+   (cm.diverg?' · ডাইভারজেন্স হ্যাঁ':'')+
+   '\nপ্রথম '+(tf==300?'৭৫':'১৫')+'সে চাপ অনুপাত '+
+   (cm.firstRatio==null?'-':p1(cm.firstRatio))+
+   ' · টিক-গড় বিচ্যুতি '+(cm.twapDev>=0?'+':'')+p1(cm.twapDev)+
+   ' · বেশি টিকের দাম '+(cm.modeP==null?'-':cm.modeP)+
+   ' ('+p1(cm.modeShare)+')'}
+ VF.textContent=prev?'আগের ক্যান্ডেল · বায়ার '+prev.g+' · সেলার '+prev.r+
+  ' · পার্থক্য '+B(prev.g-prev.r)+' · বায়ার অনুপাত '+
+  p1(prev.g+prev.r?prev.g/(prev.g+prev.r):0):'আগের ক্যান্ডেল -';
+ CNT.textContent=RULES.map(r=>r[1]+' '+db.cnt[r[0]][0]+'/'+db.cnt[r[0]][1]+
+  ' '+pc(db.cnt[r[0]][0],db.cnt[r[0]][1])).join(' · ')+
+  '\nলক্ষ্য প্রতিটা ২০০ সিগনাল · ব্রেক-ইভেন 90% পেআউটে 52.6%'+
   (db.cancelled?' · বাতিল '+db.cancelled:'');
- PR8.textContent=PR+' · গ্রিড প্যাটার্ন (ডেমো টেস্ট)';
- REP='qgrid রিপোর্ট · '+new Date().toLocaleString()+
+ PR8.textContent=PR+' · টিক মেট্রিকস (টিক, লট নয় · ডেমো টেস্ট)';
+ REP='qtm রিপোর্ট · '+new Date().toLocaleString()+
   '\nপেয়ার: '+PR+' · timeframe: '+tfName+
-  '\nনিয়ম: সিঙ্গেল শুরু — গ্রিন-রেড-গ্রিন-রেড হলে পরের ক্যান্ডেলে UP, হারলে পরের গ্রিনের ৩ ক্যান্ডেল পরে আবার, ৫ ধাপ। উল্টো রেড-গ্রিন-রেড-গ্রিন হলে DOWN। প্যাটার্নের আগে একই রঙ থাকলে প্যাটার্ন নয়। আগের চক্র চললেও নতুন প্যাটার্ন আলাদা চক্রে গোনা হয় (overlapping)।'+
-  '\nঅবস্থা: '+ST8.textContent+
-  (act.length?'\nচলতি চক্র: '+act.map(a=>(a.dir>0?'UP':'DOWN')+' ধাপ'+a.step+' '+
-   (a.phase=='search'?(a.dir>0?'গ্রিন':'রেড')+' খুঁজছে':
-    Math.round((a.tradeAt-CM)/tf)<=0?'এই ক্যান্ডেলে ট্রেড':
-    'ট্রেড আরো '+Math.round((a.tradeAt-CM)/tf)+' ক্যান্ডেল পরে')).join(' · '):'')+
-  '\nলাইভ: '+lv.w+'/'+lv.t+' '+pc(lv.w,lv.t)+' · ধাপ '+distLine(lv)+
-  ' · সর্বোচ্চ ধাপ '+liveMax+(db.cancelled?' · বাতিল '+db.cancelled:'')+
-  '\nঅতীত: '+bt.w+'/'+bt.t+' '+pc(bt.w,bt.t)+' · ধাপ '+distLine(bt)+
-  '\nনোট: ব্যাকটেস্টে edge পাওয়া যায়নি; ৫ ধাপে ভাগ্যেও চক্র জয় প্রায় 97% হয়, ধাপের বণ্টন আর টাকার হিসাবই আসল।';
+  '\nনোট: সংখ্যাগুলো টিকের, আসল লট/ভলিউম Quotex ডেটায় নেই।'+
+  '\n'+M1.textContent+'\n'+M2.textContent+'\n'+VF.textContent+
+  '\nশেষ ক্যান্ডেলের রঙ: '+done.slice(-4).map(c=>colName(c.col)).join(' · ')+
+  '\nকাউন্টার (পরের ক্যান্ডেলের রঙে, doji বাদ): '+
+  RULES.map(r=>r[1]+' '+db.cnt[r[0]][0]+'/'+db.cnt[r[0]][1]+' '+
+   pc(db.cnt[r[0]][0],db.cnt[r[0]][1])).join(' · ')+
+  '\nনিয়ম: অনুপাত৬০ বায়ার>=60% UP / <=40% DOWN; শোষণ টিক>=1.5x মাঝারি ও বডি/রেঞ্জ<=30% হলে বেশি পক্ষের উল্টো; প্রথম১৫ চাপ>=60% UP / <=40% DOWN; ডাইভারজেন্স সবুজে বায়ার<45% DOWN / লালে >55% UP।'+
+  '\nলক্ষ্য প্রতিটা ২০০ সিগনাল, তার আগে প্রমাণ নয়। ব্রেক-ইভেন 90% পেআউটে 52.6%, 93%-এ 51.8%।';
  let Q=b.slice(-20);if(!Q.length)return;
  x.clearRect(0,0,W,H);
  let u=A(...Q.map(c=>c.h)),v=Z(...Q.map(c=>c.l));if(u==v){u+=.0001;v-=.0001}
- let w=W-44,y=s=>30+(u-s)/(u-v)*(H-50),s=w/Q.length,
+ let w=W-30,top=34,bot=H-34,y=s=>top+(u-s)/(u-v)*(bot-top),s=w/Q.length,
  J=(a,b,c,e)=>{x.beginPath();x.moveTo(a,b);x.lineTo(c,e);x.stroke()};
  x.strokeStyle='#555';x.setLineDash([4,4]);J(w-s/2,0,w-s/2,H);x.setLineDash([]);
- if(nowTrades.length){x.font='bold 26px Arial';x.textAlign='center';
-  if(hasUp){x.fillStyle='lime';x.fillText('↑',W-(hasDown?34:22),34)}
-  if(hasDown){x.fillStyle='#f88';x.fillText('↓',W-(hasUp?12:22),34)}}
- Q.forEach((c,i)=>{let a=s*i+s/2,bw=A(5,Z(9,s*.42));
+ x.textAlign='center';
+ Q.forEach((c,i)=>{let a=s*i+s/2,bw=A(5,Z(9,s*.42)),isCur=c.time==CM,
+  lab=db.labels[c.time],g=lab?lab[0]:c.g,r=lab?lab[1]:c.r,sampled=!lab&&!isCur;
   x.lineWidth=1.5;x.strokeStyle=x.fillStyle=c.col>=0?'lime':'red';J(a,y(c.h),a,y(c.l));
-  let t=y(A(c.o,c.c));x.fillRect(a-bw/2,t,bw,A(2,y(Z(c.o,c.c))-t))});
+  let t=y(A(c.o,c.c));x.fillRect(a-bw/2,t,bw,A(2,y(Z(c.o,c.c))-t));
+  // বায়ার উপরে, সেলার নিচে — শেষ হওয়া ক্যান্ডেলের সংখ্যা থেকে যায়
+  x.font='bold '+(sampled?10:13)+'px Arial';
+  x.fillStyle=sampled?'#7a9a7a':'#7CFC00';
+  x.fillText(g,a,A(13,y(c.h)-5));
+  x.fillStyle=sampled?'#a07a7a':'#ff9a9a';
+  x.fillText(r,a,Z(H-4,y(c.l)+16))});
 }catch(e){E(e.message)}}
-window.__qgrid={feed,newState,stats};
-U()}catch(e){alert('qgrid: '+e.message)}})();
+window.__qtm={metrics,signals,median,newLog,clamp,clampPanel,clampMB};
+U()}catch(e){alert('qtm: '+e.message)}})();
