@@ -1,42 +1,33 @@
-// qsp — ক্যান্ডেল স্পিড মিটার (2026-12-26)
-// সরল সংস্করণ: বাকি সব মেট্রিক বাদ, শুধু ক্যান্ডেলের গতি।
-// গতি = মোট টিক ÷ ক্যান্ডেলের সময় (টিক/সেকেন্ড)। চলতি ক্যান্ডেলে
-// এখন পর্যন্ত টিক ÷ কেটে যাওয়া সেকেন্ড।
-// প্রতি ক্যান্ডেলের উপরে ওই ক্যান্ডেলের গতি (সাদা, বড়), নিচে গড় গতি
-// (হলুদ) = আগের ১০টা শেষ-হওয়া লাইভ ক্যান্ডেলের গতির গড়।
-// শেষ হওয়া ক্যান্ডেলের দুই সংখ্যাই শেষ ২০টা পর্যন্ত লেখা থাকে,
-// localStorage-এ জমা থাকে বলে রিলোডের পরেও থাকে। প্যানেল চালুর
-// আগের ক্যান্ডেলের টিক sampled (আসল টিক নয়) — ধূসর রঙে দেখায়,
-// তার নিচের গড়ও sampled ক্যান্ডেলগুলোরই গড়।
-// উপরে স্পিড মিটার: চলতি গতি, গড় গতি, অনুপাত (গতি ÷ গড়) ও বার।
-// একটাই কাউন্টার, আগে থেকে ঘোষিত: শেষ-হওয়া ক্যান্ডেলের গতি গড়ের
-// >=1.5 গুণ হলে পরের ক্যান্ডেল একই দিকে যাবে কি না, doji বাদ।
-// রায় ২০০ সিগনালে; তার আগে প্রমাণ নয়। ট্রিগার শুধু প্যানেল খোলা
-// অবস্থায় পুরো দেখা, যথেষ্ট টিকওয়ালা (1m >=30, 5m >=50) ক্যান্ডেল
-// থেকে, গড়ের জন্য আগের অন্তত ৫টা লাইভ ক্যান্ডেল লাগবে।
-// অর্ধেক সেকেন্ড পরপর দেখায় মাঝখানে উল্টে যাওয়া টিক মিস হতে পারে।
-// লাইভ লগ qsp1 (1m) / qsp1-5m (5m), পেয়ার অনুযায়ী আলাদা, ফ্রেশ।
-// ড্যাশবোর্ড উপরের বার ধরে ডানে-বামে-উপরে-নিচে-কোণাকুণি টানা যায়,
-// জায়গা মনে থাকে (qsp-pos); মিনিমাইজে অ্যানিমেশনসহ বৃত্ত হয়, বৃত্তটাও
-// টানা যায় (qsp-minpos), ট্যাপে খোলে, গণনা চলতেই থাকে।
+// qsp2 — ক্যান্ডেল স্পিড: সর্বোচ্চ/সর্বনিম্ন গতি (2026-12-26)
+// প্রতি ক্যান্ডেলের উপরে সর্বোচ্চ গতি, নিচে সর্বনিম্ন গতি, অন্য কিছু নয়।
+// 1m: প্রতি ১ সেকেন্ডে টিক সংখ্যা = ওই সেকেন্ডের গতি (টিক/সে);
+// সর্বোচ্চ = সবচেয়ে বেশি টিকের সেকেন্ড, সর্বনিম্ন = সবচেয়ে কম টিকের
+// সম্পূর্ণ সেকেন্ড (টিক না এলে 0.00)। 5m: প্রতি ৫ সেকেন্ডের বালতি,
+// টিক সংখ্যা ÷ ৫ = গতি। চলতি ক্যান্ডেলে এখন পর্যন্ত হিসাব, চলতি
+// আংশিক বালতি সর্বনিম্নে ধরা হয় না।
+// শুধু প্যানেল খোলা অবস্থায় পুরো দেখা লাইভ ক্যান্ডেলেই লেবেল;
+// চালুর আগের sampled ক্যান্ডেলে কোনো সংখ্যা নয় (আগে 0.07-এর ভিড় হতো)।
+// শেষ ১২টা ক্যান্ডেল, ফাঁক বেশি, বড় বোল্ড সংখ্যা হ্যালোসহ।
+// শেষ হওয়া ক্যান্ডেলের সর্বোচ্চ/সর্বনিম্ন localStorage-এ থাকে,
+// রিলোডের পরেও লেখা থাকে। লগ qsp2 (1m) / qsp2-5m (5m), ফ্রেশ।
+// অর্ধেক সেকেন্ড পরপর দেখায় মাঝখানে উল্টে যাওয়া টিক মিস হতে পারে;
+// ট্যাব পেছনে গেলে গণনা থামতে পারে, তখন সর্বনিম্ন কম দেখাতে পারে।
+// ড্যাশবোর্ড যেকোনো জায়গা ধরে (বোতাম বাদে) ৪ দিকে টানা যায়,
+// জায়গা মনে থাকে; মিনিমাইজে বৃত্ত, বৃত্তে ট্যাপ বনাম টানা আলাদা।
 // ডেমো লাইভ টেস্টের জন্য, আসল টাকার সিগনাল নয়।
 (()=>{try{
-let{max:A,min:Z,abs:B,floor:F}=Math,D=document,W=innerWidth*.96-10|0,H=innerHeight*.40-20|0,d=D.createElement('div');
+let{max:A,min:Z,abs:B,floor:F}=Math,D=document,W=innerWidth*.96-10|0,H=innerHeight*.44-20|0,d=D.createElement('div');
 ['qsp','qtm','qspmin','qtmmin','qspstyle','qtmstyle'].forEach(i=>D.getElementById(i)?.remove());d.id='qsp';
 d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:1px solid #9fd8a8;font:13px Arial;touch-action:none;width:'+(W+2)+'px';
-d.innerHTML='<div id=tdrag style="background:#063;color:#fff;text-align:center;font-size:15px;font-weight:bold;padding:7px 0;touch-action:none;user-select:none;-webkit-user-select:none;cursor:move">✥ এখানে ধরে ৪ দিকে টানো ← ↑ ↓ →</div>'
+d.innerHTML='<div id=tdrag style="background:#063;color:#fff;text-align:center;font-size:15px;font-weight:bold;padding:7px 0;touch-action:none;user-select:none;-webkit-user-select:none;cursor:move">✥ যেকোনো জায়গা ধরে ৪ দিকে টানো ← ↑ ↓ →</div>'
 +'<b id=ti style="font-size:19px">ক্যান্ডেল স্পিড</b> <button id=tauto style="font-size:14px;padding:2px 8px">অটো</button> <button id=t1 style="font-size:14px;padding:2px 8px">1m</button> <button id=t5 style="font-size:14px;padding:2px 8px">5m</button>'
 +'<span id=tt style="float:right;color:#ff0;font-size:16px;font-weight:bold">--</span><button id=tx style=float:right>x</button><button id=tr style="float:right;font-size:14px;padding:2px 8px">রিসেট</button><button id=tmin style="float:right;font-size:16px;padding:2px 9px" title="মিনিমাইজ">—</button>'
-+'<div id=tm1 style="font-size:17px;font-weight:bold;padding:2px 0;line-height:1.4"></div>'
-+'<div style="height:14px;background:#222;border:1px solid #555;margin:2px 0"><div id=tbar style="height:100%;width:0%;background:#7CFC00"></div></div>'
-+'<div id=tverify style="font-size:14px;color:#ccc;padding:1px 0"></div>'
-+'<div id=tcnt style="font-size:15px;color:#ff0;font-weight:bold;padding:2px 0;line-height:1.4"></div>'
 +'<div style="font-size:13px;padding:1px 0"><span id=tpair style="color:#8ef"></span><button id=trep style="float:right;font-size:13px;padding:2px 8px">রিপোর্ট কপি</button></div>'
-+'<div style="font-size:13px;color:#ccc;padding:1px 0">ক্যান্ডেলের <b style="color:#fff">উপরে গতি</b> · <b style="color:#ff0">নিচে গড় গতি</b> (টিক/সে)</div>'
++'<div style="font-size:13px;color:#ccc;padding:1px 0">ক্যান্ডেলের <b style="color:#fff">উপরে সর্বোচ্চ গতি</b> · <b style="color:#ff0">নিচে সর্বনিম্ন গতি</b> (টিক/সে)</div>'
 +'<canvas id=tc width='+W+' height='+H+' style=display:block>';
 D.body.append(d);
-let q=id=>d.querySelector('#'+id),I=q('ti'),BA=q('tauto'),B1=q('t1'),B5=q('t5'),T=q('tt'),BX=q('tx'),BR=q('tr'),BM=q('tmin'),DR=q('tdrag'),M1=q('tm1'),BAR=q('tbar'),VF=q('tverify'),CNT=q('tcnt'),PR8=q('tpair'),RP=q('trep'),x=q('tc').getContext('2d'),
-S,Y,PF,j,K='',L=[],n=0,CM=0,NOW=0,PR='',TF=60,MAN=0,REP='qsp রিপোর্ট · এখনো ডাটা আসেনি',
+let q=id=>d.querySelector('#'+id),I=q('ti'),BA=q('tauto'),B1=q('t1'),B5=q('t5'),T=q('tt'),BX=q('tx'),BR=q('tr'),BM=q('tmin'),DR=q('tdrag'),PR8=q('tpair'),RP=q('trep'),x=q('tc').getContext('2d'),
+S,Y,PF,j,K='',L=[],n=0,CM=0,NOW=0,PR='',TF=60,MAN=0,REP='qsp2 রিপোর্ট · এখনো ডাটা আসেনি',
 SESS={},E=s=>I.textContent=s,V=setInterval(U,500);
 BX.onclick=()=>{clearInterval(V);d.remove();MB.remove()};
 BR.onclick=()=>{if(PR&&confirm(PR+' '+(TF==300?'5m':'1m')+
@@ -71,7 +62,8 @@ function loadPos(k,el){try{let v=JSON.parse(localStorage.getItem(k));
   el.style.right='auto';el.style.bottom='auto'}}catch(_){}}
 loadPos('qsp-pos',d);clampPanel();loadPos('qsp-minpos',MB);clampMB();
 function makeDrag(el,tgt,clampFn,saveKey,onTap){let dg=null;
- el.addEventListener('pointerdown',e=>{let r=tgt.getBoundingClientRect();
+ el.addEventListener('pointerdown',e=>{if(e.target.closest&&e.target.closest('button'))return;
+  let r=tgt.getBoundingClientRect();
   if(!tgt.style.left){tgt.style.left=r.left+'px';tgt.style.top=r.top+'px';
    tgt.style.right='auto';tgt.style.bottom='auto'}
   dg={id:e.pointerId,x:e.clientX,y:e.clientY,
@@ -90,7 +82,7 @@ function makeDrag(el,tgt,clampFn,saveKey,onTap){let dg=null;
  el.addEventListener('pointercancel',end)}
 let reopen=()=>{MB.style.display='none';d.style.display='block';clampPanel();
  d.style.animation='none';void d.offsetWidth;d.style.animation='qsIn .25s ease'};
-makeDrag(DR,d,clampPanel,'qsp-pos',null);
+makeDrag(d,d,clampPanel,'qsp-pos',null); // যেকোনো জায়গা ধরে টানা, বোতাম বাদে
 makeDrag(MB,MB,clampMB,'qsp-minpos',reopen);
 addEventListener('resize',()=>{clampPanel();clampMB()});
 BM.onclick=()=>{d.style.display='none';MB.style.display='flex';
@@ -109,16 +101,27 @@ RP.onclick=()=>{
  if(navigator.clipboard&&navigator.clipboard.writeText)
   navigator.clipboard.writeText(REP).then(done,fallback);
  else fallback()};
-function key(m,tf){return tf==300?'qsp1-5m:'+m:'qsp1:'+m}
-function newLog(s,cm,tf){return{s:s,last:cm-tf,firstFull:cm+tf,
- cnt:[0,0],pend:null,prevSpeeds:[],labels:{},cancelled:0}}
-let mean=a=>a.length?a.reduce((p,q)=>p+q,0)/a.length:0;
-let f2=v=>v==null||!isFinite(v)?'-':v.toFixed(2);
-// গতি ও গড়: speed=টিক/সে, avg=আগের গতি-তালিকার গড়, ratio=speed/avg
-function speedInfo(tot,dur,prevSpeeds){
- let speed=dur>0?tot/dur:0,avg=mean(prevSpeeds.slice(-10));
- return{speed:speed,avg:avg,ratio:avg?speed/avg:null,
-  fast:prevSpeeds.length>=5&&avg>0&&speed>=1.5*avg}}
+function key(m,tf){return tf==300?'qsp2-5m:'+m:'qsp2:'+m}
+function newLog(s,cm,tf){return{s:s,last:cm-tf,firstFull:cm+tf,labels:{}}}
+// বালতি গতি: 1m-এ ১ সেকেন্ড, 5m-এ ৫ সেকেন্ডের বালতি।
+// points=[[time,value]...], start=ক্যান্ডেল শুরু, upto=কত সেকেন্ড পর্যন্ত
+// সম্পূর্ণ (শেষ ক্যান্ডেলে tf, চলতিতে কেটে যাওয়া সেকেন্ড)।
+// max=সবচেয়ে দ্রুত বালতির গতি, min=সবচেয়ে ধীর সম্পূর্ণ বালতির গতি।
+function bucketSpeeds(points,start,tf,upto){
+ let bs=tf==300?5:1,nb=tf/bs,counts=new Array(nb).fill(0),tot=0;
+ (points||[]).forEach(q=>{let t=Array.isArray(q)?q[0]:q,
+  i=Math.floor((t-start)/bs);
+  if(i>=0&&i<nb){counts[i]++;tot++}});
+ let full=Math.min(nb,Math.floor(upto/bs)),speeds=[];
+ for(let i=0;i<nb;i++){
+  if(i<full)speeds.push(counts[i]/bs);
+  else if(i==full&&upto>full*bs)
+   speeds.push(counts[i]/Math.max(1,upto-full*bs));
+  else break}
+ let done=speeds.slice(0,full);
+ return{max:speeds.length?Math.max(...speeds):0,
+  min:done.length?Math.min(...done):(speeds.length?speeds[0]:0),
+  total:tot,counts:counts}}
 function parseTF(v){if(v==null)return 0;
  if(typeof v=='number'){if(v==60||v==1)return 60;if(v==300||v==5)return 300;return 0}
  let s=String(v).trim().toLowerCase();
@@ -174,81 +177,54 @@ function U(){try{
  let done=b.filter(c=>c.time<CM),prev=done[done.length-1],
   cur=b.find(c=>c.time==CM)||b[b.length-1];
  let db;try{db=JSON.parse(localStorage.getItem(key(m,tf)))}catch(_){}
- if(!db||!db.cnt||!db.labels){db=newLog(a,CM,tf);
+ if(!db||!db.labels){db=newLog(a,CM,tf);
   localStorage.setItem(key(m,tf),JSON.stringify(db))}
- // শেষ হওয়া ক্যান্ডেল একবারই প্রসেস: ঝুলন্ত সিগনালের ফল, লেবেল জমা, নতুন ট্রিগার
- // লেবেল = [মোট টিক, ওই সময়ের গড় গতি] — দুটোই থেকে যায়
+ // শেষ হওয়া ক্যান্ডেল একবারই প্রসেস: পুরো লাইভ দেখা হলে
+ // সর্বোচ্চ/সর্বনিম্ন গতি লেবেল জমা থাকে, রিলোডের পরেও থাকে
  if(prev&&prev.time>db.last){
-  let gap=prev.time-db.last>tf;
-  if(gap){if(db.pend)db.cancelled++;db.pend=null}
-  else{
-   if(db.pend&&db.pend.forTime==prev.time){
-    if(prev.col){db.cnt[1]++;if(prev.col==db.pend.dir)db.cnt[0]++}
-    db.pend=null}
-   let tot=prev.g+prev.r,full=prev.time>=A(db.firstFull,SESS[tf]);
-   if(full&&tot>=minN){
-    let si=speedInfo(tot,tf,db.prevSpeeds);
-    db.labels[prev.time]=[tot,si.avg];
-    if(si.fast&&prev.col)db.pend={dir:prev.col,forTime:prev.time+tf};
-    db.prevSpeeds.push(si.speed);
-    if(db.prevSpeeds.length>10)db.prevSpeeds.shift()}
-  }
+  let tot=prev.g+prev.r,full=prev.time>=A(db.firstFull,SESS[tf]);
+  if(full&&tot>=minN){
+   let bs2=bucketSpeeds(prev.p,prev.time,tf,tf);
+   db.labels[prev.time]=[bs2.max,bs2.min,tot]}
   db.last=prev.time;
   let lk=Object.keys(db.labels).sort();
   while(lk.length>60)delete db.labels[lk.shift()];
   localStorage.setItem(key(m,tf),JSON.stringify(db))}
- // চলতি ক্যান্ডেলের গতি: এখন পর্যন্ত টিক ÷ কেটে যাওয়া সেকেন্ড
- let elapsed=A(1,a-CM),curTot=cur?cur.g+cur.r:0,
-  ci=speedInfo(curTot,elapsed,db.prevSpeeds);
+ // চলতি ক্যান্ডেল: এখন পর্যন্ত সর্বোচ্চ/সর্বনিম্ন গতি
+ let elapsed=A(1,a-CM),
+  ci=cur?bucketSpeeds(cur.p,CM,tf,elapsed):{max:0,min:0,total:0};
  E('ক্যান্ডেল স্পিড  '+tfName);
- M1.textContent='চলতি গতি '+f2(ci.speed)+'/সে · গড় গতি '+
-  (ci.avg?f2(ci.avg)+'/সে':'-')+' · অনুপাত '+
-  (ci.ratio==null?'-':ci.ratio.toFixed(2)+'x')+
-  (ci.fast?' · দ্রুত ⚡':'');
- BAR.style.width=(ci.ratio==null?0:Z(100,ci.ratio/2*100))+'%';
- BAR.style.background=ci.ratio!=null&&ci.ratio>=1.5?'#ff5252':
-  ci.ratio!=null&&ci.ratio>=1?'#7CFC00':'#4fc3f7';
+ PR8.textContent=PR+' · সর্বোচ্চ/সর্বনিম্ন গতি (টিক/সে)';
  let plab=prev?db.labels[prev.time]:null;
- VF.textContent=prev?'আগের ক্যান্ডেল · গতি '+
-  f2((plab?plab[0]:prev.g+prev.r)/tf)+'/সে · গড় গতি '+
-  (plab&&plab[1]?f2(plab[1])+'/সে':'-')+
-  ' · টিক '+(plab?plab[0]:prev.g+prev.r):'আগের ক্যান্ডেল -';
- CNT.textContent='দ্রুত গতি (গড়ের ১.৫ গুণ+) একই দিকে: '+
-  db.cnt[0]+'/'+db.cnt[1]+' '+pc(db.cnt[0],db.cnt[1])+
-  ' · লক্ষ্য ২০০ · ব্রেক-ইভেন 52.6%'+
-  (db.cancelled?' · বাতিল '+db.cancelled:'');
- PR8.textContent=PR+' · স্পিড মিটার (টিক/সে · ডেমো টেস্ট)';
- REP='qsp রিপোর্ট · '+new Date().toLocaleString()+
+ REP='qsp2 রিপোর্ট · '+new Date().toLocaleString()+
   '\nপেয়ার: '+PR+' · timeframe: '+tfName+
-  '\n'+M1.textContent+'\n'+VF.textContent+
+  '\nচলতি ক্যান্ডেল · সর্বোচ্চ গতি '+f2(ci.max)+'/সে · সর্বনিম্ন গতি '+
+  f2(ci.min)+'/সে · টিক '+ci.total+
+  '\nআগের ক্যান্ডেল · '+(plab?'সর্বোচ্চ গতি '+f2(plab[0])+'/সে · সর্বনিম্ন গতি '+
+   f2(plab[1])+'/সে · টিক '+plab[2]:'লেবেল নেই (প্যানেল চালুর আগের/sampled)')+
   '\nশেষ ক্যান্ডেলের রঙ: '+done.slice(-4).map(c=>colName(c.col)).join(' · ')+
-  '\nকাউন্টার (পরের ক্যান্ডেলের রঙে, doji বাদ): দ্রুত গতি একই দিকে '+
-  db.cnt[0]+'/'+db.cnt[1]+' '+pc(db.cnt[0],db.cnt[1])+
-  '\nনিয়ম: শেষ-হওয়া ক্যান্ডেলের গতি আগের ১০ লাইভ ক্যান্ডেলের গড় গতির >=1.5 গুণ হলে পরের ক্যান্ডেল একই দিকে।'+
-  '\nলক্ষ্য ২০০ সিগনাল, তার আগে প্রমাণ নয়। ব্রেক-ইভেন 90% পেআউটে 52.6%, 93%-এ 51.8%।';
- let Q=b.slice(-20);if(!Q.length)return;
+  '\nনিয়ম: '+(tf==300?'প্রতি ৫ সেকেন্ডের বালতিতে টিক÷৫':'প্রতি ১ সেকেন্ডে টিক সংখ্যা')+
+  ' = গতি; উপরে সর্বোচ্চ, নিচে সর্বনিম্ন। শুধু লাইভ দেখা ক্যান্ডেলে লেবেল।';
+ let Q=b.slice(-12);if(!Q.length)return;
  x.clearRect(0,0,W,H);
  let u=A(...Q.map(c=>c.h)),v=Z(...Q.map(c=>c.l));if(u==v){u+=.0001;v-=.0001}
- let w=W-30,top=40,bot=H-40,y=s=>top+(u-s)/(u-v)*(bot-top),s=w/Q.length,
+ let w=W-36,top=48,bot=H-48,y=s=>top+(u-s)/(u-v)*(bot-top),s=w/Q.length,
  J=(a,b,c,e)=>{x.beginPath();x.moveTo(a,b);x.lineTo(c,e);x.stroke()};
  x.strokeStyle='#555';x.setLineDash([4,4]);J(w-s/2,0,w-s/2,H);x.setLineDash([]);
  x.textAlign='center';
- // sampled ক্যান্ডেলের গড়: আগের sampled ক্যান্ডেলগুলোর গতির গড়
- let sampSpeeds=b.map(c=>(c.g+c.r)/tf),bIdx={};
- b.forEach((c,i)=>bIdx[c.time]=i);
- Q.forEach((c,i)=>{let a=s*i+s/2,bw=A(5,Z(9,s*.42)),isCur=c.time==CM,
-  lab=db.labels[c.time],sampled=!lab&&!isCur,
-  speed=isCur?ci.speed:(lab?lab[0]:c.g+c.r)/tf,
-  avg=isCur?ci.avg:lab?lab[1]:
-   mean(sampSpeeds.slice(A(0,bIdx[c.time]-10),bIdx[c.time]));
-  x.lineWidth=1.5;x.strokeStyle=x.fillStyle=c.col>=0?'lime':'red';J(a,y(c.h),a,y(c.l));
+ Q.forEach((c,i)=>{let a=s*i+s/2,bw=A(7,Z(15,s*.4)),isCur=c.time==CM,
+  lab=db.labels[c.time];
+  x.lineWidth=2;x.strokeStyle=x.fillStyle=c.col>=0?'lime':'red';J(a,y(c.h),a,y(c.l));
   let t=y(A(c.o,c.c));x.fillRect(a-bw/2,t,bw,A(2,y(Z(c.o,c.c))-t));
-  // উপরে ওই ক্যান্ডেলের গতি, নিচে গড় গতি — শেষ হলেও লেখা থাকে
-  x.font='bold '+(sampled?10:13)+'px Arial';
-  x.fillStyle=sampled?'#999':'#fff';
-  x.fillText(f2(speed),a,A(14,y(c.h)-6));
-  x.fillStyle=sampled?'#8a8a5a':'#ff0';
-  x.fillText(avg?f2(avg):'-',a,Z(H-4,y(c.l)+18))});
+  // শুধু লাইভ ক্যান্ডেলে লেবেল: উপরে সর্বোচ্চ, নিচে সর্বনিম্ন গতি।
+  // চালুর আগের sampled ক্যান্ডেলে কোনো সংখ্যা নয়।
+  if(!lab&&!isCur)return;
+  let mx=isCur?ci.max:lab[0],mn=isCur?ci.min:lab[1];
+  x.font='bold 16px Arial';x.lineWidth=4;x.strokeStyle='#000';
+  x.strokeText(f2(mx),a,A(18,y(c.h)-8));
+  x.fillStyle='#fff';x.fillText(f2(mx),a,A(18,y(c.h)-8));
+  x.strokeText(f2(mn),a,Z(H-6,y(c.l)+24));
+  x.fillStyle='#ff0';x.fillText(f2(mn),a,Z(H-6,y(c.l)+24))});
 }catch(e){E(e.message)}}
-window.__qsp={speedInfo,mean,newLog,clamp,clampPanel,clampMB};
-U()}catch(e){alert('qsp: '+e.message)}})();
+window.__qsp={bucketSpeeds,newLog,clamp,clampPanel,clampMB};
+U()}catch(e){alert('qsp2: '+e.message)}})();
