@@ -147,6 +147,7 @@ function G(){let r=D.querySelector('#graph');if(!r)return;
       let v=h.memoizedState,s=v?.[1]?.[0];
       if(s?.getState)return s;
       if(v?.getState)return v}}}}}}
+let f2=v=>(isFinite(+v)?+v:0).toFixed(2);
 let pc=(w,t)=>t?Math.round(w/t*100)+'%':'-';
 let colName=c=>c>0?'সবুজ':c<0?'লাল':'doji';
 function U(){try{
