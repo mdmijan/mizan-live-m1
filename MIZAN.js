@@ -560,18 +560,19 @@ function U(){try{
   '\nশেষ ক্যান্ডেলের রঙ: '+done.slice(-4).map(c=>colName(c.col)).join(' · ')+
   '\nনিয়ম: শুধু ক্যান্ডেলের উপরে ছাপা গতির সংখ্যা বদলালেই গোনা হয়, ছাপা সংখ্যা না বদলালে ভেতরের ওঠানামা নয়। প্রথম ছাপা গতি গোনা নয়। ২য়/৩য়বার ছাপা সংখ্যা বদলে নতুন সর্বোচ্চ গতি '+valid+'সে-র মধ্যে উঠলে ওই মুহূর্তের ক্যান্ডেলের রঙের দিকে ট্রেড, জয়/হার ওই ক্যান্ডেলের শেষ রঙে। সীমা পার হলে বাতিল।'+
   '\nলক্ষ্য প্রতিটা ২০০ সিগনাল, তার আগে প্রমাণ নয়। ব্রেক-ইভেন 90% পেআউটে 52.6%, 93%-এ 51.8%। ডেমো টেস্ট।';
- let Q=b.slice(-10);
+ let Q=b.slice(-8);
  if(!Q.length)return;
  x.clearRect(0,0,W,H);
  let u=A(...Q.map(c=>c.h)),v=Z(...Q.map(c=>c.l));if(u==v){u+=.0001;v-=.0001}
- let w=W-36,top=44,bot=H-14,y=s=>top+(u-s)/(u-v)*(bot-top),s=w/Q.length,
+ let pad=(u-v)*.18;u+=pad;v-=pad;
+ let w=W-36,top=38,bot=H-34,y=s=>top+(u-s)/(u-v)*(bot-top),s=w/Q.length,
  J=(a,b,c,e)=>{x.beginPath();x.moveTo(a,b);x.lineTo(c,e);x.stroke()};
  x.strokeStyle='#555';x.setLineDash([4,4]);J(w-s/2,0,w-s/2,H);x.setLineDash([]);
  x.textAlign='center';
  Q.forEach((c,i)=>{let a=s*i+s/2,bw=A(7,Z(15,s*.4)),isCur=c.time==CM,
   lab=db.labels[c.time];
   x.lineWidth=2;x.strokeStyle=x.fillStyle=c.col>=0?'lime':'red';J(a,y(c.h),a,y(c.l));
-  let t=y(A(c.o,c.c));x.fillRect(a-bw/2,t,bw,A(2,y(Z(c.o,c.c))-t));
+  let t=y(A(c.o,c.c)),bh=A(5,y(Z(c.o,c.c))-t);x.fillRect(a-bw/2,Z(t,bot-5),bw,bh);
   // শুধু লাইভ ক্যান্ডেলে লেবেল: উপরে সর্বোচ্চ টিক গতি, নিচে কিছু নয়।
   if(!lab&&(!isCur||!cst||!cst.tn))return;
   let tmx=isCur?ctmax:lab[0];
