@@ -26,7 +26,10 @@
 // ২য়/৩য় ছাপা নতুন সর্বোচ্চ ৩০সে-র মধ্যে, দিক ক্যান্ডেলের রঙে;
 // বিচার পরের ক্যান্ডেলের রঙে ও এন্ট্রি দামে আলাদা কাউন্টার।
 // শুধু পুরো লাইভ দেখা ক্যান্ডেলে লেবেল ও গণনা। লগ qsp8/qsp8-5m ফ্রেশ।
-// ড্যাশবোর্ড যেকোনো জায়গা ধরে ৪ দিকে টানা যায়, মিনিমাইজে বৃত্ত।
+// প্রতিটা কাউন্টারে জয়/হারের ক্রম (W/L) এই আপডেট থেকে রেকর্ড হয়;
+// আগের হিসাবের ক্রম জানা নেই বলে ক্রম শুরুর আগের জয়/মোট আলাদা লেখা থাকে।
+// রিপোর্টে ক্রম থেকে 90% পেআউটে ফ্ল্যাট ও 1-step MTG ইউনিট হিসাব হয়।
+// ড্যাশবোর্ড যেকোনো জায়গা ধরে ৪ দিকে, উপরে আংশিক স্ক্রিনের বাইরেও টানা যায়, মিনিমাইজে বৃত্ত।
 // অর্ধেক সেকেন্ড পরপর দেখায় মাঝের টিক মিস হতে পারে। ডেমো টেস্ট, সিগনাল নয়।
 (()=>{try{
 let{max:A,min:Z,abs:B,floor:F}=Math,D=document,W=innerWidth*.96-10|0,H=innerHeight*.40-20|0,d=D.createElement('div');
@@ -40,12 +43,13 @@ d.innerHTML='<div id=tdrag style="background:#063;color:#fff;text-align:center;f
 +'<div style="background:#222;height:12px;margin:2px 0"><div id=tbar style="background:#888;height:12px;width:0%"></div></div>'
 +'<div id=tcount style="font-size:15px;font-weight:bold;color:#ff0;padding:1px 0">২য় বদল 0/0 · ৩য় বদল 0/0</div>'
 +'<div id=tshadow style="font-size:14px;font-weight:bold;color:#8ef;padding:1px 0">ছায়া১ গতি+দিক 0/0 · ছায়া২ ক্লান্তি 0/0</div>'
++'<div id=tseq style="font-size:13px;font-weight:bold;color:#9f9;padding:1px 0;word-break:break-all">ছায়া১ ক্রম (এই আপডেট থেকে): —</div>'
 +'<div id=tjump style="font-size:14px;font-weight:bold;color:#8ef;padding:1px 0;white-space:pre-line">লাফ পরীক্ষা ২য় 0/0 · ৩য় 0/0</div>'
 +'<div id=ttest style="font-size:14px;font-weight:bold;color:#fc8;padding:1px 0;white-space:pre-line">পরীক্ষা১ এন্ট্রি দামে ২য় 0/0 · ৩য় 0/0</div>'
 +'<div style="font-size:13px;color:#ccc;padding:1px 0"><b style="color:#fff">ক্যান্ডেলের উপরে সাদা = সর্বোচ্চ টিক গতি (/সে) · নিচে আকাশি = সর্বোচ্চ গড় লাফ (পয়েন্ট)</b></div>'
 +'<canvas id=tc width='+W+' height='+H+' style=display:block>';
 D.body.append(d);
-let q=id=>d.querySelector('#'+id),I=q('ti'),BA=q('tauto'),B1=q('t1'),B5=q('t5'),T=q('tt'),BX=q('tx'),BR=q('tr'),BM=q('tmin'),PR8=q('tpair'),RP=q('trep'),MT=q('tmeter'),MBAR=q('tbar'),CT=q('tcount'),SH=q('tshadow'),TS=q('ttest'),JM=q('tjump'),x=q('tc').getContext('2d'),
+let q=id=>d.querySelector('#'+id),I=q('ti'),BA=q('tauto'),B1=q('t1'),B5=q('t5'),T=q('tt'),BX=q('tx'),BR=q('tr'),BM=q('tmin'),PR8=q('tpair'),RP=q('trep'),MT=q('tmeter'),MBAR=q('tbar'),CT=q('tcount'),SH=q('tshadow'),SQ=q('tseq'),TS=q('ttest'),JM=q('tjump'),x=q('tc').getContext('2d'),
 S,Y,PF,j,K='',L=[],n=0,CM=0,NOW=0,PR='',TF=60,MAN=0,REP='qsp8 রিপোর্ট · এখনো ডাটা আসেনি',
 SESS={},TBUF=[],DBUF=[],JBUF=[],LASTTDIR=0,FIRSTOBS=0,REALQ=0,ST={60:{},300:{}},DBS={},SHDBS={},TSDBS={},JDBS={},CURTSPD=0,CURDIR=0,LASTA=0,LASTPRICE=0,CURJUMP=0,CURJMAX1=0,DEC=5,
 OPEN={60:{ct:-1,p:0},300:{ct:-1,p:0}},LASTEV={60:null,300:null},LASTJEV={60:null,300:null},
@@ -75,17 +79,17 @@ MB.style.cssText='position:fixed;right:14px;bottom:90px;width:56px;height:56px;b
  'align-items:center;justify-content:center;z-index:100000;touch-action:none;text-align:center;line-height:56px';
 D.body.append(MB);
 let clamp=(v,a,b)=>A(a,Z(b,v));
-function clampPanel(){let w=d.getBoundingClientRect().width||W+2,
+function clampPanel(){let r=d.getBoundingClientRect(),w=r.width||W+2,h=r.height||200,
  lv=parseFloat(d.style.left),tv=parseFloat(d.style.top);
  d.style.left=clamp(isFinite(lv)?lv:4,-(w-80),innerWidth-80)+'px';
- d.style.top=clamp(isFinite(tv)?tv:8,0,A(0,innerHeight-46))+'px'}
+ d.style.top=clamp(isFinite(tv)?tv:8,-(h-46),A(-(h-46),innerHeight-46))+'px'}
 function clampMB(){if(!MB.style.left)return;
  let lv=parseFloat(MB.style.left),tv=parseFloat(MB.style.top);
- MB.style.left=clamp(isFinite(lv)?lv:4,4,A(4,innerWidth-60))+'px';
- MB.style.top=clamp(isFinite(tv)?tv:4,4,A(4,innerHeight-60))+'px';
+ MB.style.left=clamp(isFinite(lv)?lv:4,-40,A(-40,innerWidth-16))+'px';
+ MB.style.top=clamp(isFinite(tv)?tv:4,-40,A(-40,innerHeight-16))+'px';
  MB.style.right='auto';MB.style.bottom='auto'}
 function savePos(k,el){try{localStorage.setItem(k,JSON.stringify(
- [parseFloat(el.style.left)||4,parseFloat(el.style.top)||8]))}catch(_){}}
+ [isFinite(parseFloat(el.style.left))?parseFloat(el.style.left):4,isFinite(parseFloat(el.style.top))?parseFloat(el.style.top):8]))}catch(_){}}
 function loadPos(k,el){try{let v=JSON.parse(localStorage.getItem(k));
  if(v&&isFinite(v[0])&&isFinite(v[1])){el.style.left=v[0]+'px';el.style.top=v[1]+'px';
   el.style.right='auto';el.style.bottom='auto'}}catch(_){}}
@@ -132,8 +136,27 @@ RP.onclick=()=>{
  else fallback()};
 function key(m,tf){return tf==300?'qsp8-5m:'+m:'qsp8:'+m}
 function newLog(s,cm,tf){return{s:s,firstFull:cm+tf,labels:{},pending:[],seen:[],
- c2:{w:0,t:0},c3:{w:0,t:0},excl:0}}
+ c2:{w:0,t:0,seq:'',seqBaseW:0,seqBaseT:0},c3:{w:0,t:0,seq:'',seqBaseW:0,seqBaseT:0},excl:0}}
 function validity(tf){return tf==300?150:30}
+// ক্রম: এই আপডেটের আগের ফলের ক্রম জানা নেই, তাই পুরনো কাউন্টারে
+// seq ফাঁকা থেকে শুরু, seqBase-এ শুরুর আগের জয়/মোট ধরা থাকে।
+function ensureSeq(ctr){if(ctr&&ctr.seq===undefined){ctr.seq='';
+ ctr.seqBaseW=ctr.w||0;ctr.seqBaseT=ctr.t||0}return ctr}
+function ensureAllSeq(db,keys){keys.forEach(k=>ensureSeq(db[k]));return db}
+function record(ctr,r){ensureSeq(ctr);ctr.t++;if(r>0)ctr.w++;
+ ctr.seq=(ctr.seq+(r>0?'W':'L')).slice(-1000)}
+// 90% পেআউটে টাকা: ফ্ল্যাট ১ ইউনিট; 1-step MTG-তে হারলে পরের
+// সিগনালে ২ ইউনিট, জিতলে আবার ১। শেষে হার থাকলে MTG বাকি (pending)।
+function moneySeq(seq){seq=seq||'';let w=0,l=0,flat=0,mtg=0,stake=1;
+ for(let ch of seq){if(ch=='W'){w++;flat+=0.9;mtg+=stake*0.9;stake=1}
+  else{l++;flat-=1;mtg-=stake;stake=stake==1?2:1}}
+ let r2=v=>Math.round(v*100)/100;
+ return{w:w,l:l,n:seq.length,flat:r2(flat),mtg:r2(mtg),pending:stake==2}}
+function fmtUnits(v){return (v>0?'+':'')+v.toFixed(2)}
+function seqLine(name,ctr){ensureSeq(ctr);let m=moneySeq(ctr.seq);
+ return name+' ক্রম['+(ctr.seq||'—')+'] (ক্রম শুরুর আগে '+ctr.seqBaseW+'/'+ctr.seqBaseT+
+  ', ক্রমে '+m.w+'W/'+m.l+'L) ফ্ল্যাট '+fmtUnits(m.flat)+' ইউনিট · 1-step MTG '+
+  fmtUnits(m.mtg)+' ইউনিট'+(m.pending?' (শেষ হারে MTG বাকি)':'')+' @90% পেআউট'}
 // টিক গতি শুধু এই ক্যান্ডেলের ভেতরের টিক দিয়ে: গত ৫ সেকেন্ডের
 // টিক সংখ্যা / ৫। ক্যান্ডেল শুরুর ৫ সেকেন্ড আগে বা প্যানেল চালুর
 // ৫ সেকেন্ড আগে অসম্পূর্ণ জানালা, তাই null।
@@ -211,12 +234,12 @@ function updJump(st,avg,t,ct,tf,dir){
  ev.counted=true;ev.reason='signal';return ev}
 function jumpKey(m,tf){return tf==300?'qsp8jump-5m:'+m:'qsp8jump:'+m}
 function newJumpLog(s,cm,tf){return{s:s,firstFull:cm+tf,pending:[],seen:[],labels:{},
- n2:{w:0,t:0},n3:{w:0,t:0},e2:{w:0,t:0},e3:{w:0,t:0},excl:0}}
+ n2:{w:0,t:0,seq:'',seqBaseW:0,seqBaseT:0},n3:{w:0,t:0,seq:'',seqBaseW:0,seqBaseT:0},e2:{w:0,t:0,seq:'',seqBaseW:0,seqBaseT:0},e3:{w:0,t:0,seq:'',seqBaseW:0,seqBaseT:0},excl:0}}
 function loadJump(m,tf,a,cm){if(JDBS[tf])return JDBS[tf];
  let db;try{db=JSON.parse(localStorage.getItem(jumpKey(m,tf)))}catch(_){}
  if(!db||!db.n2||!db.e2){db=newJumpLog(a,cm,tf);
   localStorage.setItem(jumpKey(m,tf),JSON.stringify(db))}
- JDBS[tf]=db;return db}
+ ensureAllSeq(db,['n2','n3','e2','e3']);JDBS[tf]=db;return db}
 function saveJump(m,tf){localStorage.setItem(jumpKey(m,tf),JSON.stringify(JDBS[tf]))}
 function resolveJumpPending(m,tf,candles,cm){
  let db=loadJump(m,tf,NOW,cm),changed=0,byTime={};
@@ -227,17 +250,17 @@ function resolveJumpPending(m,tf,candles,cm){
   let c=byTime[target];if(!c)return true;
   let r=p.kind[0]=='n'?resolveSignal(p.dir,c.col):resolveEntry(p.dir,p.entry,c.c),
    ctr=db[p.kind];
-  if(r==0)db.excl++;else{ctr.t++;if(r>0)ctr.w++}
+  if(r==0)db.excl++;else record(ctr,r)
   changed=1;return false});
  if(changed)saveJump(m,tf)}
 function shadowKey(m,tf){return tf==300?'qsp8shadow-5m:'+m:'qsp8shadow:'+m}
 function newShadowLog(s,cm,tf){return{s:s,firstFull:cm+tf,pending:[],seen:[],
- sh1:{w:0,t:0},sh2:{w:0,t:0},excl:0}}
+ sh1:{w:0,t:0,seq:'',seqBaseW:0,seqBaseT:0},sh2:{w:0,t:0,seq:'',seqBaseW:0,seqBaseT:0},excl:0}}
 function loadShadow(m,tf,a,cm){if(SHDBS[tf])return SHDBS[tf];
  let db;try{db=JSON.parse(localStorage.getItem(shadowKey(m,tf)))}catch(_){}
  if(!db||!db.sh1||!db.sh2){db=newShadowLog(a,cm,tf);
   localStorage.setItem(shadowKey(m,tf),JSON.stringify(db))}
- SHDBS[tf]=db;return db}
+ ensureAllSeq(db,['sh1','sh2']);SHDBS[tf]=db;return db}
 function saveShadow(m,tf){localStorage.setItem(shadowKey(m,tf),JSON.stringify(SHDBS[tf]))}
 // ছায়া বাকি সিগনালের ফল এন্ট্রি দাম বনাম শেষ দামে।
 function resolveShadowPending(m,tf,candles,cm){
@@ -247,17 +270,17 @@ function resolveShadowPending(m,tf,candles,cm){
   if(p.ct>=cm)return true;
   let c=byTime[p.ct];if(!c)return true;
   let r=resolveEntry(p.dir,p.entry,c.c),ctr=p.kind==1?db.sh1:db.sh2;
-  if(r==0)db.excl++;else{ctr.t++;if(r>0)ctr.w++}
+  if(r==0)db.excl++;else record(ctr,r)
   changed=1;return false});
  if(changed)saveShadow(m,tf)}
 function testKey(m,tf){return tf==300?'qsp8tests-5m:'+m:'qsp8tests:'+m}
 function newTestLog(s,cm,tf){return{s:s,firstFull:cm+tf,pending:[],seen:[],
- e2:{w:0,t:0},e3:{w:0,t:0},o1:{w:0,t:0},o2:{w:0,t:0},n2:{w:0,t:0},n3:{w:0,t:0},excl:0}}
+ e2:{w:0,t:0,seq:'',seqBaseW:0,seqBaseT:0},e3:{w:0,t:0,seq:'',seqBaseW:0,seqBaseT:0},o1:{w:0,t:0,seq:'',seqBaseW:0,seqBaseT:0},o2:{w:0,t:0,seq:'',seqBaseW:0,seqBaseT:0},n2:{w:0,t:0,seq:'',seqBaseW:0,seqBaseT:0},n3:{w:0,t:0,seq:'',seqBaseW:0,seqBaseT:0},excl:0}}
 function loadTest(m,tf,a,cm){if(TSDBS[tf])return TSDBS[tf];
  let db;try{db=JSON.parse(localStorage.getItem(testKey(m,tf)))}catch(_){}
  if(!db||!db.e2||!db.o1||!db.n2){db=newTestLog(a,cm,tf);
   localStorage.setItem(testKey(m,tf),JSON.stringify(db))}
- TSDBS[tf]=db;return db}
+ ensureAllSeq(db,['e2','e3','o1','o2','n2','n3']);TSDBS[tf]=db;return db}
 function saveTest(m,tf){localStorage.setItem(testKey(m,tf),JSON.stringify(TSDBS[tf]))}
 function addTest(m,tf,ct,kind,dir,entry){
  let db=loadTest(m,tf,NOW,ct),sk=ct+'_'+kind;
@@ -275,7 +298,7 @@ function resolveTestPending(m,tf,candles,cm){
   let c=byTime[target];if(!c)return true;
   let r=p.kind[0]=='n'?resolveSignal(p.dir,c.col):resolveEntry(p.dir,p.entry,c.c),
    ctr=db[p.kind];
-  if(r==0)db.excl++;else{ctr.t++;if(r>0)ctr.w++}
+  if(r==0)db.excl++;else record(ctr,r)
   changed=1;return false});
  if(changed)saveTest(m,tf)}
 function fmtTick(v){if(!isFinite(v)||v<0)v=0;return v.toFixed(2)}
@@ -310,7 +333,7 @@ function loadDB(m,tf,a,cm){if(DBS[tf])return DBS[tf];
  let db;try{db=JSON.parse(localStorage.getItem(key(m,tf)))}catch(_){}
  if(!db||!db.labels||!db.c2){db=newLog(a,cm,tf);
   localStorage.setItem(key(m,tf),JSON.stringify(db))}
- DBS[tf]=db;return db}
+ ensureAllSeq(db,['c2','c3']);DBS[tf]=db;return db}
 function saveDB(m,tf){localStorage.setItem(key(m,tf),JSON.stringify(DBS[tf]))}
 // শেষ হওয়া ক্যান্ডেলের লেবেল জমা: শুধু পুরো লাইভ দেখা ও
 // যথেষ্ট নমুনা থাকলে।
@@ -338,7 +361,7 @@ function resolvePending(m,tf,candles,cm){
   if(p.ct>=cm)return true;
   let c=byTime[p.ct];if(!c)return true; // ডাটা এখনো আসেনি, বাকি থাক
   let r=resolveSignal(p.dir,c.col),ctr=p.change==2?db.c2:db.c3;
-  if(r==0)db.excl++;else{ctr.t++;if(r>0)ctr.w++}
+  if(r==0)db.excl++;else record(ctr,r)
   changed=1;return false});
  if(changed)saveDB(m,tf)}
 function U(){try{
@@ -487,6 +510,10 @@ function U(){try{
  SH.textContent='ছায়া১ গতি+দিক '+sdb.sh1.w+'/'+sdb.sh1.t+pct(sdb.sh1)+
   ' · ছায়া২ ক্লান্তি '+sdb.sh2.w+'/'+sdb.sh2.t+pct(sdb.sh2)+
   ' · বাকি '+sdb.pending.length+' (এন্ট্রি দামে বিচার)';
+ let sh1m=moneySeq(sdb.sh1.seq);
+ SQ.textContent='ছায়া১ ক্রম (এই আপডেট থেকে, শুরুর আগে '+sdb.sh1.seqBaseW+'/'+sdb.sh1.seqBaseT+'): '+
+  (sdb.sh1.seq?sdb.sh1.seq.slice(-60):'—')+
+  ' · ফ্ল্যাট '+fmtUnits(sh1m.flat)+' · MTG '+fmtUnits(sh1m.mtg)+' ইউনিট @90%';
  let tdb=loadTest(m,tf,a,CM);
  TS.textContent='পরীক্ষা১ এন্ট্রি দামে ২য় '+tdb.e2.w+'/'+tdb.e2.t+pct(tdb.e2)+' · ৩য় '+tdb.e3.w+'/'+tdb.e3.t+pct(tdb.e3)+
   '\nপরীক্ষা২ ছায়ার উল্টো ১ '+tdb.o1.w+'/'+tdb.o1.t+pct(tdb.o1)+' · ২ '+tdb.o2.w+'/'+tdb.o2.t+pct(tdb.o2)+
@@ -519,6 +546,14 @@ function U(){try{
   '\nলাফ পরীক্ষা (ফ্রেশ qsp8jump): পরের ক্যান্ডেলের রঙে ২য় '+jdb.n2.w+'/'+jdb.n2.t+pct(jdb.n2)+' · ৩য় '+jdb.n3.w+'/'+jdb.n3.t+pct(jdb.n3)+
   ' · এন্ট্রি দামে একই ক্যান্ডেলে ২য় '+jdb.e2.w+'/'+jdb.e2.t+pct(jdb.e2)+' · ৩য় '+jdb.e3.w+'/'+jdb.e3.t+pct(jdb.e3)+
   ' · বাকি '+jdb.pending.length+' · বাদ '+jdb.excl+
+  '\nক্রম ও টাকা (W=জয় L=হার; ক্রম এই আপডেট থেকে শুরু, আগের ফলের ক্রম জানা নেই):'+
+  '\n'+seqLine('মূল ২য়',db.c2)+'\n'+seqLine('মূল ৩য়',db.c3)+
+  '\n'+seqLine('ছায়া১',sdb.sh1)+'\n'+seqLine('ছায়া২',sdb.sh2)+
+  '\n'+seqLine('পরীক্ষা১ ২য়',tdb.e2)+'\n'+seqLine('পরীক্ষা১ ৩য়',tdb.e3)+
+  '\n'+seqLine('পরীক্ষা২ ছায়া১-উল্টো',tdb.o1)+'\n'+seqLine('পরীক্ষা২ ছায়া২-উল্টো',tdb.o2)+
+  '\n'+seqLine('পরীক্ষা৩ ২য়',tdb.n2)+'\n'+seqLine('পরীক্ষা৩ ৩য়',tdb.n3)+
+  '\n'+seqLine('লাফ পরের ২য়',jdb.n2)+'\n'+seqLine('লাফ পরের ৩য়',jdb.n3)+
+  '\n'+seqLine('লাফ এন্ট্রি ২য়',jdb.e2)+'\n'+seqLine('লাফ এন্ট্রি ৩য়',jdb.e3)+
   '\nলাফ নিয়ম: প্রতি টিকে |দাম বদল| পয়েন্টে (১ পয়েন্ট = শেষ দশমিক, এই পেয়ারে '+DEC+' দশমিক)। গত ৫সে গড় লাফের ছাপা সংখ্যা বদলে ২য়/৩য় নতুন সর্বোচ্চ '+valid+'সে-র মধ্যে উঠলে ওই মুহূর্তের ক্যান্ডেলের রঙের দিকে। চলতি গড় লাফ '+fmtTick(CURJUMP)+' পয়েন্ট, বড় একক লাফ '+fmtTick(CURJMAX1)+' পয়েন্ট, এই ক্যান্ডেলে সর্বোচ্চ গড় '+fmtTick(jmax)+', লাফ বদল '+jchanges+' বার।'+
   '\nপরীক্ষার বিচার: পরীক্ষা১/২ এন্ট্রি দাম থেকে একই ক্যান্ডেলের শেষ দামে, পরীক্ষা৩ পরের ক্যান্ডেলের রঙে। মূল শেষ রঙে, ছায়া এন্ট্রি দামে।'+
   '\nছায়া নিয়ম: ছায়া১ = ২য়/পরের ছাপা নতুন সর্বোচ্চ '+valid+'সে-র মধ্যে ও শেষ ৫সে-তে বায়ার টিক >=60% UP / সেলার >=60% DOWN, প্রতি ক্যান্ডেলে একবার। ছায়া২ = টিক গতি সর্বোচ্চ থেকে >=40% কমলে '+valid+'সে-র মধ্যে ক্যান্ডেলের রঙের উল্টো দিকে, প্রতি ক্যান্ডেলে একবার।'+
@@ -548,5 +583,5 @@ function U(){try{
    x.strokeText(fmtTick(jlab),a,y2);x.fillStyle='#8ef';x.fillText(fmtTick(jlab),a,y2)}
 });
 }catch(e){E(e.message)}}
-window.__qsp8={tickSpeed,updSpeed,newState,resolveSignal,validity,fmtTick,printedSpeed,newLog,buyerRatio,shadow1Dir,isExhaustion,resolveEntry,newShadowLog,newTestLog,decimalsOf,jumpPoints,jumpStats,updJump,newJumpLog,U};
+window.__qsp8={moneySeq,record,ensureSeq,seqLine,clampPanel,tickSpeed,updSpeed,newState,resolveSignal,validity,fmtTick,printedSpeed,newLog,buyerRatio,shadow1Dir,isExhaustion,resolveEntry,newShadowLog,newTestLog,decimalsOf,jumpPoints,jumpStats,updJump,newJumpLog,U};
 U()}catch(e){alert('qsp8: '+e.message)}})();
