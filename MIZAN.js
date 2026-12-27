@@ -10,6 +10,14 @@
 // ছাপা সংখ্যা বদলালে একই নিয়মে আলাদা কাউন্টার। 1m-এ ৩০ সেকেন্ডের
 // মধ্যে হতে হবে, 5m-এ ১৫০ সেকেন্ডের মধ্যে; পার হলে বাতিল, গোনা নয়।
 // doji অবস্থায় বদল হলে সিগনাল নয়; শেষ রঙ doji হলে গোনা নয়।
+// ছায়া-কাউন্টার (মূল হিসাব অক্ষত, আলাদা ফ্রেশ লগ qsp8shadow):
+// ছায়া১ গতি+দিক: ২য়/পরের ছাপা নতুন সর্বোচ্চ ৩০সে-র মধ্যে ও শেষ
+// ৫সে-তে বায়ার টিক >=60% হলে UP, সেলার >=60% হলে DOWN। প্রতি
+// ক্যান্ডেলে একবার। জয়/হার এন্ট্রি দাম থেকে ক্যান্ডেলের শেষ দামে।
+// ছায়া২ ক্লান্তি: টিক গতি সর্বোচ্চ থেকে >=40% কমে গেলে ৩০সে-র
+// মধ্যে ক্যান্ডেলের রঙের উল্টো দিকে, প্রতি ক্যান্ডেলে একবার,
+// জয়/হার এন্ট্রি দাম থেকে শেষ দামে। মূল কাউন্টার শেষ রঙে, ছায়া
+// এন্ট্রি দামে — দুটো আলাদা বিচার, রিপোর্টে লেখা থাকবে।
 // শুধু পুরো লাইভ দেখা ক্যান্ডেলে লেবেল ও গণনা। লগ qsp8/qsp8-5m ফ্রেশ।
 // ড্যাশবোর্ড যেকোনো জায়গা ধরে ৪ দিকে টানা যায়, মিনিমাইজে বৃত্ত।
 // অর্ধেক সেকেন্ড পরপর দেখায় মাঝের টিক মিস হতে পারে। ডেমো টেস্ট, সিগনাল নয়।
@@ -24,19 +32,22 @@ d.innerHTML='<div id=tdrag style="background:#063;color:#fff;text-align:center;f
 +'<div id=tmeter style="font-size:16px;font-weight:bold;padding:2px 0">চলতি টিক গতি --/সে</div>'
 +'<div style="background:#222;height:12px;margin:2px 0"><div id=tbar style="background:#888;height:12px;width:0%"></div></div>'
 +'<div id=tcount style="font-size:15px;font-weight:bold;color:#ff0;padding:1px 0">২য় বদল 0/0 · ৩য় বদল 0/0</div>'
++'<div id=tshadow style="font-size:14px;font-weight:bold;color:#8ef;padding:1px 0">ছায়া১ গতি+দিক 0/0 · ছায়া২ ক্লান্তি 0/0</div>'
 +'<div style="font-size:13px;color:#ccc;padding:1px 0"><b style="color:#fff">ক্যান্ডেলের উপরে সাদা = সর্বোচ্চ টিক গতি (/সে)</b></div>'
 +'<canvas id=tc width='+W+' height='+H+' style=display:block>';
 D.body.append(d);
-let q=id=>d.querySelector('#'+id),I=q('ti'),BA=q('tauto'),B1=q('t1'),B5=q('t5'),T=q('tt'),BX=q('tx'),BR=q('tr'),BM=q('tmin'),PR8=q('tpair'),RP=q('trep'),MT=q('tmeter'),MBAR=q('tbar'),CT=q('tcount'),x=q('tc').getContext('2d'),
+let q=id=>d.querySelector('#'+id),I=q('ti'),BA=q('tauto'),B1=q('t1'),B5=q('t5'),T=q('tt'),BX=q('tx'),BR=q('tr'),BM=q('tmin'),PR8=q('tpair'),RP=q('trep'),MT=q('tmeter'),MBAR=q('tbar'),CT=q('tcount'),SH=q('tshadow'),x=q('tc').getContext('2d'),
 S,Y,PF,j,K='',L=[],n=0,CM=0,NOW=0,PR='',TF=60,MAN=0,REP='qsp8 রিপোর্ট · এখনো ডাটা আসেনি',
-SESS={},TBUF=[],FIRSTOBS=0,REALQ=0,ST={60:{},300:{}},DBS={},CURTSPD=0,CURDIR=0,LASTA=0,LASTPRICE=0,
+SESS={},TBUF=[],DBUF=[],LASTTDIR=0,FIRSTOBS=0,REALQ=0,ST={60:{},300:{}},DBS={},SHDBS={},CURTSPD=0,CURDIR=0,LASTA=0,LASTPRICE=0,
 OPEN={60:{ct:-1,p:0},300:{ct:-1,p:0}},LASTEV={60:null,300:null},
 E=s=>I.textContent=s,V=setInterval(U,500);
 BX.onclick=()=>{clearInterval(V);d.remove();MB.remove()};
 BR.onclick=()=>{if(PR&&confirm(PR+' '+(TF==300?'5m':'1m')+
- ' গতি বদলের লাইভ হিসাব মুছে এখন থেকে ফ্রেশ শুরু করবে? চলতি ক্যান্ডেল গোনা হবে না।')){
+ ' মূল ২য়/৩য় ও ছায়া১/২ সব হিসাব মুছে ফ্রেশ শুরু করবে? চলতি ক্যান্ডেল গোনা হবে না।')){
  let db=newLog(NOW,CM,TF);DBS[TF]=db;
  localStorage.setItem(key(PR,TF),JSON.stringify(db));
+ let sdb=newShadowLog(NOW,CM,TF);SHDBS[TF]=sdb;
+ localStorage.setItem(shadowKey(PR,TF),JSON.stringify(sdb));
  ST[TF]={};SESS[TF]=CM+TF;LASTEV[TF]=null;U()}};
 let QS=D.createElement('style');QS.id='qspstyle';
 QS.textContent='@keyframes qsPulse{0%{box-shadow:0 0 0 0 currentColor;transform:scale(1)}'+
@@ -119,7 +130,7 @@ function tickSpeed(buf,t,ct,firstObs){
   if(buf[i]>=ct&&buf[i]>t-5&&buf[i]<=t)c++;
   else if(buf[i]<=t-5)break}
  return c/5}
-function newState(){return{tmax:0,printed:0,tn:0,n:0,first:0,last:0,changes:0,firstSpeed:0}}
+function newState(){return{tmax:0,printed:0,tn:0,n:0,first:0,last:0,changes:0,firstSpeed:0,sh1:0,sh2:0}}
 function printedSpeed(v){return Math.round(v*100)/100}
 // একটা গতির নমুনা বসানো। প্রথম গতি = বদল ১, গোনা নয়। আগের
 // সর্বোচ্চ ছাড়িয়ে নতুন সর্বোচ্চ উঠলেই বদল বাড়ে। বদল ২/৩ হলে,
@@ -141,6 +152,47 @@ function updSpeed(st,speed,t,ct,tf,dir){
 // শেষ রঙ doji হলে গোনা নয় (0)।
 function resolveSignal(dir,closeCol){
  if(!closeCol)return 0;return closeCol==dir?1:-1}
+// শেষ ৫ সেকেন্ডে (এই ক্যান্ডেলের ভেতরে) বায়ার টিকের অনুপাত।
+// বায়ার = আগের টিকের চেয়ে দাম বেড়েছে, সেলার = কমেছে, সমান হলে
+// আগের রঙ। কমপক্ষে ৫টা দিকওয়ালা টিক না থাকলে null।
+function buyerRatio(dbuf,t,ct){
+ let b=0,n=0;
+ for(let i=dbuf.length-1;i>=0;i--){let e=dbuf[i];
+  if(e.t<=t-5)break;
+  if(e.t>=ct&&e.t<=t&&e.d){n++;if(e.d>0)b++}}
+ return n>=5?b/n:null}
+function shadow1Dir(ratio){
+ if(ratio==null)return 0;
+ if(ratio>=0.60)return 1;
+ if(ratio<=0.40)return -1;
+ return 0}
+function isExhaustion(speed,tmax){
+ return tmax>0&&speed<=tmax*0.60+1e-9}
+// ছায়া জয়/হার এন্ট্রি দাম থেকে শেষ দামে: UP হলে শেষ>এন্ট্রি জয়,
+// DOWN হলে শেষ<এন্ট্রি জয়, সমান হলে গোনা নয় (0)।
+function resolveEntry(dir,entry,close){
+ if(close==entry)return 0;
+ return (close>entry)==(dir>0)?1:-1}
+function shadowKey(m,tf){return tf==300?'qsp8shadow-5m:'+m:'qsp8shadow:'+m}
+function newShadowLog(s,cm,tf){return{s:s,firstFull:cm+tf,pending:[],seen:[],
+ sh1:{w:0,t:0},sh2:{w:0,t:0},excl:0}}
+function loadShadow(m,tf,a,cm){if(SHDBS[tf])return SHDBS[tf];
+ let db;try{db=JSON.parse(localStorage.getItem(shadowKey(m,tf)))}catch(_){}
+ if(!db||!db.sh1||!db.sh2){db=newShadowLog(a,cm,tf);
+  localStorage.setItem(shadowKey(m,tf),JSON.stringify(db))}
+ SHDBS[tf]=db;return db}
+function saveShadow(m,tf){localStorage.setItem(shadowKey(m,tf),JSON.stringify(SHDBS[tf]))}
+// ছায়া বাকি সিগনালের ফল এন্ট্রি দাম বনাম শেষ দামে।
+function resolveShadowPending(m,tf,candles,cm){
+ let db=loadShadow(m,tf,NOW,cm),changed=0,byTime={};
+ candles.forEach(c=>byTime[c.time]=c);
+ db.pending=db.pending.filter(p=>{
+  if(p.ct>=cm)return true;
+  let c=byTime[p.ct];if(!c)return true;
+  let r=resolveEntry(p.dir,p.entry,c.c),ctr=p.kind==1?db.sh1:db.sh2;
+  if(r==0)db.excl++;else{ctr.t++;if(r>0)ctr.w++}
+  changed=1;return false});
+ if(changed)saveShadow(m,tf)}
 function fmtTick(v){if(!isFinite(v)||v<0)v=0;return v.toFixed(2)}
 function parseTF(v){if(v==null)return 0;
  if(typeof v=='number'){if(v==60||v==1)return 60;if(v==300||v==5)return 300;return 0}
@@ -204,7 +256,7 @@ function U(){try{
  if(++n%4<1||!S)S=G()||S;if(!S)return E('NO STORE');
  let t=S.getState(),g=t.chartSettings.chartById.graph,m=Y||g.symbol,h=g.historyPoints,q=t.quotes.quoteBySymbol[m];
  if(!m||!h||!q)return E('NO DATA');
- if(j!=m){j=m;L=[];K='';TBUF=[];FIRSTOBS=0;ST={60:{},300:{}};DBS={};SESS={};
+ if(j!=m){j=m;L=[];K='';TBUF=[];DBUF=[];LASTTDIR=0;FIRSTOBS=0;ST={60:{},300:{}};DBS={};SHDBS={};SESS={};
   OPEN={60:{ct:-1,p:0},300:{ct:-1,p:0}};LASTEV={60:null,300:null};
   CURTSPD=0;CURDIR=0;LASTA=0;LASTPRICE=0}PR=m;
  TF=MAN||findTF(g,2)||findTF(t.chartSettings,2)||PF||60;
@@ -222,7 +274,10 @@ function U(){try{
  if(k!=K&&a>=LASTA){K=k;LASTA=a;REALQ=Date.now()/1000;
   L.push({time:a,value:price});
   if(L.length>20000)L=L.slice(-10000);
-  TBUF.push(a);while(TBUF.length&&TBUF[0]<a-400)TBUF.shift()}
+  TBUF.push(a);while(TBUF.length&&TBUF[0]<a-400)TBUF.shift();
+  let td=LASTPRICE?(price>LASTPRICE?1:price<LASTPRICE?-1:LASTTDIR):0;
+  if(td)LASTTDIR=td;
+  DBUF.push({t:a,d:td});while(DBUF.length&&DBUF[0].t<a-400)DBUF.shift()}
  LASTPRICE=price;
  // টিক গতি প্রতি পোলে, দুই timeframe-এর জন্যই আলাদা ক্যান্ডেল ধরে
  let estNow=a+Math.max(0,Math.min(5,Date.now()/1000-(REALQ||Date.now()/1000)));
@@ -235,17 +290,34 @@ function U(){try{
    st=ST[f][ct]||(ST[f][ct]=newState()),
    ev=updSpeed(st,ts,estNow,ct,f,dir);
   if(f==tf){CURTSPD=ts;CURDIR=dir}
-  if(!ev)return;
-  ev.ct=ct;ev.tf=f;
+  if(ev){ev.ct=ct;ev.tf=f}
   let eligible=ct>=A(db.firstFull,SESS[f]||0);
-  if(ev.counted&&!eligible){ev.counted=false;ev.reason='partial'}
-  if(ev.counted){
+  if(ev&&ev.counted&&!eligible){ev.counted=false;ev.reason='partial'}
+  if(ev&&ev.counted){
    let seenKey=ct+'_'+ev.change;
    if(db.seen.includes(seenKey)){ev.counted=false;ev.reason='duplicate'}
    else{db.seen.push(seenKey);while(db.seen.length>400)db.seen.shift();
     db.pending.push({ct:ct,change:ev.change,dir:dir,t:estNow,speed:ts});
     saveDB(m,f)}}
-  LASTEV[f]=ev});
+  // ছায়া-কাউন্টার: মূল হিসাবের বাইরে, আলাদা লগে, প্রতি ক্যান্ডেলে একবার করে
+  let sdb=loadShadow(m,f,a,ct),
+   shEligible=ct>=A(sdb.firstFull,SESS[f]||0)&&estNow-ct<=validity(f);
+  if(shEligible&&ev&&ev.change>=2&&!st.sh1){
+   let ratio=buyerRatio(DBUF,estNow,ct),sd=shadow1Dir(ratio);
+   if(sd){let sk=ct+'_1';
+    if(!sdb.seen.includes(sk)){sdb.seen.push(sk);
+     while(sdb.seen.length>400)sdb.seen.shift();
+     sdb.pending.push({ct:ct,kind:1,dir:sd,entry:price,t:estNow,ratio:ratio});
+     saveShadow(m,f)}
+    st.sh1=1}}
+  if(shEligible&&!st.sh2&&st.changes>=2&&dir&&isExhaustion(ts,st.tmax)){
+   let sk2=ct+'_2';
+   if(!sdb.seen.includes(sk2)){sdb.seen.push(sk2);
+    while(sdb.seen.length>400)sdb.seen.shift();
+    sdb.pending.push({ct:ct,kind:2,dir:-dir,entry:price,t:estNow,speed:ts,tmax:st.tmax});
+    saveShadow(m,f)}
+   st.sh2=1}
+  if(ev)LASTEV[f]=ev});
  finalize(m,a);
  h.concat(L).forEach(p=>{let t=p.time>1e11?p.time/1000:+p.time,v=+p.value;
   if(!isFinite(t+v)||v<=0||e[t+'_'+v])return;e[t+'_'+v]=1;
@@ -257,9 +329,10 @@ function U(){try{
   c.col=c.c>c.o?1:c.c<c.o?-1:0});
  // বাকি সিগনাল দুই timeframe-এরই মেলানো, নিজ নিজ ক্যান্ডেল দিয়ে
  [60,300].forEach(f=>{
-  if(f==tf){resolvePending(m,f,b,CM);return}
-  let odb=loadDB(m,f,a,F(a/f)*f);
-  if(!odb.pending.some(p=>p.ct<F(a/f)*f))return;
+  if(f==tf){resolvePending(m,f,b,CM);resolveShadowPending(m,f,b,CM);return}
+  let odb=loadDB(m,f,a,F(a/f)*f),osdb=loadShadow(m,f,a,F(a/f)*f);
+  if(!odb.pending.some(p=>p.ct<F(a/f)*f)&&
+     !osdb.pending.some(p=>p.ct<F(a/f)*f))return;
   let O2={},e2={};
   h.concat(L).forEach(p=>{let t=p.time>1e11?p.time/1000:+p.time,v=+p.value;
    if(!isFinite(t+v)||v<=0||e2[t+'_'+v])return;e2[t+'_'+v]=1;
@@ -268,7 +341,7 @@ function U(){try{
   let b2=Object.values(O2).sort((a,c)=>a.time-c.time);
   b2.forEach((c,i)=>{c.p.sort((a,b)=>a[0]-b[0]);c.c=c.p[c.p.length-1][1];
    c.o=i?b2[i-1].c:c.p[0][1];c.col=c.c>c.o?1:c.c<c.o?-1:0});
-  resolvePending(m,f,b2,F(a/f)*f)});
+  resolvePending(m,f,b2,F(a/f)*f);resolveShadowPending(m,f,b2,F(a/f)*f)});
  let db=loadDB(m,tf,a,CM);
  let done=b.filter(c=>c.time<CM),prev=done[done.length-1];
  let cst=ST[tf][CM],ctmax=cst?cst.tmax:CURTSPD,
@@ -296,6 +369,10 @@ function U(){try{
  CT.textContent='২য় বদল '+db.c2.w+'/'+db.c2.t+pct(db.c2)+
   ' · ৩য় বদল '+db.c3.w+'/'+db.c3.t+pct(db.c3)+
   ' · বাকি '+db.pending.length+' · লক্ষ্য ২০০';
+ let sdb=loadShadow(m,tf,a,CM);
+ SH.textContent='ছায়া১ গতি+দিক '+sdb.sh1.w+'/'+sdb.sh1.t+pct(sdb.sh1)+
+  ' · ছায়া২ ক্লান্তি '+sdb.sh2.w+'/'+sdb.sh2.t+pct(sdb.sh2)+
+  ' · বাকি '+sdb.pending.length+' (এন্ট্রি দামে বিচার)';
  MBAR.style.width=(ctmax>0?Z(100,CURTSPD/ctmax*100):0)+'%';
  MBAR.style.background=CURDIR>0?'lime':CURDIR<0?'#f66':'#888';
  let plab=prev?db.labels[prev.time]:null;
@@ -310,6 +387,10 @@ function U(){try{
   '\nকাউন্টার: ২য় বদল '+db.c2.w+'/'+db.c2.t+pct(db.c2)+
   ' · ৩য় বদল '+db.c3.w+'/'+db.c3.t+pct(db.c3)+
   ' · বাকি '+db.pending.length+' · doji বাদ '+db.excl+
+  '\nছায়া কাউন্টার (এন্ট্রি দাম থেকে শেষ দামে বিচার): ছায়া১ গতি+দিক '+sdb.sh1.w+'/'+sdb.sh1.t+pct(sdb.sh1)+
+  ' · ছায়া২ ক্লান্তি '+sdb.sh2.w+'/'+sdb.sh2.t+pct(sdb.sh2)+
+  ' · বাকি '+sdb.pending.length+' · সমান বাদ '+sdb.excl+
+  '\nছায়া নিয়ম: ছায়া১ = ২য়/পরের ছাপা নতুন সর্বোচ্চ '+valid+'সে-র মধ্যে ও শেষ ৫সে-তে বায়ার টিক >=60% UP / সেলার >=60% DOWN, প্রতি ক্যান্ডেলে একবার। ছায়া২ = টিক গতি সর্বোচ্চ থেকে >=40% কমলে '+valid+'সে-র মধ্যে ক্যান্ডেলের রঙের উল্টো দিকে, প্রতি ক্যান্ডেলে একবার।'+
   '\nশেষ ক্যান্ডেলের রঙ: '+done.slice(-4).map(c=>colName(c.col)).join(' · ')+
   '\nনিয়ম: শুধু ক্যান্ডেলের উপরে ছাপা গতির সংখ্যা বদলালেই গোনা হয়, ছাপা সংখ্যা না বদলালে ভেতরের ওঠানামা নয়। প্রথম ছাপা গতি গোনা নয়। ২য়/৩য়বার ছাপা সংখ্যা বদলে নতুন সর্বোচ্চ গতি '+valid+'সে-র মধ্যে উঠলে ওই মুহূর্তের ক্যান্ডেলের রঙের দিকে ট্রেড, জয়/হার ওই ক্যান্ডেলের শেষ রঙে। সীমা পার হলে বাতিল।'+
   '\nলক্ষ্য প্রতিটা ২০০ সিগনাল, তার আগে প্রমাণ নয়। ব্রেক-ইভেন 90% পেআউটে 52.6%, 93%-এ 51.8%। ডেমো টেস্ট।';
@@ -333,5 +414,5 @@ function U(){try{
   x.strokeText(fmtTick(tmx),a,y1);x.fillStyle='#fff';x.fillText(fmtTick(tmx),a,y1);
 });
 }catch(e){E(e.message)}}
-window.__qsp8={tickSpeed,updSpeed,newState,resolveSignal,validity,fmtTick,printedSpeed,newLog,U};
+window.__qsp8={tickSpeed,updSpeed,newState,resolveSignal,validity,fmtTick,printedSpeed,newLog,buyerRatio,shadow1Dir,isExhaustion,resolveEntry,newShadowLog,U};
 U()}catch(e){alert('qsp8: '+e.message)}})();
