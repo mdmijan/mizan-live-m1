@@ -14,6 +14,9 @@
 // ছায়া১ গতি+দিক: ২য়/পরের ছাপা নতুন সর্বোচ্চ ৩০সে-র মধ্যে ও শেষ
 // ৫সে-তে বায়ার টিক >=60% হলে UP, সেলার >=60% হলে DOWN। প্রতি
 // ক্যান্ডেলে একবার। জয়/হার এন্ট্রি দাম থেকে ক্যান্ডেলের শেষ দামে।
+// নতুন ৩ ছায়া-পরীক্ষা (ফ্রেশ লগ qsp8tests, মূল/ছায়া অক্ষত):
+// পরীক্ষা১ মূল ২য়/৩য় এন্ট্রি দামে, পরীক্ষা২ ছায়া১/২-এর উল্টো দিক
+// এন্ট্রি দামে, পরীক্ষা৩ মূল ২য়/৩য় পরের ক্যান্ডেলের রঙে।
 // ছায়া২ ক্লান্তি: টিক গতি সর্বোচ্চ থেকে >=40% কমে গেলে ৩০সে-র
 // মধ্যে ক্যান্ডেলের রঙের উল্টো দিকে, প্রতি ক্যান্ডেলে একবার,
 // জয়/হার এন্ট্রি দাম থেকে শেষ দামে। মূল কাউন্টার শেষ রঙে, ছায়া
@@ -33,21 +36,24 @@ d.innerHTML='<div id=tdrag style="background:#063;color:#fff;text-align:center;f
 +'<div style="background:#222;height:12px;margin:2px 0"><div id=tbar style="background:#888;height:12px;width:0%"></div></div>'
 +'<div id=tcount style="font-size:15px;font-weight:bold;color:#ff0;padding:1px 0">২য় বদল 0/0 · ৩য় বদল 0/0</div>'
 +'<div id=tshadow style="font-size:14px;font-weight:bold;color:#8ef;padding:1px 0">ছায়া১ গতি+দিক 0/0 · ছায়া২ ক্লান্তি 0/0</div>'
++'<div id=ttest style="font-size:14px;font-weight:bold;color:#fc8;padding:1px 0;white-space:pre-line">পরীক্ষা১ এন্ট্রি দামে ২য় 0/0 · ৩য় 0/0</div>'
 +'<div style="font-size:13px;color:#ccc;padding:1px 0"><b style="color:#fff">ক্যান্ডেলের উপরে সাদা = সর্বোচ্চ টিক গতি (/সে)</b></div>'
 +'<canvas id=tc width='+W+' height='+H+' style=display:block>';
 D.body.append(d);
-let q=id=>d.querySelector('#'+id),I=q('ti'),BA=q('tauto'),B1=q('t1'),B5=q('t5'),T=q('tt'),BX=q('tx'),BR=q('tr'),BM=q('tmin'),PR8=q('tpair'),RP=q('trep'),MT=q('tmeter'),MBAR=q('tbar'),CT=q('tcount'),SH=q('tshadow'),x=q('tc').getContext('2d'),
+let q=id=>d.querySelector('#'+id),I=q('ti'),BA=q('tauto'),B1=q('t1'),B5=q('t5'),T=q('tt'),BX=q('tx'),BR=q('tr'),BM=q('tmin'),PR8=q('tpair'),RP=q('trep'),MT=q('tmeter'),MBAR=q('tbar'),CT=q('tcount'),SH=q('tshadow'),TS=q('ttest'),x=q('tc').getContext('2d'),
 S,Y,PF,j,K='',L=[],n=0,CM=0,NOW=0,PR='',TF=60,MAN=0,REP='qsp8 রিপোর্ট · এখনো ডাটা আসেনি',
-SESS={},TBUF=[],DBUF=[],LASTTDIR=0,FIRSTOBS=0,REALQ=0,ST={60:{},300:{}},DBS={},SHDBS={},CURTSPD=0,CURDIR=0,LASTA=0,LASTPRICE=0,
+SESS={},TBUF=[],DBUF=[],LASTTDIR=0,FIRSTOBS=0,REALQ=0,ST={60:{},300:{}},DBS={},SHDBS={},TSDBS={},CURTSPD=0,CURDIR=0,LASTA=0,LASTPRICE=0,
 OPEN={60:{ct:-1,p:0},300:{ct:-1,p:0}},LASTEV={60:null,300:null},
 E=s=>I.textContent=s,V=setInterval(U,500);
 BX.onclick=()=>{clearInterval(V);d.remove();MB.remove()};
 BR.onclick=()=>{if(PR&&confirm(PR+' '+(TF==300?'5m':'1m')+
- ' মূল ২য়/৩য় ও ছায়া১/২ সব হিসাব মুছে ফ্রেশ শুরু করবে? চলতি ক্যান্ডেল গোনা হবে না।')){
+ ' মূল ২য়/৩য়, ছায়া১/২ ও নতুন পরীক্ষা১/২/৩ সব হিসাব মুছে ফ্রেশ শুরু করবে? চলতি ক্যান্ডেল গোনা হবে না।')){
  let db=newLog(NOW,CM,TF);DBS[TF]=db;
  localStorage.setItem(key(PR,TF),JSON.stringify(db));
  let sdb=newShadowLog(NOW,CM,TF);SHDBS[TF]=sdb;
  localStorage.setItem(shadowKey(PR,TF),JSON.stringify(sdb));
+ let tdb=newTestLog(NOW,CM,TF);TSDBS[TF]=tdb;
+ localStorage.setItem(testKey(PR,TF),JSON.stringify(tdb));
  ST[TF]={};SESS[TF]=CM+TF;LASTEV[TF]=null;U()}};
 let QS=D.createElement('style');QS.id='qspstyle';
 QS.textContent='@keyframes qsPulse{0%{box-shadow:0 0 0 0 currentColor;transform:scale(1)}'+
@@ -193,6 +199,34 @@ function resolveShadowPending(m,tf,candles,cm){
   if(r==0)db.excl++;else{ctr.t++;if(r>0)ctr.w++}
   changed=1;return false});
  if(changed)saveShadow(m,tf)}
+function testKey(m,tf){return tf==300?'qsp8tests-5m:'+m:'qsp8tests:'+m}
+function newTestLog(s,cm,tf){return{s:s,firstFull:cm+tf,pending:[],seen:[],
+ e2:{w:0,t:0},e3:{w:0,t:0},o1:{w:0,t:0},o2:{w:0,t:0},n2:{w:0,t:0},n3:{w:0,t:0},excl:0}}
+function loadTest(m,tf,a,cm){if(TSDBS[tf])return TSDBS[tf];
+ let db;try{db=JSON.parse(localStorage.getItem(testKey(m,tf)))}catch(_){}
+ if(!db||!db.e2||!db.o1||!db.n2){db=newTestLog(a,cm,tf);
+  localStorage.setItem(testKey(m,tf),JSON.stringify(db))}
+ TSDBS[tf]=db;return db}
+function saveTest(m,tf){localStorage.setItem(testKey(m,tf),JSON.stringify(TSDBS[tf]))}
+function addTest(m,tf,ct,kind,dir,entry){
+ let db=loadTest(m,tf,NOW,ct),sk=ct+'_'+kind;
+ if(db.seen.includes(sk))return false;
+ db.seen.push(sk);while(db.seen.length>600)db.seen.shift();
+ db.pending.push({ct:ct,kind:kind,dir:dir,entry:entry});saveTest(m,tf);return true}
+// পরীক্ষা: e2/e3 এন্ট্রি দাম বনাম একই ক্যান্ডেল শেষ দাম, o1/o2 ছায়ার
+// উল্টো দিক এন্ট্রি দামে, n2/n3 পরের ক্যান্ডেলের রঙে।
+function resolveTestPending(m,tf,candles,cm){
+ let db=loadTest(m,tf,NOW,cm),changed=0,byTime={};
+ candles.forEach(c=>byTime[c.time]=c);
+ db.pending=db.pending.filter(p=>{
+  let target=p.kind[0]=='n'?p.ct+tf:p.ct;
+  if(target>=cm)return true;
+  let c=byTime[target];if(!c)return true;
+  let r=p.kind[0]=='n'?resolveSignal(p.dir,c.col):resolveEntry(p.dir,p.entry,c.c),
+   ctr=db[p.kind];
+  if(r==0)db.excl++;else{ctr.t++;if(r>0)ctr.w++}
+  changed=1;return false});
+ if(changed)saveTest(m,tf)}
 function fmtTick(v){if(!isFinite(v)||v<0)v=0;return v.toFixed(2)}
 function parseTF(v){if(v==null)return 0;
  if(typeof v=='number'){if(v==60||v==1)return 60;if(v==300||v==5)return 300;return 0}
@@ -256,7 +290,7 @@ function U(){try{
  if(++n%4<1||!S)S=G()||S;if(!S)return E('NO STORE');
  let t=S.getState(),g=t.chartSettings.chartById.graph,m=Y||g.symbol,h=g.historyPoints,q=t.quotes.quoteBySymbol[m];
  if(!m||!h||!q)return E('NO DATA');
- if(j!=m){j=m;L=[];K='';TBUF=[];DBUF=[];LASTTDIR=0;FIRSTOBS=0;ST={60:{},300:{}};DBS={};SHDBS={};SESS={};
+ if(j!=m){j=m;L=[];K='';TBUF=[];DBUF=[];LASTTDIR=0;FIRSTOBS=0;ST={60:{},300:{}};DBS={};SHDBS={};TSDBS={};SESS={};
   OPEN={60:{ct:-1,p:0},300:{ct:-1,p:0}};LASTEV={60:null,300:null};
   CURTSPD=0;CURDIR=0;LASTA=0;LASTPRICE=0}PR=m;
  TF=MAN||findTF(g,2)||findTF(t.chartSettings,2)||PF||60;
@@ -298,7 +332,11 @@ function U(){try{
    if(db.seen.includes(seenKey)){ev.counted=false;ev.reason='duplicate'}
    else{db.seen.push(seenKey);while(db.seen.length>400)db.seen.shift();
     db.pending.push({ct:ct,change:ev.change,dir:dir,t:estNow,speed:ts});
-    saveDB(m,f)}}
+    saveDB(m,f);
+    let tdb0=loadTest(m,f,estNow,ct);
+    if(ct>=A(tdb0.firstFull,SESS[f]||0)){
+     addTest(m,f,ct,'e'+ev.change,dir,price);
+     addTest(m,f,ct,'n'+ev.change,dir,price)}}}
   // ছায়া-কাউন্টার: মূল হিসাবের বাইরে, আলাদা লগে, প্রতি ক্যান্ডেলে একবার করে
   let sdb=loadShadow(m,f,a,ct),
    shEligible=ct>=A(sdb.firstFull,SESS[f]||0)&&estNow-ct<=validity(f);
@@ -308,14 +346,18 @@ function U(){try{
     if(!sdb.seen.includes(sk)){sdb.seen.push(sk);
      while(sdb.seen.length>400)sdb.seen.shift();
      sdb.pending.push({ct:ct,kind:1,dir:sd,entry:price,t:estNow,ratio:ratio});
-     saveShadow(m,f)}
+     saveShadow(m,f);
+     let tdb1=loadTest(m,f,estNow,ct);
+     if(ct>=A(tdb1.firstFull,SESS[f]||0))addTest(m,f,ct,'o1',-sd,price)}
     st.sh1=1}}
   if(shEligible&&!st.sh2&&st.changes>=2&&dir&&isExhaustion(ts,st.tmax)){
    let sk2=ct+'_2';
    if(!sdb.seen.includes(sk2)){sdb.seen.push(sk2);
     while(sdb.seen.length>400)sdb.seen.shift();
     sdb.pending.push({ct:ct,kind:2,dir:-dir,entry:price,t:estNow,speed:ts,tmax:st.tmax});
-    saveShadow(m,f)}
+    saveShadow(m,f);
+    let tdb2=loadTest(m,f,estNow,ct);
+    if(ct>=A(tdb2.firstFull,SESS[f]||0))addTest(m,f,ct,'o2',dir,price)}
    st.sh2=1}
   if(ev)LASTEV[f]=ev});
  finalize(m,a);
@@ -329,10 +371,10 @@ function U(){try{
   c.col=c.c>c.o?1:c.c<c.o?-1:0});
  // বাকি সিগনাল দুই timeframe-এরই মেলানো, নিজ নিজ ক্যান্ডেল দিয়ে
  [60,300].forEach(f=>{
-  if(f==tf){resolvePending(m,f,b,CM);resolveShadowPending(m,f,b,CM);return}
-  let odb=loadDB(m,f,a,F(a/f)*f),osdb=loadShadow(m,f,a,F(a/f)*f);
+  if(f==tf){resolvePending(m,f,b,CM);resolveShadowPending(m,f,b,CM);resolveTestPending(m,f,b,CM);return}
+  let odb=loadDB(m,f,a,F(a/f)*f),osdb=loadShadow(m,f,a,F(a/f)*f),otdb=loadTest(m,f,a,F(a/f)*f);
   if(!odb.pending.some(p=>p.ct<F(a/f)*f)&&
-     !osdb.pending.some(p=>p.ct<F(a/f)*f))return;
+     !osdb.pending.some(p=>p.ct+f<F(a/f)*f)&&!otdb.pending.length)return;
   let O2={},e2={};
   h.concat(L).forEach(p=>{let t=p.time>1e11?p.time/1000:+p.time,v=+p.value;
    if(!isFinite(t+v)||v<=0||e2[t+'_'+v])return;e2[t+'_'+v]=1;
@@ -341,7 +383,7 @@ function U(){try{
   let b2=Object.values(O2).sort((a,c)=>a.time-c.time);
   b2.forEach((c,i)=>{c.p.sort((a,b)=>a[0]-b[0]);c.c=c.p[c.p.length-1][1];
    c.o=i?b2[i-1].c:c.p[0][1];c.col=c.c>c.o?1:c.c<c.o?-1:0});
-  resolvePending(m,f,b2,F(a/f)*f);resolveShadowPending(m,f,b2,F(a/f)*f)});
+  resolvePending(m,f,b2,F(a/f)*f);resolveShadowPending(m,f,b2,F(a/f)*f);resolveTestPending(m,f,b2,F(a/f)*f)});
  let db=loadDB(m,tf,a,CM);
  let done=b.filter(c=>c.time<CM),prev=done[done.length-1];
  let cst=ST[tf][CM],ctmax=cst?cst.tmax:CURTSPD,
@@ -373,6 +415,10 @@ function U(){try{
  SH.textContent='ছায়া১ গতি+দিক '+sdb.sh1.w+'/'+sdb.sh1.t+pct(sdb.sh1)+
   ' · ছায়া২ ক্লান্তি '+sdb.sh2.w+'/'+sdb.sh2.t+pct(sdb.sh2)+
   ' · বাকি '+sdb.pending.length+' (এন্ট্রি দামে বিচার)';
+ let tdb=loadTest(m,tf,a,CM);
+ TS.textContent='পরীক্ষা১ এন্ট্রি দামে ২য় '+tdb.e2.w+'/'+tdb.e2.t+pct(tdb.e2)+' · ৩য় '+tdb.e3.w+'/'+tdb.e3.t+pct(tdb.e3)+
+  '\nপরীক্ষা২ ছায়ার উল্টো ১ '+tdb.o1.w+'/'+tdb.o1.t+pct(tdb.o1)+' · ২ '+tdb.o2.w+'/'+tdb.o2.t+pct(tdb.o2)+
+  '\nপরীক্ষা৩ পরের ক্যান্ডেল ২য় '+tdb.n2.w+'/'+tdb.n2.t+pct(tdb.n2)+' · ৩য় '+tdb.n3.w+'/'+tdb.n3.t+pct(tdb.n3)+' · বাকি '+tdb.pending.length;
  MBAR.style.width=(ctmax>0?Z(100,CURTSPD/ctmax*100):0)+'%';
  MBAR.style.background=CURDIR>0?'lime':CURDIR<0?'#f66':'#888';
  let plab=prev?db.labels[prev.time]:null;
@@ -390,6 +436,11 @@ function U(){try{
   '\nছায়া কাউন্টার (এন্ট্রি দাম থেকে শেষ দামে বিচার): ছায়া১ গতি+দিক '+sdb.sh1.w+'/'+sdb.sh1.t+pct(sdb.sh1)+
   ' · ছায়া২ ক্লান্তি '+sdb.sh2.w+'/'+sdb.sh2.t+pct(sdb.sh2)+
   ' · বাকি '+sdb.pending.length+' · সমান বাদ '+sdb.excl+
+  '\nনতুন পরীক্ষা (ফ্রেশ qsp8tests): পরীক্ষা১ মূল ২য় এন্ট্রি দামে '+tdb.e2.w+'/'+tdb.e2.t+pct(tdb.e2)+' · ৩য় '+tdb.e3.w+'/'+tdb.e3.t+pct(tdb.e3)+
+  ' · পরীক্ষা২ ছায়া১-এর উল্টো '+tdb.o1.w+'/'+tdb.o1.t+pct(tdb.o1)+' · ছায়া২-এর উল্টো '+tdb.o2.w+'/'+tdb.o2.t+pct(tdb.o2)+
+  ' · পরীক্ষা৩ পরের ক্যান্ডেলের রঙে ২য় '+tdb.n2.w+'/'+tdb.n2.t+pct(tdb.n2)+' · ৩য় '+tdb.n3.w+'/'+tdb.n3.t+pct(tdb.n3)+
+  ' · বাকি '+tdb.pending.length+' · বাদ '+tdb.excl+
+  '\nপরীক্ষার বিচার: পরীক্ষা১/২ এন্ট্রি দাম থেকে একই ক্যান্ডেলের শেষ দামে, পরীক্ষা৩ পরের ক্যান্ডেলের রঙে। মূল শেষ রঙে, ছায়া এন্ট্রি দামে।'+
   '\nছায়া নিয়ম: ছায়া১ = ২য়/পরের ছাপা নতুন সর্বোচ্চ '+valid+'সে-র মধ্যে ও শেষ ৫সে-তে বায়ার টিক >=60% UP / সেলার >=60% DOWN, প্রতি ক্যান্ডেলে একবার। ছায়া২ = টিক গতি সর্বোচ্চ থেকে >=40% কমলে '+valid+'সে-র মধ্যে ক্যান্ডেলের রঙের উল্টো দিকে, প্রতি ক্যান্ডেলে একবার।'+
   '\nশেষ ক্যান্ডেলের রঙ: '+done.slice(-4).map(c=>colName(c.col)).join(' · ')+
   '\nনিয়ম: শুধু ক্যান্ডেলের উপরে ছাপা গতির সংখ্যা বদলালেই গোনা হয়, ছাপা সংখ্যা না বদলালে ভেতরের ওঠানামা নয়। প্রথম ছাপা গতি গোনা নয়। ২য়/৩য়বার ছাপা সংখ্যা বদলে নতুন সর্বোচ্চ গতি '+valid+'সে-র মধ্যে উঠলে ওই মুহূর্তের ক্যান্ডেলের রঙের দিকে ট্রেড, জয়/হার ওই ক্যান্ডেলের শেষ রঙে। সীমা পার হলে বাতিল।'+
@@ -414,5 +465,5 @@ function U(){try{
   x.strokeText(fmtTick(tmx),a,y1);x.fillStyle='#fff';x.fillText(fmtTick(tmx),a,y1);
 });
 }catch(e){E(e.message)}}
-window.__qsp8={tickSpeed,updSpeed,newState,resolveSignal,validity,fmtTick,printedSpeed,newLog,buyerRatio,shadow1Dir,isExhaustion,resolveEntry,newShadowLog,U};
+window.__qsp8={tickSpeed,updSpeed,newState,resolveSignal,validity,fmtTick,printedSpeed,newLog,buyerRatio,shadow1Dir,isExhaustion,resolveEntry,newShadowLog,newTestLog,U};
 U()}catch(e){alert('qsp8: '+e.message)}})();
