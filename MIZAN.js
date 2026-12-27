@@ -1,12 +1,14 @@
-// qsp6 — ক্যান্ডেল টিক গতি + দামের গতি (2026-12-27)
-// দুই ধরনের গতি একসাথে:
-//  টিক গতি = গত ৫ সেকেন্ডে কয়টা টিক এসেছে / ৫ (টিক/সে), দশমিকসহ।
-//    প্রথম ৫ সেকেন্ডের অসম্পূর্ণ জানালা বাদ।
-//  দামের গতি = গত ১ সেকেন্ডে দাম কত পয়েন্ট নড়েছে (পয়েন্ট/সে)।
-// প্রতি ক্যান্ডেলের উপরে সর্বোচ্চ টিক গতি (সাদা), নিচে সর্বোচ্চ দামের
-// গতি (আকাশি)। সর্বনিম্ন দেখানো হয় না।
-// শুধু পুরো লাইভ দেখা ক্যান্ডেলে লেবেল, শেষ হওয়া ক্যান্ডেলের সংখ্যা
-// localStorage-এ থাকে। লগ qsp6/qsp6-5m ফ্রেশ।
+// qsp7 — টিক গতি বদল লাইভ টেস্ট (2026-12-27)
+// টিক গতি = এই ক্যান্ডেলের ভেতরে গত ৫ সেকেন্ডে কয়টা টিক এসেছে / ৫
+// (টিক/সে), দশমিকসহ। প্রথম ৫ সেকেন্ডের অসম্পূর্ণ জানালা বাদ।
+// প্রতি ক্যান্ডেলের উপরে শুধু সর্বোচ্চ টিক গতি (সাদা)। নিচে কিছু নয়।
+// নিয়ম: একই ক্যান্ডেলে প্রথম গতি আলাদা দেখানো, গোনা হয় না।
+// দ্বিতীয়বার নতুন সর্বোচ্চ গতি উঠলে, ওই মুহূর্তে ক্যান্ডেল সবুজ থাকলে
+// UP, লাল থাকলে DOWN — জয়/হার ওই ক্যান্ডেলের শেষ রঙে। তৃতীয়বার
+// নতুন সর্বোচ্চ উঠলে একই নিয়মে আলাদা কাউন্টার। 1m-এ ৩০ সেকেন্ডের
+// মধ্যে হতে হবে, 5m-এ ১৫০ সেকেন্ডের মধ্যে; পার হলে বাতিল, গোনা নয়।
+// doji অবস্থায় বদল হলে সিগনাল নয়; শেষ রঙ doji হলে গোনা নয়।
+// শুধু পুরো লাইভ দেখা ক্যান্ডেলে লেবেল ও গণনা। লগ qsp7/qsp7-5m ফ্রেশ।
 // ড্যাশবোর্ড যেকোনো জায়গা ধরে ৪ দিকে টানা যায়, মিনিমাইজে বৃত্ত।
 // অর্ধেক সেকেন্ড পরপর দেখায় মাঝের টিক মিস হতে পারে। ডেমো টেস্ট, সিগনাল নয়।
 (()=>{try{
@@ -14,24 +16,26 @@ let{max:A,min:Z,abs:B,floor:F}=Math,D=document,W=innerWidth*.96-10|0,H=innerHeig
 ['qsp','qtm','qspmin','qtmmin','qspstyle','qtmstyle'].forEach(i=>D.getElementById(i)?.remove());d.id='qsp';
 d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:1px solid #9fd8a8;font:13px Arial;touch-action:none;width:'+(W+2)+'px';
 d.innerHTML='<div id=tdrag style="background:#063;color:#fff;text-align:center;font-size:15px;font-weight:bold;padding:7px 0;touch-action:none;user-select:none;-webkit-user-select:none;cursor:move">✥ যেকোনো জায়গা ধরে ৪ দিকে টানো ← ↑ ↓ →</div>'
-+'<b id=ti style="font-size:19px">টিক + দামের গতি</b> <button id=tauto style="font-size:14px;padding:2px 8px">অটো</button> <button id=t1 style="font-size:14px;padding:2px 8px">1m</button> <button id=t5 style="font-size:14px;padding:2px 8px">5m</button>'
++'<b id=ti style="font-size:19px">টিক গতি বদল টেস্ট</b> <button id=tauto style="font-size:14px;padding:2px 8px">অটো</button> <button id=t1 style="font-size:14px;padding:2px 8px">1m</button> <button id=t5 style="font-size:14px;padding:2px 8px">5m</button>'
 +'<span id=tt style="float:right;color:#ff0;font-size:16px;font-weight:bold">--</span><button id=tx style=float:right>x</button><button id=tr style="float:right;font-size:14px;padding:2px 8px">রিসেট</button><button id=tmin style="float:right;font-size:16px;padding:2px 9px" title="মিনিমাইজ">—</button>'
 +'<div style="font-size:13px;padding:1px 0"><span id=tpair style="color:#8ef"></span><button id=trep style="float:right;font-size:13px;padding:2px 8px">রিপোর্ট কপি</button></div>'
-+'<div id=tmeter style="font-size:16px;font-weight:bold;padding:2px 0">চলতি টিক গতি --/সে · দামের গতি -- পয়েন্ট/সে</div>'
++'<div id=tmeter style="font-size:16px;font-weight:bold;padding:2px 0">চলতি টিক গতি --/সে</div>'
 +'<div style="background:#222;height:12px;margin:2px 0"><div id=tbar style="background:#888;height:12px;width:0%"></div></div>'
-+'<div style="font-size:13px;color:#ccc;padding:1px 0"><b style="color:#fff">ক্যান্ডেলের উপরে সাদা = সর্বোচ্চ টিক গতি (/সে)</b><br><b style="color:#8ef">নিচে আকাশি = সর্বোচ্চ দামের গতি (পয়েন্ট/সে)</b></div>'
++'<div id=tcount style="font-size:15px;font-weight:bold;color:#ff0;padding:1px 0">২য় বদল 0/0 · ৩য় বদল 0/0</div>'
++'<div style="font-size:13px;color:#ccc;padding:1px 0"><b style="color:#fff">ক্যান্ডেলের উপরে সাদা = সর্বোচ্চ টিক গতি (/সে)</b></div>'
 +'<canvas id=tc width='+W+' height='+H+' style=display:block>';
 D.body.append(d);
-let q=id=>d.querySelector('#'+id),I=q('ti'),BA=q('tauto'),B1=q('t1'),B5=q('t5'),T=q('tt'),BX=q('tx'),BR=q('tr'),BM=q('tmin'),PR8=q('tpair'),RP=q('trep'),MT=q('tmeter'),MBAR=q('tbar'),x=q('tc').getContext('2d'),
-S,Y,PF,j,K='',L=[],n=0,CM=0,NOW=0,PR='',TF=60,MAN=0,REP='qsp6 রিপোর্ট · এখনো ডাটা আসেনি',
-SESS={},BUF=[],TBUF=[],FIRSTOBS=0,REALQ=0,ST={60:{},300:{}},DBS={},DEC=0,CURSPD=0,CURTSPD=0,CURDIR=0,LASTA=0,
+let q=id=>d.querySelector('#'+id),I=q('ti'),BA=q('tauto'),B1=q('t1'),B5=q('t5'),T=q('tt'),BX=q('tx'),BR=q('tr'),BM=q('tmin'),PR8=q('tpair'),RP=q('trep'),MT=q('tmeter'),MBAR=q('tbar'),CT=q('tcount'),x=q('tc').getContext('2d'),
+S,Y,PF,j,K='',L=[],n=0,CM=0,NOW=0,PR='',TF=60,MAN=0,REP='qsp7 রিপোর্ট · এখনো ডাটা আসেনি',
+SESS={},TBUF=[],FIRSTOBS=0,REALQ=0,ST={60:{},300:{}},DBS={},CURTSPD=0,CURDIR=0,LASTA=0,LASTPRICE=0,
+OPEN={60:{ct:-1,p:0},300:{ct:-1,p:0}},LASTEV={60:null,300:null},
 E=s=>I.textContent=s,V=setInterval(U,500);
 BX.onclick=()=>{clearInterval(V);d.remove();MB.remove()};
 BR.onclick=()=>{if(PR&&confirm(PR+' '+(TF==300?'5m':'1m')+
- ' গতির লাইভ হিসাব মুছে এখন থেকে ফ্রেশ শুরু করবে?')){
+ ' গতি বদলের লাইভ হিসাব মুছে এখন থেকে ফ্রেশ শুরু করবে? চলতি ক্যান্ডেল গোনা হবে না।')){
  let db=newLog(NOW,CM,TF);DBS[TF]=db;
  localStorage.setItem(key(PR,TF),JSON.stringify(db));
- ST[TF]={};SESS[TF]=CM+TF;U()}};
+ ST[TF]={};SESS[TF]=CM+TF;LASTEV[TF]=null;U()}};
 let QS=D.createElement('style');QS.id='qspstyle';
 QS.textContent='@keyframes qsPulse{0%{box-shadow:0 0 0 0 currentColor;transform:scale(1)}'+
  '50%{box-shadow:0 0 18px 4px currentColor;transform:scale(1.07)}'+
@@ -100,31 +104,39 @@ RP.onclick=()=>{
  if(navigator.clipboard&&navigator.clipboard.writeText)
   navigator.clipboard.writeText(REP).then(done,fallback);
  else fallback()};
-function key(m,tf){return tf==300?'qsp6-5m:'+m:'qsp6:'+m}
-function newLog(s,cm,tf){return{s:s,firstFull:cm+tf,labels:{}}}
-// দামের দশমিক ঘর: 0.59988 -> 5, 132.298 -> 3। ১ পয়েন্ট = শেষ ঘর।
-function decimalsOf(v){let s=String(Math.abs(+v));
- if(s.includes('e')||s.includes('E'))return 8;
- let i=s.indexOf('.');return i<0?0:Z(8,s.length-i-1)}
-// গত ১ সেকেন্ডের দাম বদল থেকে গতি: buf=[[সময়,দাম]...] সাজানো,
-// (t,p) এখনকার। ফেরত raw = দাম/সেকেন্ড, dir = ওঠা +1 / নামা -1 / স্থির 0।
-// ১ সেকেন্ড আগের কাছাকাছি নমুনা না থাকলে বা ফাঁক বেশি হলে null।
-function speedSample(buf,t,p){let ref=null;
- for(let i=0;i<buf.length;i++){if(buf[i][0]<=t-0.8)ref=buf[i];else break}
- if(!ref||t-ref[0]>2.5||t<=ref[0])return null;
- let dp=p-ref[1];
- return{raw:B(dp)/(t-ref[0]),dir:dp>0?1:dp<0?-1:0}}
-function tickSpeed(buf,t,firstObs){if(firstObs==null||t-firstObs<5)return null;
- let c=0;for(let i=buf.length-1;i>=0;i--){if(buf[i]>t-5&&buf[i]<=t)c++;else if(buf[i]<=t-5)break}
+function key(m,tf){return tf==300?'qsp7-5m:'+m:'qsp7:'+m}
+function newLog(s,cm,tf){return{s:s,firstFull:cm+tf,labels:{},pending:[],seen:[],
+ c2:{w:0,t:0},c3:{w:0,t:0},excl:0}}
+function validity(tf){return tf==300?150:30}
+// টিক গতি শুধু এই ক্যান্ডেলের ভেতরের টিক দিয়ে: গত ৫ সেকেন্ডের
+// টিক সংখ্যা / ৫। ক্যান্ডেল শুরুর ৫ সেকেন্ড আগে বা প্যানেল চালুর
+// ৫ সেকেন্ড আগে অসম্পূর্ণ জানালা, তাই null।
+function tickSpeed(buf,t,ct,firstObs){
+ if(t-ct<5||(firstObs!=null&&t-firstObs<5))return null;
+ let c=0;for(let i=buf.length-1;i>=0;i--){
+  if(buf[i]>=ct&&buf[i]>t-5&&buf[i]<=t)c++;
+  else if(buf[i]<=t-5)break}
  return c/5}
-function updState(st,kind,val,t){let mx=kind+'max',mn=kind+'min',nn=kind+'n';
- if(!st[nn]||val>st[mx])st[mx]=val;
- if(!st[nn]||val<st[mn])st[mn]=val;
+function newState(){return{tmax:0,tn:0,n:0,first:0,last:0,changes:0,firstSpeed:0}}
+// একটা গতির নমুনা বসানো। প্রথম গতি = বদল ১, গোনা নয়। আগের
+// সর্বোচ্চ ছাড়িয়ে নতুন সর্বোচ্চ উঠলেই বদল বাড়ে। বদল ২/৩ হলে,
+// সময়সীমার মধ্যে ও ক্যান্ডেলের রঙ থাকলে সিগনালের ঘটনা ফেরত দেয়।
+function updSpeed(st,speed,t,ct,tf,dir){
  if(!st.n)st.first=t;
- st.last=t;st.n++;st[nn]++;return st}
-function newState(){return{tmax:0,tmin:0,tn:0,pmax:0,pmin:0,pn:0,n:0,first:0,last:0}}
-function fmtSpeed(pts){if(!isFinite(pts)||pts<0)pts=0;
- return pts>=100?pts.toFixed(0):pts.toFixed(1)}
+ st.last=t;st.n++;st.tn++;
+ if(st.changes==0){st.changes=1;st.tmax=speed;st.firstSpeed=speed;
+  return{change:1,counted:false,reason:'first',speed:speed,elapsed:t-ct,dir:dir}}
+ if(speed<=st.tmax+1e-9)return null;
+ st.changes++;st.tmax=speed;
+ let ev={change:st.changes,counted:false,speed:speed,elapsed:t-ct,dir:dir};
+ if(st.changes!=2&&st.changes!=3){ev.reason='extra';return ev}
+ if(t-ct>validity(tf)){ev.reason='late';return ev}
+ if(!dir){ev.reason='doji';return ev}
+ ev.counted=true;ev.reason='signal';return ev}
+// জয়/হার ওই ক্যান্ডেলের শেষ রঙে: দিক মিললে জয়, উল্টো হলে হার,
+// শেষ রঙ doji হলে গোনা নয় (0)।
+function resolveSignal(dir,closeCol){
+ if(!closeCol)return 0;return closeCol==dir?1:-1}
 function fmtTick(v){if(!isFinite(v)||v<0)v=0;return v.toFixed(2)}
 function parseTF(v){if(v==null)return 0;
  if(typeof v=='number'){if(v==60||v==1)return 60;if(v==300||v==5)return 300;return 0}
@@ -152,14 +164,15 @@ function G(){let r=D.querySelector('#graph');if(!r)return;
       if(s?.getState)return s;
       if(v?.getState)return v}}}}}}
 let colName=c=>c>0?'সবুজ':c<0?'লাল':'doji';
+let dirName=c=>c>0?'UP ↑':c<0?'DOWN ↓':'doji';
 function loadDB(m,tf,a,cm){if(DBS[tf])return DBS[tf];
  let db;try{db=JSON.parse(localStorage.getItem(key(m,tf)))}catch(_){}
- if(!db||!db.labels){db=newLog(a,cm,tf);
+ if(!db||!db.labels||!db.c2){db=newLog(a,cm,tf);
   localStorage.setItem(key(m,tf),JSON.stringify(db))}
  DBS[tf]=db;return db}
+function saveDB(m,tf){localStorage.setItem(key(m,tf),JSON.stringify(DBS[tf]))}
 // শেষ হওয়া ক্যান্ডেলের লেবেল জমা: শুধু পুরো লাইভ দেখা ও
-// যথেষ্ট নমুনা থাকলে। লেবেল raw দাম/সে-তে থাকে, দেখানোর সময়
-// পয়েন্টে বদল হয়, তাই দশমিক ঘরের হিসাব পরে বদলালেও ঠিক থাকে।
+// যথেষ্ট নমুনা থাকলে।
 function finalize(m,a){[60,300].forEach(tf=>{
  let cm=F(a/tf)*tf,db=loadDB(m,tf,a,cm),changed=0;
  Object.keys(ST[tf]).forEach(cts=>{let ct=+cts,st=ST[tf][cts];
@@ -167,16 +180,29 @@ function finalize(m,a){[60,300].forEach(tf=>{
   let edge=tf==300?20:6,minN=tf==300?60:15;
   if(ct>=A(db.firstFull,SESS[tf]||0)&&st.n>=minN&&
    st.first<=ct+edge&&st.last>=ct+tf-edge&&!db.labels[ct]){
-   db.labels[ct]=[st.tmax,st.tmin,st.pmax,st.pmin,st.n];changed=1}
+   db.labels[ct]=[st.tmax,st.n,st.changes];changed=1}
   delete ST[tf][cts]});
  if(changed){let lk=Object.keys(db.labels).sort();
   while(lk.length>60)delete db.labels[lk.shift()];
-  localStorage.setItem(key(m,tf),JSON.stringify(db))}})}
+  saveDB(m,tf)}})}
+// বাকি সিগনালের ফল: শেষ হওয়া ক্যান্ডেলের রঙ দিয়ে।
+function resolvePending(m,tf,candles,cm){
+ let db=loadDB(m,tf,NOW,cm),changed=0,byTime={};
+ candles.forEach(c=>byTime[c.time]=c);
+ db.pending=db.pending.filter(p=>{
+  if(p.ct>=cm)return true;
+  let c=byTime[p.ct];if(!c)return true; // ডাটা এখনো আসেনি, বাকি থাক
+  let r=resolveSignal(p.dir,c.col),ctr=p.change==2?db.c2:db.c3;
+  if(r==0)db.excl++;else{ctr.t++;if(r>0)ctr.w++}
+  changed=1;return false});
+ if(changed)saveDB(m,tf)}
 function U(){try{
  if(++n%4<1||!S)S=G()||S;if(!S)return E('NO STORE');
  let t=S.getState(),g=t.chartSettings.chartById.graph,m=Y||g.symbol,h=g.historyPoints,q=t.quotes.quoteBySymbol[m];
  if(!m||!h||!q)return E('NO DATA');
- if(j!=m){j=m;L=[];K='';BUF=[];TBUF=[];FIRSTOBS=0;ST={60:{},300:{}};DBS={};DEC=0;CURSPD=0;CURDIR=0;LASTA=0}PR=m;
+ if(j!=m){j=m;L=[];K='';TBUF=[];FIRSTOBS=0;ST={60:{},300:{}};DBS={};SESS={};
+  OPEN={60:{ct:-1,p:0},300:{ct:-1,p:0}};LASTEV={60:null,300:null};
+  CURTSPD=0;CURDIR=0;LASTA=0;LASTPRICE=0}PR=m;
  TF=MAN||findTF(g,2)||findTF(t.chartSettings,2)||PF||60;
  let tf=TF,tfName=tf==300?'5m':'1m';
  [BA,B1,B5].forEach((b,i)=>{let on=(i==0&&!MAN)||(i==1&&MAN==60)||(i==2&&MAN==300);
@@ -186,25 +212,37 @@ function U(){try{
  CM=F(a/tf)*tf;
  if(!SESS[60]){SESS[60]=F(a/60)*60+60;SESS[300]=F(a/300)*300+300}
  T.textContent=F(rem/60)+':'+((rem%60)<10?'0':'')+(rem%60);
- DEC=A(DEC,decimalsOf(price));
  if(!FIRSTOBS)FIRSTOBS=a;
- if(k!=K&&a>=LASTA){K=k;LASTA=a;REALQ=Date.now()/1000;L.push({time:a,value:price});
+ [60,300].forEach(f=>{let ct=F(a/f)*f;
+  if(OPEN[f].ct!=ct){OPEN[f]={ct:ct,p:LASTPRICE||price}}});
+ if(k!=K&&a>=LASTA){K=k;LASTA=a;REALQ=Date.now()/1000;
+  L.push({time:a,value:price});
   if(L.length>20000)L=L.slice(-10000);
-  TBUF.push(a);while(TBUF.length&&TBUF[0]<a-30)TBUF.shift();
-  let sp=speedSample(BUF,a,price);
-  BUF.push([a,price]);
-  while(BUF.length&&BUF[0][0]<a-10)BUF.shift();
-  if(sp){CURSPD=sp.raw;CURDIR=sp.dir;
-   [60,300].forEach(f=>{let ct=F(a/f)*f;
-    updState(ST[f][ct]||(ST[f][ct]=newState()),'p',sp.raw,a)})}}
- // টিক গতি প্রতি পোলে: এখনকার আনুমানিক সময়ে গত ৫ সেকেন্ডের টিক/৫
+  TBUF.push(a);while(TBUF.length&&TBUF[0]<a-400)TBUF.shift()}
+ LASTPRICE=price;
+ // টিক গতি প্রতি পোলে, দুই timeframe-এর জন্যই আলাদা ক্যান্ডেল ধরে
  let estNow=a+Math.max(0,Math.min(5,Date.now()/1000-(REALQ||Date.now()/1000)));
- let ts=tickSpeed(TBUF,estNow,FIRSTOBS);
- if(ts!=null){CURTSPD=ts;
-  [60,300].forEach(f=>{let ct=F(estNow/f)*f;
-   updState(ST[f][ct]||(ST[f][ct]=newState()),'t',ts,estNow)})}
+ [60,300].forEach(f=>{
+  let ct=F(estNow/f)*f,db=loadDB(m,f,a,ct),
+   ts=tickSpeed(TBUF,estNow,ct,FIRSTOBS);
+  if(ts==null)return;
+  let open=OPEN[f].ct==ct?OPEN[f].p:price,
+   dir=price>open?1:price<open?-1:0,
+   st=ST[f][ct]||(ST[f][ct]=newState()),
+   ev=updSpeed(st,ts,estNow,ct,f,dir);
+  if(f==tf){CURTSPD=ts;CURDIR=dir}
+  if(!ev)return;
+  ev.ct=ct;ev.tf=f;
+  let eligible=ct>=A(db.firstFull,SESS[f]||0);
+  if(ev.counted&&!eligible){ev.counted=false;ev.reason='partial'}
+  if(ev.counted){
+   let seenKey=ct+'_'+ev.change;
+   if(db.seen.includes(seenKey)){ev.counted=false;ev.reason='duplicate'}
+   else{db.seen.push(seenKey);while(db.seen.length>400)db.seen.shift();
+    db.pending.push({ct:ct,change:ev.change,dir:dir,t:estNow,speed:ts});
+    saveDB(m,f)}}
+  LASTEV[f]=ev});
  finalize(m,a);
- let db=loadDB(m,tf,a,CM),pts=raw=>raw*Math.pow(10,DEC);
  h.concat(L).forEach(p=>{let t=p.time>1e11?p.time/1000:+p.time,v=+p.value;
   if(!isFinite(t+v)||v<=0||e[t+'_'+v])return;e[t+'_'+v]=1;
   let kk=F(t/tf)*tf,c=O[kk]||(O[kk]={time:kk,o:v,h:v,l:v,c:v,p:[]});
@@ -213,34 +251,69 @@ function U(){try{
  b.forEach((c,i)=>{c.p.sort((a,b)=>a[0]-b[0]);c.c=c.p[c.p.length-1][1];
   c.o=i?b[i-1].c:c.p[0][1];c.h=A(c.h,c.o,c.c);c.l=Z(c.l,c.o,c.c);
   c.col=c.c>c.o?1:c.c<c.o?-1:0});
+ // বাকি সিগনাল দুই timeframe-এরই মেলানো, নিজ নিজ ক্যান্ডেল দিয়ে
+ [60,300].forEach(f=>{
+  if(f==tf){resolvePending(m,f,b,CM);return}
+  let odb=loadDB(m,f,a,F(a/f)*f);
+  if(!odb.pending.some(p=>p.ct<F(a/f)*f))return;
+  let O2={},e2={};
+  h.concat(L).forEach(p=>{let t=p.time>1e11?p.time/1000:+p.time,v=+p.value;
+   if(!isFinite(t+v)||v<=0||e2[t+'_'+v])return;e2[t+'_'+v]=1;
+   let kk=F(t/f)*f,c=O2[kk]||(O2[kk]={time:kk,o:v,c:v,p:[]});
+   c.p.push([t,v])});
+  let b2=Object.values(O2).sort((a,c)=>a.time-c.time);
+  b2.forEach((c,i)=>{c.p.sort((a,b)=>a[0]-b[0]);c.c=c.p[c.p.length-1][1];
+   c.o=i?b2[i-1].c:c.p[0][1];c.col=c.c>c.o?1:c.c<c.o?-1:0});
+  resolvePending(m,f,b2,F(a/f)*f)});
+ let db=loadDB(m,tf,a,CM);
  let done=b.filter(c=>c.time<CM),prev=done[done.length-1];
- let cst=ST[tf][CM],cmax=cst&&cst.pn?cst.pmax:CURSPD,cmin=cst&&cst.pn?cst.pmin:CURSPD,ctmax=cst&&cst.tn?cst.tmax:CURTSPD,ctmin=cst&&cst.tn?cst.tmin:CURTSPD;
- E('টিক + দামের গতি  '+tfName);
- PR8.textContent=PR+' · উপরে টিক সর্বোচ্চ · নিচে দাম সর্বোচ্চ';
- let arrow=CURDIR>0?' ↑':CURDIR<0?' ↓':' →',
-  mcol=CURDIR>0?'lime':CURDIR<0?'#f66':'#888';
- MT.textContent='চলতি টিক গতি '+fmtTick(CURTSPD)+'/সে (এই ক্যান্ডেলে সর্বোচ্চ '+fmtTick(ctmax)+')'+
-  '\nচলতি দামের গতি '+fmtSpeed(pts(CURSPD))+' পয়েন্ট/সে'+arrow+' (এই ক্যান্ডেলে সর্বোচ্চ '+fmtSpeed(pts(cmax))+')';
+ let cst=ST[tf][CM],ctmax=cst?cst.tmax:CURTSPD,
+  changes=cst?cst.changes:0,elapsed=a-CM,valid=validity(tf),
+  ev=LASTEV[tf];
+ E('টিক গতি বদল টেস্ট  '+tfName);
+ PR8.textContent=PR+' · উপরে সর্বোচ্চ টিক গতি · সীমা '+valid+'সে';
+ let evText='';
+ if(ev&&ev.ct==CM){
+  if(ev.reason=='first')evText='প্রথম গতি '+fmtTick(ev.speed)+'/সে (গোনা নয়)';
+  else if(ev.reason=='signal')evText=ev.change+'য় বদল '+F(ev.elapsed)+'সে-তে '+
+   colName(ev.dir)+' → '+dirName(ev.dir)+' গোনা হয়েছে';
+  else if(ev.reason=='late')evText=ev.change+'য় বদল '+F(ev.elapsed)+'সে-তে, সীমা পার — বাতিল';
+  else if(ev.reason=='doji')evText=ev.change+'য় বদল doji অবস্থায় — সিগনাল নয়';
+  else if(ev.reason=='partial')evText='চলতি ক্যান্ডেল আংশিক দেখা — গণনা পরেরটা থেকে';
+  else if(ev.reason=='extra')evText=ev.change+'য় বদল — কাউন্টার শুধু ২য়/৩য়';
+  else evText=ev.change+'য় বদল — গোনা হয়নি'}
+ MT.textContent='চলতি টিক গতি '+fmtTick(CURTSPD)+'/সে · এই ক্যান্ডেলে সর্বোচ্চ '+fmtTick(ctmax)+
+  ' · গতি বদল '+changes+' বার · ক্যান্ডেল '+colName(CURDIR)+
+  (elapsed<=valid?' · সীমার মধ্যে '+F(valid-elapsed)+'সে বাকি':' · সীমা পার')+
+  (evText?'\n'+evText:'');
  MT.style.whiteSpace='pre-line';
- MT.style.color=mcol;
- let Q=b.slice(-10),scale=A(5,pts(cmax),pts(CURSPD));
- Q.forEach(c=>{let lab=db.labels[c.time];if(lab)scale=A(scale,pts(lab[2]))});
- MBAR.style.width=Z(100,pts(CURSPD)/scale*100)+'%';
- MBAR.style.background=mcol;
+ MT.style.color=CURDIR>0?'lime':CURDIR<0?'#f66':'#ccc';
+ let pct=c=>c.t?' '+(c.w/c.t*100).toFixed(0)+'%':'';
+ CT.textContent='২য় বদল '+db.c2.w+'/'+db.c2.t+pct(db.c2)+
+  ' · ৩য় বদল '+db.c3.w+'/'+db.c3.t+pct(db.c3)+
+  ' · বাকি '+db.pending.length+' · লক্ষ্য ২০০';
+ MBAR.style.width=(ctmax>0?Z(100,CURTSPD/ctmax*100):0)+'%';
+ MBAR.style.background=CURDIR>0?'lime':CURDIR<0?'#f66':'#888';
  let plab=prev?db.labels[prev.time]:null;
- REP='qsp6 রিপোর্ট · '+new Date().toLocaleString()+
+ REP='qsp7 রিপোর্ট · '+new Date().toLocaleString()+
   '\nপেয়ার: '+PR+' · timeframe: '+tfName+
-  '\nটিক গতি = গত ৫ সেকেন্ডের টিক সংখ্যা / ৫ (টিক/সে)। দামের গতি = গত ১ সেকেন্ডে দাম কত পয়েন্ট নড়েছে (১ পয়েন্ট = '+
-  Math.pow(10,-DEC).toFixed(DEC)+')।'+
+  '\nটিক গতি = এই ক্যান্ডেলের ভেতরে গত ৫ সেকেন্ডের টিক সংখ্যা / ৫ (টিক/সে)।'+
   '\nচলতি টিক গতি '+fmtTick(CURTSPD)+'/সে · এই ক্যান্ডেলে সর্বোচ্চ '+fmtTick(ctmax)+
-  '\nচলতি দামের গতি '+fmtSpeed(pts(CURSPD))+' পয়েন্ট/সে'+arrow+' · সর্বোচ্চ '+fmtSpeed(pts(cmax))+
-  '\nআগের ক্যান্ডেল · '+(plab?'টিক সর্বোচ্চ '+fmtTick(plab[0])+'/সে · দাম সর্বোচ্চ '+fmtSpeed(pts(plab[2]))+' পয়েন্ট/সে · নমুনা '+plab[4]:'লেবেল নেই (প্যানেল চালুর আগের/আংশিক দেখা)')+
+  ' · গতি বদল '+changes+' বার · ক্যান্ডেল '+colName(CURDIR)+
+  ' · ক্যান্ডেলের বয়স '+F(elapsed)+'সে (সীমা '+valid+'সে)'+
+  (evText?'\nশেষ ঘটনা: '+evText:'')+
+  '\nআগের ক্যান্ডেল · '+(plab?'সর্বোচ্চ টিক গতি '+fmtTick(plab[0])+'/সে · গতি বদল '+plab[2]+' বার · নমুনা '+plab[1]:'লেবেল নেই (প্যানেল চালুর আগের/আংশিক দেখা)')+
+  '\nকাউন্টার: ২য় বদল '+db.c2.w+'/'+db.c2.t+pct(db.c2)+
+  ' · ৩য় বদল '+db.c3.w+'/'+db.c3.t+pct(db.c3)+
+  ' · বাকি '+db.pending.length+' · doji বাদ '+db.excl+
   '\nশেষ ক্যান্ডেলের রঙ: '+done.slice(-4).map(c=>colName(c.col)).join(' · ')+
-  '\nনিয়ম: ক্যান্ডেলের উপরে সর্বোচ্চ টিক গতি (সাদা), নিচে সর্বোচ্চ দামের গতি (আকাশি)। শুধু পুরো লাইভ দেখা ক্যান্ডেলে লেবেল।';
+  '\nনিয়ম: প্রথম গতি গোনা নয়। ২য়/৩য়বার নতুন সর্বোচ্চ গতি '+valid+'সে-র মধ্যে উঠলে ওই মুহূর্তের ক্যান্ডেলের রঙের দিকে ট্রেড, জয়/হার ওই ক্যান্ডেলের শেষ রঙে। সীমা পার হলে বাতিল।'+
+  '\nলক্ষ্য প্রতিটা ২০০ সিগনাল, তার আগে প্রমাণ নয়। ব্রেক-ইভেন 90% পেআউটে 52.6%, 93%-এ 51.8%। ডেমো টেস্ট।';
+ let Q=b.slice(-10);
  if(!Q.length)return;
  x.clearRect(0,0,W,H);
  let u=A(...Q.map(c=>c.h)),v=Z(...Q.map(c=>c.l));if(u==v){u+=.0001;v-=.0001}
- let w=W-36,top=44,bot=H-44,y=s=>top+(u-s)/(u-v)*(bot-top),s=w/Q.length,
+ let w=W-36,top=44,bot=H-14,y=s=>top+(u-s)/(u-v)*(bot-top),s=w/Q.length,
  J=(a,b,c,e)=>{x.beginPath();x.moveTo(a,b);x.lineTo(c,e);x.stroke()};
  x.strokeStyle='#555';x.setLineDash([4,4]);J(w-s/2,0,w-s/2,H);x.setLineDash([]);
  x.textAlign='center';
@@ -248,15 +321,13 @@ function U(){try{
   lab=db.labels[c.time];
   x.lineWidth=2;x.strokeStyle=x.fillStyle=c.col>=0?'lime':'red';J(a,y(c.h),a,y(c.l));
   let t=y(A(c.o,c.c));x.fillRect(a-bw/2,t,bw,A(2,y(Z(c.o,c.c))-t));
-  // শুধু লাইভ ক্যান্ডেলে লেবেল: উপরে টিক সর্বোচ্চ, নিচে দাম সর্বোচ্চ।
-  // চালুর আগের ক্যান্ডেলে কোনো সংখ্যা নয়।
-  if(!lab&&!isCur)return;
-  let tmx=isCur?ctmax:lab[0],pmx=isCur?cmax:lab[2];
+  // শুধু লাইভ ক্যান্ডেলে লেবেল: উপরে সর্বোচ্চ টিক গতি, নিচে কিছু নয়।
+  if(!lab&&(!isCur||!cst||!cst.tn))return;
+  let tmx=isCur?ctmax:lab[0];
   x.font='bold 17px Arial';x.lineWidth=4;x.strokeStyle='#000';
-  let y1=A(20,y(c.h)-10),y2=Z(H-8,y(c.l)+26);
+  let y1=A(20,y(c.h)-10);
   x.strokeText(fmtTick(tmx),a,y1);x.fillStyle='#fff';x.fillText(fmtTick(tmx),a,y1);
-  x.strokeText(fmtSpeed(pts(pmx)),a,y2);x.fillStyle='#8ef';x.fillText(fmtSpeed(pts(pmx)),a,y2);
 });
 }catch(e){E(e.message)}}
-window.__qsp6={speedSample,tickSpeed,updState,newState,decimalsOf,fmtSpeed,fmtTick,newLog,U};
-U()}catch(e){alert('qsp6: '+e.message)}})();
+window.__qsp7={tickSpeed,updSpeed,newState,resolveSignal,validity,fmtTick,newLog,U};
+U()}catch(e){alert('qsp7: '+e.message)}})();
