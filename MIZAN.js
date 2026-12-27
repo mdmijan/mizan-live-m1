@@ -1,14 +1,16 @@
-// qsp7 — টিক গতি বদল লাইভ টেস্ট (2026-12-27)
+// qsp8 — টিক গতি বদল লাইভ টেস্ট (2026-12-27)
 // টিক গতি = এই ক্যান্ডেলের ভেতরে গত ৫ সেকেন্ডে কয়টা টিক এসেছে / ৫
 // (টিক/সে), দশমিকসহ। প্রথম ৫ সেকেন্ডের অসম্পূর্ণ জানালা বাদ।
 // প্রতি ক্যান্ডেলের উপরে শুধু সর্বোচ্চ টিক গতি (সাদা)। নিচে কিছু নয়।
-// নিয়ম: একই ক্যান্ডেলে প্রথম গতি আলাদা দেখানো, গোনা হয় না।
-// দ্বিতীয়বার নতুন সর্বোচ্চ গতি উঠলে, ওই মুহূর্তে ক্যান্ডেল সবুজ থাকলে
+// নিয়ম: ক্যান্ডেলের উপরে ছাপা (২ দশমিকে দেখানো) সর্বোচ্চ গতির
+// সংখ্যাটাই শুধু গোনা হয়। ছাপা সংখ্যা না বদলালে ভেতরের ছোট
+// ওঠানামা বদল নয়। প্রথম ছাপা গতি আলাদা দেখানো, গোনা হয় না।
+// দ্বিতীয়বার ছাপা সংখ্যা বদলে নতুন সর্বোচ্চ উঠলে, ওই মুহূর্তে ক্যান্ডেল সবুজ থাকলে
 // UP, লাল থাকলে DOWN — জয়/হার ওই ক্যান্ডেলের শেষ রঙে। তৃতীয়বার
-// নতুন সর্বোচ্চ উঠলে একই নিয়মে আলাদা কাউন্টার। 1m-এ ৩০ সেকেন্ডের
+// ছাপা সংখ্যা বদলালে একই নিয়মে আলাদা কাউন্টার। 1m-এ ৩০ সেকেন্ডের
 // মধ্যে হতে হবে, 5m-এ ১৫০ সেকেন্ডের মধ্যে; পার হলে বাতিল, গোনা নয়।
 // doji অবস্থায় বদল হলে সিগনাল নয়; শেষ রঙ doji হলে গোনা নয়।
-// শুধু পুরো লাইভ দেখা ক্যান্ডেলে লেবেল ও গণনা। লগ qsp7/qsp7-5m ফ্রেশ।
+// শুধু পুরো লাইভ দেখা ক্যান্ডেলে লেবেল ও গণনা। লগ qsp8/qsp8-5m ফ্রেশ।
 // ড্যাশবোর্ড যেকোনো জায়গা ধরে ৪ দিকে টানা যায়, মিনিমাইজে বৃত্ত।
 // অর্ধেক সেকেন্ড পরপর দেখায় মাঝের টিক মিস হতে পারে। ডেমো টেস্ট, সিগনাল নয়।
 (()=>{try{
@@ -26,7 +28,7 @@ d.innerHTML='<div id=tdrag style="background:#063;color:#fff;text-align:center;f
 +'<canvas id=tc width='+W+' height='+H+' style=display:block>';
 D.body.append(d);
 let q=id=>d.querySelector('#'+id),I=q('ti'),BA=q('tauto'),B1=q('t1'),B5=q('t5'),T=q('tt'),BX=q('tx'),BR=q('tr'),BM=q('tmin'),PR8=q('tpair'),RP=q('trep'),MT=q('tmeter'),MBAR=q('tbar'),CT=q('tcount'),x=q('tc').getContext('2d'),
-S,Y,PF,j,K='',L=[],n=0,CM=0,NOW=0,PR='',TF=60,MAN=0,REP='qsp7 রিপোর্ট · এখনো ডাটা আসেনি',
+S,Y,PF,j,K='',L=[],n=0,CM=0,NOW=0,PR='',TF=60,MAN=0,REP='qsp8 রিপোর্ট · এখনো ডাটা আসেনি',
 SESS={},TBUF=[],FIRSTOBS=0,REALQ=0,ST={60:{},300:{}},DBS={},CURTSPD=0,CURDIR=0,LASTA=0,LASTPRICE=0,
 OPEN={60:{ct:-1,p:0},300:{ct:-1,p:0}},LASTEV={60:null,300:null},
 E=s=>I.textContent=s,V=setInterval(U,500);
@@ -104,7 +106,7 @@ RP.onclick=()=>{
  if(navigator.clipboard&&navigator.clipboard.writeText)
   navigator.clipboard.writeText(REP).then(done,fallback);
  else fallback()};
-function key(m,tf){return tf==300?'qsp7-5m:'+m:'qsp7:'+m}
+function key(m,tf){return tf==300?'qsp8-5m:'+m:'qsp8:'+m}
 function newLog(s,cm,tf){return{s:s,firstFull:cm+tf,labels:{},pending:[],seen:[],
  c2:{w:0,t:0},c3:{w:0,t:0},excl:0}}
 function validity(tf){return tf==300?150:30}
@@ -117,17 +119,19 @@ function tickSpeed(buf,t,ct,firstObs){
   if(buf[i]>=ct&&buf[i]>t-5&&buf[i]<=t)c++;
   else if(buf[i]<=t-5)break}
  return c/5}
-function newState(){return{tmax:0,tn:0,n:0,first:0,last:0,changes:0,firstSpeed:0}}
+function newState(){return{tmax:0,printed:0,tn:0,n:0,first:0,last:0,changes:0,firstSpeed:0}}
+function printedSpeed(v){return Math.round(v*100)/100}
 // একটা গতির নমুনা বসানো। প্রথম গতি = বদল ১, গোনা নয়। আগের
 // সর্বোচ্চ ছাড়িয়ে নতুন সর্বোচ্চ উঠলেই বদল বাড়ে। বদল ২/৩ হলে,
 // সময়সীমার মধ্যে ও ক্যান্ডেলের রঙ থাকলে সিগনালের ঘটনা ফেরত দেয়।
 function updSpeed(st,speed,t,ct,tf,dir){
  if(!st.n)st.first=t;
  st.last=t;st.n++;st.tn++;
- if(st.changes==0){st.changes=1;st.tmax=speed;st.firstSpeed=speed;
-  return{change:1,counted:false,reason:'first',speed:speed,elapsed:t-ct,dir:dir}}
- if(speed<=st.tmax+1e-9)return null;
- st.changes++;st.tmax=speed;
+ let printed=printedSpeed(speed);
+ if(st.changes==0){st.changes=1;st.tmax=printed;st.printed=printed;st.firstSpeed=printed;
+  return{change:1,counted:false,reason:'first',speed:printed,elapsed:t-ct,dir:dir}}
+ if(printed<=st.printed+1e-9)return null;
+ st.changes++;st.tmax=printed;st.printed=printed;speed=printed;
  let ev={change:st.changes,counted:false,speed:speed,elapsed:t-ct,dir:dir};
  if(st.changes!=2&&st.changes!=3){ev.reason='extra';return ev}
  if(t-ct>validity(tf)){ev.reason='late';return ev}
@@ -295,19 +299,19 @@ function U(){try{
  MBAR.style.width=(ctmax>0?Z(100,CURTSPD/ctmax*100):0)+'%';
  MBAR.style.background=CURDIR>0?'lime':CURDIR<0?'#f66':'#888';
  let plab=prev?db.labels[prev.time]:null;
- REP='qsp7 রিপোর্ট · '+new Date().toLocaleString()+
+ REP='qsp8 রিপোর্ট · '+new Date().toLocaleString()+
   '\nপেয়ার: '+PR+' · timeframe: '+tfName+
   '\nটিক গতি = এই ক্যান্ডেলের ভেতরে গত ৫ সেকেন্ডের টিক সংখ্যা / ৫ (টিক/সে)।'+
   '\nচলতি টিক গতি '+fmtTick(CURTSPD)+'/সে · এই ক্যান্ডেলে সর্বোচ্চ '+fmtTick(ctmax)+
   ' · গতি বদল '+changes+' বার · ক্যান্ডেল '+colName(CURDIR)+
   ' · ক্যান্ডেলের বয়স '+F(elapsed)+'সে (সীমা '+valid+'সে)'+
   (evText?'\nশেষ ঘটনা: '+evText:'')+
-  '\nআগের ক্যান্ডেল · '+(plab?'সর্বোচ্চ টিক গতি '+fmtTick(plab[0])+'/সে · গতি বদল '+plab[2]+' বার · নমুনা '+plab[1]:'লেবেল নেই (প্যানেল চালুর আগের/আংশিক দেখা)')+
+  '\nআগের ক্যান্ডেল · '+(plab?'সর্বোচ্চ টিক গতি '+fmtTick(plab[0])+'/সে · ছাপা গতি বদল '+plab[2]+' বার · নমুনা '+plab[1]:'লেবেল নেই (প্যানেল চালুর আগের/আংশিক দেখা)')+
   '\nকাউন্টার: ২য় বদল '+db.c2.w+'/'+db.c2.t+pct(db.c2)+
   ' · ৩য় বদল '+db.c3.w+'/'+db.c3.t+pct(db.c3)+
   ' · বাকি '+db.pending.length+' · doji বাদ '+db.excl+
   '\nশেষ ক্যান্ডেলের রঙ: '+done.slice(-4).map(c=>colName(c.col)).join(' · ')+
-  '\nনিয়ম: প্রথম গতি গোনা নয়। ২য়/৩য়বার নতুন সর্বোচ্চ গতি '+valid+'সে-র মধ্যে উঠলে ওই মুহূর্তের ক্যান্ডেলের রঙের দিকে ট্রেড, জয়/হার ওই ক্যান্ডেলের শেষ রঙে। সীমা পার হলে বাতিল।'+
+  '\nনিয়ম: শুধু ক্যান্ডেলের উপরে ছাপা গতির সংখ্যা বদলালেই গোনা হয়, ছাপা সংখ্যা না বদলালে ভেতরের ওঠানামা নয়। প্রথম ছাপা গতি গোনা নয়। ২য়/৩য়বার ছাপা সংখ্যা বদলে নতুন সর্বোচ্চ গতি '+valid+'সে-র মধ্যে উঠলে ওই মুহূর্তের ক্যান্ডেলের রঙের দিকে ট্রেড, জয়/হার ওই ক্যান্ডেলের শেষ রঙে। সীমা পার হলে বাতিল।'+
   '\nলক্ষ্য প্রতিটা ২০০ সিগনাল, তার আগে প্রমাণ নয়। ব্রেক-ইভেন 90% পেআউটে 52.6%, 93%-এ 51.8%। ডেমো টেস্ট।';
  let Q=b.slice(-10);
  if(!Q.length)return;
@@ -329,5 +333,5 @@ function U(){try{
   x.strokeText(fmtTick(tmx),a,y1);x.fillStyle='#fff';x.fillText(fmtTick(tmx),a,y1);
 });
 }catch(e){E(e.message)}}
-window.__qsp7={tickSpeed,updSpeed,newState,resolveSignal,validity,fmtTick,newLog,U};
-U()}catch(e){alert('qsp7: '+e.message)}})();
+window.__qsp8={tickSpeed,updSpeed,newState,resolveSignal,validity,fmtTick,printedSpeed,newLog,U};
+U()}catch(e){alert('qsp8: '+e.message)}})();
