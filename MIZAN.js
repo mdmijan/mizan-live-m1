@@ -1,174 +1,170 @@
-// qsh1 — ছায়া১ সিগনাল অ্যালার্ট (2026-12-28)
-// শুধু সিগনাল দেখায়, অটো ট্রেড/ক্লিক করে না। ট্রেড নিজে বসাতে হবে।
-// নিয়ম: একই ক্যান্ডেলে ছাপা (২ দশমিকে দেখানো) সর্বোচ্চ টিক গতির
-// সংখ্যা ২য় বা তার পরেরবার বদলে নতুন সর্বোচ্চ উঠলে, 1m-এ ৩০সে /
-// 5m-এ ১৫০সে-র মধ্যে, শেষ ৫সে-তে বায়ার টিক >=60% হলে UP,
-// সেলার টিক >=60% হলে DOWN। প্রতি ক্যান্ডেলে একবার। প্রথম ছাপা গতি
-// গোনা নয়; ছাপা সংখ্যা না বদলালে ভেতরের ওঠানামা বদল নয়।
-// টিক গতি = এই ক্যান্ডেলের ভেতরে গত ৫সে-র টিক / ৫ (টিক/সে)।
-// বায়ার টিক = আগের টিকের চেয়ে দাম বেড়েছে, সেলার = কমেছে,
-// সমান হলে আগের রঙ। জয়/হার এন্ট্রি দাম থেকে ক্যান্ডেলের শেষ দামে;
-// সমান হলে গোনা নয়, একই স্টেপ আবার।
-// ৪-স্টেপ MTG স্টেক শুধু দেখানো হয়: 1-2-4-8। জিতলে সাইকেল জয়,
-// পরের সিগনাল আবার স্টেপ১। স্টেপ৪ হারলে সাইকেল হার, আবার স্টেপ১।
-// নতুন ছায়া-পরীক্ষা ফ্রেশ পুলড লগ qsh1tests-এ: (১) একই সিগনালের
-// ২ ও ৩ মিনিট মেয়াদ এন্ট্রি দাম থেকে, (২) পরপর ৩ সম্পূর্ণ ক্যান্ডেলে
-// বায়ার অনুপাত >=55% হলে পরের ক্যান্ডেলে UP / সেলার >=55% হলে DOWN,
-// এন্ট্রি পরের ক্যান্ডেলের শুরুর দাম থেকে শেষ দামে, (৩) ছায়া১ সিগনালের
-// পেয়ার ও ঘণ্টা অনুযায়ী ভাগ। মূল qsh1 লগ অক্ষত।
-// ফ্রেশ লগ qsh1 / qsh1-5m, পেয়ার অনুযায়ী আলাদা। চালুর চলতি
-// ক্যান্ডেল গোনা হয় না। ডেমো টেস্ট; ছায়া১ আগের ২০০-তে 106 (53%),
-// প্রমাণিত নয়। অর্ধেক সেকেন্ড পরপর দেখায় মাঝের টিক মিস হতে পারে।
+// q15 — প্রথম ১৫ সেকেন্ডের রঙ মনিটর (2026-12-28)
+// আগের সব বাদ। 1m: ১৫সে-তে ক্যান্ডেল সবুজ/লাল হলে শেষ রঙ একই কি না,
+// এন্ট্রি দাম (১৫সে) থেকে শেষ দাম, পরের ক্যান্ডেলের রঙ ও পরের ক্যান্ডেলের
+// শুরু থেকে শেষ দাম, আর ৪৫–৫০সে জানালায় রঙ ১৫সে-র মতো থাকে কি না।
+// 5m-এ সময় আনুপাতিক: ৭৫সে, জানালা ২২৫–২৫০সে।
+// আরও: শুরুর রঙ প্রথমবার উল্টাতে কত সেকেন্ড লাগল (বালতি: <=১৫, ১৬-৩০,
+// ৩১-৪৫, ৪৬-৬০/উল্টায়নি; 5m-এ চার ভাগ আনুপাতিক) — বালতি অনুযায়ী শেষ
+// রঙ ও পরের ক্যান্ডেলের রঙ; পরের ক্যান্ডেলে ১৫সে-তে ও উল্টানোর সেকেন্ডে
+// একই রঙ থাকে কি না। ফ্রেশ লগ q15, পেয়ার/timeframe আলাদা। চালুর চলতি
+// ক্যান্ডেল গোনা হয় না। শুধু মনিটর, অটো ট্রেড নয়। ডেমো টেস্ট, প্রমাণিত নয়।
 (()=>{try{
 let D=document,F=Math.floor,A=Math.max,Z=Math.min;
-['qsh1','qsh1min','qsp','qtm','qspmin','qtmmin'].forEach(i=>D.getElementById(i)?.remove());
-let d=D.createElement('div');d.id='qsh1';
-d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:2px solid #9fd8a8;border-radius:10px;font:14px Arial;touch-action:none;width:94vw;max-width:430px;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none';
+['q15','q15min','qsh1','qsh1min','qsp','qtm','qspmin','qtmmin'].forEach(i=>D.getElementById(i)?.remove());
+let d=D.createElement('div');d.id='q15';
+d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:2px solid #9fd8a8;border-radius:10px;font:14px Arial;touch-action:none;width:94vw;max-width:440px;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none';
 d.innerHTML=
 '<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap">'+
-'<b id=qhead style="font-size:15px">ছায়া১ অ্যালার্ট</b>'+
+'<b id=qhead style="font-size:15px">প্রথম ১৫সে মনিটর</b>'+
 '<span><button id=qba>অটো</button> <button id=qb1>1m</button> <button id=qb5>5m</button></span>'+
 '<span><button id=qmin>—</button> <button id=qreset>রিসেট</button> <button id=qcopy>রিপোর্ট কপি</button></span></div>'+
-'<div id=qbig style="text-align:center;font-size:54px;font-weight:bold;line-height:1.15;margin:6px 0;color:#ffeb3b">অপেক্ষা…</div>'+
-'<div id=qstake style="text-align:center;font-size:22px;font-weight:bold;color:#8ef"></div>'+
-'<div id=qinfo style="text-align:center;font-size:16px;line-height:1.45;margin-top:4px"></div>'+
- '<div id=qcount style="text-align:center;font-size:15px;line-height:1.45;margin-top:4px;color:#cfc"></div>'+
-'<div id=qtests style="text-align:center;font-size:14px;line-height:1.45;margin-top:4px;color:#8ef"></div>'+
-'<div style="text-align:center;font-size:12px;color:#aaa;margin-top:4px">শুধু সিগনাল, অটো ট্রেড নয় · ডেমো টেস্ট · প্রমাণিত নয় (আগে 106/200, 53%)</div>';
+'<div id=qbig style="text-align:center;font-size:40px;font-weight:bold;line-height:1.15;margin:6px 0;color:#ffeb3b">অপেক্ষা…</div>'+
+'<div id=qinfo style="text-align:center;font-size:15px;line-height:1.45"></div>'+
+'<div id=qcount style="font-size:14px;line-height:1.5;margin-top:6px;color:#cfc"></div>'+
+'<div style="text-align:center;font-size:12px;color:#aaa;margin-top:4px">শুধু মনিটর, অটো ট্রেড নয় · ডেমো টেস্ট · প্রমাণিত নয় · লক্ষ্য প্রতিটা ২০০</div>';
 D.body.appendChild(d);
-let el=id=>D.getElementById(id),
- HEAD=el('qhead'),BIG=el('qbig'),STAKE=el('qstake'),INFO=el('qinfo'),COUNT=el('qcount'),TESTS=el('qtests'),
+let el=id=>D.getElementById(id),HEAD=el('qhead'),BIG=el('qbig'),INFO=el('qinfo'),COUNT=el('qcount'),
  BA=el('qba'),B1=el('qb1'),B5=el('qb5');
 [BA,B1,B5,el('qmin'),el('qreset'),el('qcopy')].forEach(b=>{b.style.cssText='font-size:13px;padding:4px 7px;border-radius:6px;border:1px solid #888;background:#222;color:#fff'});
-let minB=D.createElement('div');minB.id='qsh1min';minB.textContent='•';
-minB.style.cssText='position:fixed;top:8px;right:8px;z-index:99999;width:54px;height:54px;border-radius:50%;background:#063;color:#fff;font:bold 26px Arial;display:none;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 0 14px #0f0;animation:qsh1pulse 1.2s infinite';
-let sty=D.createElement('style');sty.textContent='@keyframes qsh1pulse{0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)}}';
+let minB=D.createElement('div');minB.id='q15min';minB.textContent='•';
+minB.style.cssText='position:fixed;top:8px;right:8px;z-index:99999;width:54px;height:54px;border-radius:50%;background:#063;color:#fff;font:bold 26px Arial;display:none;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 0 14px #0f0;animation:q15pulse 1.2s infinite';
+let sty=D.createElement('style');sty.textContent='@keyframes q15pulse{0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)}}';
 D.head.appendChild(sty);D.body.appendChild(minB);
 
-let S=null,Y='',PF=0,MAN=0,TF=60,SYM='',NOW=0,LASTA=0,LASTPRICE=0,LASTTDIR=0,FIRSTOBS=0,REALQ=0,K='';
-let L=[],TBUF=[],DBUF=[],ST={60:{},300:{}},DBS={},SESS={},LASTSIG=null,CUR={speed:null,ratio:null,age:0,rem:0,changes:0};
-let STAKES=[1,2,4,8];
-function validity(tf){return tf==300?150:30}
-function printedSpeed(v){return Math.round(v*100)/100}
-function fmt(v){return v==null||!isFinite(v)?'—':(+v).toFixed(2)}
+let S=null,Y='',PF=0,MAN=0,TF=60,SYM='',NOW=0,LASTA=0,LASTPRICE=0,REALQ=0,K='';
+let L=[],DBS={},SESS={},CURC={60:null,300:null},LASTCOL={60:[],300:[]};
+function snapT(tf){return tf/4}              // 15s / 75s
+function winA(tf){return tf*0.75}            // 45s / 225s
+function winB(tf){return tf*0.75+tf/12}      // 50s / 250s
+function bucketOf(age,tf){if(age==null)return 3;
+ let q=tf/4;return age<=q?0:age<=2*q?1:age<=3*q?2:3}
+function bucketName(b,tf){let q=tf/4;
+ return ['≤'+q+'সে',(q+1)+'-'+(2*q)+'সে',(2*q+1)+'-'+(3*q)+'সে',(3*q+1)+'-'+tf+'সে/উল্টায়নি'][b]}
+function colName(c){return c>0?'সবুজ':c<0?'লাল':'—'}
 function fmtP(v){return v==null||!isFinite(v)?'—':String(+v)}
 function fmtU(v){return (v>0?'+':'')+v.toFixed(2)}
-function tickSpeed(buf,t,ct,firstObs){
- if(t-ct<5||(firstObs!=null&&t-firstObs<5))return null;
- let c=0;for(let i=buf.length-1;i>=0;i--){
-  if(buf[i]>=ct&&buf[i]>t-5&&buf[i]<=t)c++;
-  else if(buf[i]<=t-5)break}
- return c/5}
-function buyerRatio(dbuf,t,ct){
- let b=0,n=0;
- for(let i=dbuf.length-1;i>=0;i--){let e=dbuf[i];
-  if(e.t<=t-5)break;
-  if(e.t>=ct&&e.t<=t&&e.d){n++;if(e.d>0)b++}}
- return n>=5?{ratio:b/n,buyer:b,total:n}:null}
-function shadow1Dir(ratio){
- if(ratio==null)return 0;
- if(ratio>=0.60)return 1;
- if(ratio<=0.40)return -1;
- return 0}
-function resolveEntry(dir,entry,close){
- if(close==entry)return 0;
- return (close>entry)==(dir>0)?1:-1}
-function newState(){return{printed:0,changes:0,signalled:0,n:0}}
-function updSpeed(st,speed,t,ct,tf){
- st.n++;
- let printed=printedSpeed(speed);
- if(st.changes==0){st.changes=1;st.printed=printed;
-  return{change:1,speed:printed,elapsed:t-ct,reason:'first'}}
- if(printed<=st.printed+1e-9)return null;
- st.changes++;st.printed=printed;
- return{change:st.changes,speed:printed,elapsed:t-ct,
-  reason:t-ct>validity(tf)?'late':'newmax'}}
-function moneySeq(seq){
- let flat=0,mtg=0,step=1,w=0,l=0,cycleW=0,cycleL=0,stepWins=[0,0,0,0];
- for(let ch of seq||''){
-  let stake=STAKES[step-1];
-  if(ch=='W'){w++;flat+=0.9;mtg+=stake*0.9;cycleW++;stepWins[step-1]++;step=1}
-  else if(ch=='L'){l++;flat-=1;mtg-=stake;
-   if(step>=4){cycleL++;step=1}else step++}}
- return{flat:flat,mtg:mtg,w:w,l:l,cycleW:cycleW,cycleL:cycleL,stepWins:stepWins,nextStep:step}}
+function sign(v){return v>0?1:v<0?-1:0}
+function newCounter(){return{w:0,t:0,seq:'',excl:0}}
+function addC(c,r){if(r==0){c.excl++;return}c.t++;c.seq+=r>0?'W':'L';
+ if(c.seq.length>600)c.seq=c.seq.slice(-600);if(r>0)c.w++}
 function money1(seq){let flat=0,mtg=0,stake=1,w=0,l=0;
  for(let ch of seq||''){if(ch=='W'){w++;flat+=0.9;mtg+=stake*0.9;stake=1}
   else if(ch=='L'){l++;flat-=1;mtg-=stake;stake=stake==1?2:1}}
- return{flat:flat,mtg:mtg,w:w,l:l,pending:seq&&seq.endsWith('L')}}
-function persistDir(r){if(!r||r.length<3||r.some(x=>x==null))return 0;
- if(r.every(x=>x>=0.55))return 1;if(r.every(x=>x<=0.45))return -1;return 0}
-function newTests(a){let c=()=>({seq:'',w:0,t:0,excl:0});
- return{s:a,pending:[],seen:[],exp2:c(),exp3:c(),persist:c(),byPair:{},byHour:{}}}
-let TESTDB=null;
-function loadTests(a){if(TESTDB)return TESTDB;let db;
- try{db=JSON.parse(localStorage.getItem('qsh1tests'))}catch(_){}
- if(!db||!db.pending||!db.exp2){db=newTests(a||NOW);
-  try{localStorage.setItem('qsh1tests',JSON.stringify(db))}catch(_){}}
- TESTDB=db;return db}
-function saveTests(){try{localStorage.setItem('qsh1tests',JSON.stringify(TESTDB))}catch(_){}}
-function addTestResult(c,r){if(r==0){c.excl++;return}c.t++;c.seq+=r>0?'W':'L';
- if(c.seq.length>600)c.seq=c.seq.slice(-600);if(r>0)c.w++}
-function candleRatio(dbuf,start,tf){let b=0,n=0;
- for(let e of dbuf){if(e.t>=start&&e.t<start+tf&&e.d){n++;if(e.d>0)b++}}
- return n>=(tf==300?100:30)?b/n:null}
-function resolveTests(m,estNow,points){
- let db=loadTests(estNow),changed=0;
- let closes={60:{},300:{}};
- points.forEach(p=>{let t=p.time>1e11?p.time/1000:+p.time,v=+p.value;
-  if(!isFinite(t+v)||v<=0)return;
-  [60,300].forEach(f=>{let kk=F(t/f)*f,c=closes[f][kk]||(closes[f][kk]={c:v,ct2:t});
-   if(t>=c.ct2){c.ct2=t;c.c=v}})});
- let sorted=points.map(p=>({t:p.time>1e11?p.time/1000:+p.time,v:+p.value}))
-  .filter(p=>isFinite(p.t+p.v)&&p.v>0).sort((x,y)=>x.t-y.t);
- db.pending=db.pending.filter(p=>{
-  if(p.pair!=m)return true;
-  if(p.kind=='exp'){let target=p.t+p.mins*60;
-   if(estNow<target)return true;
-   let q=sorted.find(x=>x.t>=target);
-   if(!q||q.t>target+15){if(estNow>target+15){
-     addTestResult(p.mins==2?db.exp2:db.exp3,0);changed=1;return false}return true}
-   addTestResult(p.mins==2?db.exp2:db.exp3,resolveEntry(p.dir,p.entry,q.v));
-   changed=1;return false}
-  let cur=F(estNow/p.tf)*p.tf;
-  if(p.ct>=cur)return true;
-  let c=closes[p.tf][p.ct];if(!c)return true;
-  let r=resolveEntry(p.dir,p.entry,c.c);
-  if(p.kind=='persist')addTestResult(db.persist,r);
-  else if(p.kind=='bd'&&r!=0){
-   let bp=db.byPair[p.pair]||(db.byPair[p.pair]={w:0,t:0});
-   let bh=db.byHour[p.hour]||(db.byHour[p.hour]={w:0,t:0});
-   bp.t++;bh.t++;if(r>0){bp.w++;bh.w++}}
-  changed=1;return false});
- if(changed)saveTests()}
-function key(m,tf){return (tf==300?'qsh1-5m:':'qsh1:')+m}
-function newLog(a,cm,tf){return{s:a,firstFull:cm+tf,pending:[],seen:[],seq:'',w:0,t:0,excl:0,cycleW:0,cycleL:0,stepWins:[0,0,0,0],curStep:1,last:null}}
+ return{flat:flat,mtg:mtg,w:w,l:l,pending:!!seq&&seq.endsWith('L')}}
+function fc(c){return c.w+'/'+c.t+(c.t?' ('+Math.round(c.w/c.t*100)+'%)':'')}
+function key(m,tf){return (tf==300?'q15-5m:':'q15:')+m}
+function newLog(a,cm,tf){let b=()=>({close:newCounter(),next:newCounter()});
+ return{s:a,firstFull:cm+tf,pending:[],
+  c15close:newCounter(),c15entry:newCounter(),c15next:newCounter(),c15nextEntry:newCounter(),
+  win:newCounter(),greenClose:newCounter(),redClose:newCounter(),
+  greenNext:newCounter(),redNext:newCounter(),
+  next15:newCounter(),nextFlip:newCounter(),
+  buckets:[b(),b(),b(),b()],last:null}}
 function loadDB(m,tf,a,cm){
  if(DBS[tf])return DBS[tf];
  let db;try{db=JSON.parse(localStorage.getItem(key(m,tf)))}catch(_){}
- if(!db||!db.pending||!db.stepWins){db=newLog(a,cm,tf);
+ if(!db||!db.c15close||!db.buckets){db=newLog(a,cm,tf);
   try{localStorage.setItem(key(m,tf),JSON.stringify(db))}catch(_){}}
  DBS[tf]=db;return db}
 function saveDB(m,tf){try{localStorage.setItem(key(m,tf),JSON.stringify(DBS[tf]))}catch(_){}}
-function applyResult(db,p,r){
- if(r==0){db.excl++;return}
- db.t++;db.seq+=r>0?'W':'L';if(db.seq.length>600)db.seq=db.seq.slice(-600);
- if(r>0){db.w++;db.cycleW++;db.stepWins[p.step-1]++;db.curStep=1}
- else if(p.step>=4){db.cycleL++;db.curStep=1}
- else db.curStep=p.step+1;
- db.last={dir:p.dir,entry:p.entry,step:p.step,result:r,ct:p.ct}}
-function resolvePending(m,tf,points,cm){
- let db=loadDB(m,tf,NOW,cm),changed=0,by={};
+function candlesFrom(points,tf){let by={};
  points.forEach(p=>{let t=p.time>1e11?p.time/1000:+p.time,v=+p.value;
   if(!isFinite(t+v)||v<=0)return;
   let kk=F(t/tf)*tf,c=by[kk]||(by[kk]={time:kk,o:v,c:v,ot:t,ct2:t});
   if(t<c.ot){c.ot=t;c.o=v} if(t>=c.ct2){c.ct2=t;c.c=v}});
- db.pending=db.pending.filter(p=>{
-  if(p.ct>=cm)return true;
-  let c=by[p.ct];if(!c)return true;
-  applyResult(db,p,resolveEntry(p.dir,p.entry,c.c));
+ return by}
+function newCandle(ct,open,full){return{ct:ct,open:open,full:full,init:0,initAge:null,
+ flipAge:null,color15:0,price15:null,snap15Done:0,winG:0,winR:0,winDone:0,lastPrice:open}}
+// pending record stages: close -> nextSnap -> nextClose
+function finalizeCandle(m,tf,cur,by){
+ let db=loadDB(m,tf,NOW,cur.ct);
+ if(!cur.full)return;
+ let c=by[cur.ct],close=c?c.c:cur.lastPrice,closeCol=sign(close-cur.open);
+ let rec={ct:cur.ct,dir15:cur.color15,price15:cur.price15,init:cur.init,
+  flipAge:cur.flipAge,bucket:bucketOf(cur.flipAge,tf),stage:'next',nextOpen:null,
+  snap15Done:0,flipSnapDone:cur.flipAge==null?1:0};
+ if(cur.color15){
+  addC(db.c15close,closeCol==0?0:(closeCol==cur.color15?1:-1));
+  addC(cur.color15>0?db.greenClose:db.redClose,closeCol==0?0:(closeCol==cur.color15?1:-1));
+  addC(db.c15entry,close==cur.price15?0:((close>cur.price15)==(cur.color15>0)?1:-1));
+ }else{db.c15close.excl++;db.c15entry.excl++}
+ if(cur.init){
+  addC(db.buckets[rec.bucket].close,closeCol==0?0:(closeCol==cur.init?1:-1));
+ }
+ db.last={ct:cur.ct,dir15:cur.color15,closeCol:closeCol,flipAge:cur.flipAge,bucket:rec.bucket};
+ db.pending.push(rec);saveDB(m,tf);
+ LASTCOL[tf].push(closeCol);if(LASTCOL[tf].length>4)LASTCOL[tf].shift();
+}
+function resolveNext(m,tf,cur,price,estNow,by){
+ let db=loadDB(m,tf,NOW,cur.ct),changed=0,age=estNow-cur.ct;
+ db.pending=db.pending.filter(rec=>{
+  if(rec.ct>=cur.ct)return true;
+  if(rec.ct<cur.ct-tf){ // missed whole next candle
+   if(rec.dir15){db.c15next.excl++;db.c15nextEntry.excl++;db.next15.excl++}
+   if(rec.init)db.buckets[rec.bucket].next.excl++;
+   if(!rec.flipSnapDone)db.nextFlip.excl++;
+   changed=1;return false}
+  if(rec.nextOpen==null){rec.nextOpen=cur.open;changed=1}
+  let ncol=sign(price-cur.open);
+  if(!rec.snap15Done&&age>=snapT(tf)){
+   rec.snap15Done=1;changed=1;
+   if(rec.dir15)addC(db.next15,ncol==0?0:(ncol==rec.dir15?1:-1))}
+  if(!rec.flipSnapDone&&rec.flipAge!=null&&age>=rec.flipAge){
+   rec.flipSnapDone=1;changed=1;
+   if(rec.init)addC(db.nextFlip,ncol==0?0:(ncol==rec.init?1:-1))}
+  return true});
+ // next candle closed? handled when candle rolls: see rollover below
+ if(changed)saveDB(m,tf);
+}
+function closeNext(m,tf,prevCur,by){
+ // prevCur is the candle that just ended; resolve pendings whose next candle it was
+ let db=loadDB(m,tf,NOW,prevCur.ct),changed=0;
+ let c=by[prevCur.ct],close=c?c.c:prevCur.lastPrice,ncol=sign(close-prevCur.open);
+ db.pending=db.pending.filter(rec=>{
+  if(rec.ct!=prevCur.ct-tf)return true;
+  if(rec.dir15){
+   addC(db.c15next,ncol==0?0:(ncol==rec.dir15?1:-1));
+   addC(rec.dir15>0?db.greenNext:db.redNext,ncol==0?0:(ncol==rec.dir15?1:-1));
+   addC(db.c15nextEntry,close==prevCur.open?0:((close>prevCur.open)==(rec.dir15>0)?1:-1));
+   if(!rec.snap15Done)db.next15.excl++;
+  }
+  if(rec.init){
+   addC(db.buckets[rec.bucket].next,ncol==0?0:(ncol==rec.init?1:-1));
+   if(!rec.flipSnapDone&&rec.flipAge!=null)db.nextFlip.excl++;
+  }
   changed=1;return false});
  if(changed)saveDB(m,tf);
- return by}
+}
+function processTF(m,tf,estNow,price,points){
+ let ct=F(estNow/tf)*tf,age=estNow-ct,db=loadDB(m,tf,estNow,ct);
+ let by=candlesFrom(points,tf);
+ let cur=CURC[tf];
+ if(!cur||cur.ct!=ct){
+  if(cur&&cur.ct==ct-tf){closeNext(m,tf,cur,by);finalizeCandle(m,tf,cur,by)}
+  else if(cur&&cur.ct<ct-tf){closeNext(m,tf,cur,by)}
+  let c=by[ct],open=c?c.o:price;
+  let full=ct>=(SESS[tf]||0)&&age<=tf*0.1;
+  cur=CURC[tf]=newCandle(ct,open,full);
+ }
+ cur.lastPrice=price;
+ let col=sign(price-cur.open);
+ if(cur.full){
+  if(col&&!cur.init){cur.init=col;cur.initAge=age}
+  else if(col&&cur.init&&col!=cur.init&&cur.flipAge==null)cur.flipAge=age;
+  if(!cur.snap15Done&&age>=snapT(tf)){
+   cur.snap15Done=1;cur.color15=col;cur.price15=price}
+  if(age>=winA(tf)&&age<=winB(tf)&&col){if(col>0)cur.winG++;else cur.winR++}
+  if(!cur.winDone&&age>winB(tf)){
+   cur.winDone=1;
+   if(cur.color15&&(cur.winG||cur.winR)&&cur.winG!=cur.winR){
+    let wcol=cur.winG>cur.winR?1:-1;
+    addC(db.win,wcol==cur.color15?1:-1);
+   }else db.win.excl++;
+   saveDB(m,tf)}
+ }
+ resolveNext(m,tf,cur,price,estNow,by);
+ return{cur:cur,age:age,col:col,db:db};
+}
 function parseTF(v){if(v==null)return 0;
  if(typeof v=='number'){if(v==60||v==1)return 60;if(v==300||v==5)return 300;return 0}
  let s=String(v).trim().toLowerCase();
@@ -195,90 +191,39 @@ function G(){let r=D.querySelector('#graph');if(!r)return;
       if(s?.getState)return s;
       if(v?.getState)return v}}}}}}
 function E(msg){BIG.textContent=msg;BIG.style.color='#f66';INFO.textContent='ডাটা পাওয়া যাচ্ছে না, Quotex চার্ট খোলা আছে কি না দেখো'}
-function render(m,tf,price){
- let db=loadDB(m,tf,NOW,F(NOW/tf)*tf),money=moneySeq(db.seq);
- HEAD.textContent=m+' · ছায়া১ '+(tf==300?'5m':'1m');
+function render(m,tf,price,st){
+ let db=st.db,cur=st.cur;
+ HEAD.textContent=m+' · প্রথম '+(tf==300?'৭৫':'১৫')+'সে '+(tf==300?'5m':'1m');
  [BA,B1,B5].forEach((b,i)=>{let on=(i==0&&!MAN)||(i==1&&MAN==60)||(i==2&&MAN==300);
   b.style.background=on?'lime':'#222';b.style.color=on?'#000':'#fff'});
- let pend=db.pending[db.pending.length-1];
- if(pend){
-  BIG.textContent=pend.dir>0?'UP ↑':'DOWN ↓';
-  BIG.style.color=pend.dir>0?'#0f0':'#f44';
-  STAKE.textContent='স্টেপ '+pend.step+'/4 · স্টেক '+STAKES[pend.step-1]+' ইউনিট · এন্ট্রি '+fmtP(pend.entry);
-  minB.textContent=pend.dir>0?'↑':'↓';
-  minB.style.background=pend.dir>0?'#063':'#600';
- }else{
-  BIG.textContent='অপেক্ষা…';BIG.style.color='#ffeb3b';
-  STAKE.textContent='পরের সিগনাল: স্টেপ '+db.curStep+'/4 · স্টেক '+STAKES[db.curStep-1]+' ইউনিট';
-  minB.textContent='•';minB.style.background='#063';
- }
- let rem=Z(0,Math.ceil(CUR.rem)),age=F(CUR.age);
- INFO.innerHTML='দাম '+fmtP(price)+' · ক্যান্ডেল শেষ হতে '+rem+'সে · বয়স '+age+'সে (সীমা '+validity(tf)+'সে)<br>'+
-  'টিক গতি '+fmt(CUR.speed)+'/সে · ছাপা বদল '+CUR.changes+' বার · বায়ার '+
-  (CUR.ratio==null?'—':Math.round(CUR.ratio*100)+'%')+' (UP ≥60%, DOWN ≤40%)';
- COUNT.innerHTML='সিগনাল '+db.w+'/'+db.t+(db.t?' ('+Math.round(db.w/db.t*100)+'%)':'')+
-  ' · সাইকেল জয় '+db.cycleW+' · সাইকেল হার '+db.cycleL+
-  ' · ধাপে জয় '+db.stepWins.join('/')+'<br>'+
-  'ক্রম['+(db.seq.slice(-40)||'—')+'] ফ্ল্যাট '+fmtU(money.flat)+' · 4-স্টেপ MTG '+fmtU(money.mtg)+' ইউনিট @90%'+
-  (db.excl?' · সমান বাদ '+db.excl:'');
- let td=loadTests(NOW),fc=c=>c.w+'/'+c.t+(c.t?' ('+Math.round(c.w/c.t*100)+'%)':'');
- TESTS.innerHTML='পরীক্ষা: ২মি মেয়াদ '+fc(td.exp2)+' · ৩মি মেয়াদ '+fc(td.exp3)+
-  ' · বায়ার ধারাবাহিকতা '+fc(td.persist)+'<br>পেয়ার/ঘণ্টা ভাগ রিপোর্টে · লক্ষ্য প্রতিটা ২০০';
+ let c15txt=cur.snap15Done?colName(cur.color15):'অপেক্ষা';
+ BIG.textContent=st.col>0?'সবুজ':st.col<0?'লাল':'—';
+ BIG.style.color=st.col>0?'#0f0':st.col<0?'#f44':'#ffeb3b';
+ minB.textContent=st.col>0?'↑':st.col<0?'↓':'•';
+ minB.style.background=st.col>0?'#063':st.col<0?'#600':'#333';
+ INFO.innerHTML='দাম '+fmtP(price)+' · বয়স '+F(st.age)+'সে · শেষ হতে '+Math.max(0,Math.ceil(tf-st.age))+'সে<br>'+
+  (tf==300?'৭৫':'১৫')+'সে-র রঙ: <b>'+c15txt+'</b> · শুরুর রঙ '+colName(cur.init)+
+  ' · উল্টেছে '+(cur.flipAge==null?'এখনো না':F(cur.flipAge)+'সে-তে')+
+  (cur.full?'':'<br>চালুর ক্যান্ডেল গোনা হচ্ছে না, পরেরটা থেকে');
+ COUNT.innerHTML=
+  'শেষ রঙ একই '+fc(db.c15close)+' · এন্ট্রি দামে '+fc(db.c15entry)+'<br>'+
+  'পরের ক্যান্ডেল একই '+fc(db.c15next)+' · পরের শুরু-শেষ '+fc(db.c15nextEntry)+'<br>'+
+  (tf==300?'২২৫–২৫০':'৪৫–৫০')+'সে জানালা একই '+fc(db.win)+
+  ' · পরের '+(tf==300?'৭৫':'১৫')+'সে একই '+fc(db.next15)+'<br>'+
+  'বালতি শেষ/পরের: '+db.buckets.map((b,i)=>bucketName(i,tf)+' '+fc(b.close)+'/'+fc(b.next)).join(' · ');
 }
 function processQuote(m,a,price,history){
  NOW=a;
- if(SYM!=m){SYM=m;L=[];K='';TBUF=[];DBUF=[];LASTTDIR=0;FIRSTOBS=0;LASTA=0;LASTPRICE=0;
-  ST={60:{},300:{}};DBS={};SESS={};LASTSIG=null}
+ if(SYM!=m){SYM=m;L=[];K='';LASTA=0;LASTPRICE=0;DBS={};SESS={};CURC={60:null,300:null};LASTCOL={60:[],300:[]}}
  if(!SESS[60]){SESS[60]=F(a/60)*60+60;SESS[300]=F(a/300)*300+300}
- if(!FIRSTOBS)FIRSTOBS=a;
  let k=a+'_'+price;
  if(k!=K&&a>=LASTA){K=k;LASTA=a;REALQ=Date.now()/1000;
-  L.push({time:a,value:price});if(L.length>20000)L=L.slice(-10000);
-  TBUF.push(a);while(TBUF.length&&TBUF[0]<a-2000)TBUF.shift();
-  let td=LASTPRICE?(price>LASTPRICE?1:price<LASTPRICE?-1:LASTTDIR):0;
-  if(td)LASTTDIR=td;
-  DBUF.push({t:a,d:td});while(DBUF.length&&DBUF[0].t<a-2000)DBUF.shift()}
+  L.push({time:a,value:price});if(L.length>20000)L=L.slice(-10000)}
  LASTPRICE=price;
  let estNow=a+A(0,Z(5,Date.now()/1000-(REALQ||Date.now()/1000))),
-  points=(history||[]).concat(L);
- [60,300].forEach(f=>{
-  let ct=F(estNow/f)*f,db=loadDB(m,f,a,ct);
-  resolvePending(m,f,points,ct);
-  Object.keys(ST[f]).forEach(c=>{if(+c<ct-f)delete ST[f][c]});
-  let ts=tickSpeed(TBUF,estNow,ct,FIRSTOBS);
-  if(f==TF){CUR.rem=ct+f-estNow;CUR.age=estNow-ct;CUR.speed=ts;
-   let br=buyerRatio(DBUF,estNow,ct);CUR.ratio=br?br.ratio:null;
-   CUR.changes=ST[f][ct]?ST[f][ct].changes:0}
-  if(ts==null)return;
-  let st=ST[f][ct]||(ST[f][ct]=newState()),
-   ev=updSpeed(st,ts,estNow,ct,f);
-  if(f==TF)CUR.changes=st.changes;
-  if(!ev||ev.change<2||ev.reason!='newmax'||st.signalled)return;
-  if(ct<A(db.firstFull,SESS[f]||0))return;
-  let br=buyerRatio(DBUF,estNow,ct),sd=br?shadow1Dir(br.ratio):0;
-  if(!sd)return;
-  let sk=ct+'_sh1';
-  if(db.seen.includes(sk)){st.signalled=1;return}
-  db.seen.push(sk);while(db.seen.length>400)db.seen.shift();
-  let sig={ct:ct,dir:sd,entry:price,t:estNow,ratio:br.ratio,speed:ev.speed,change:ev.change,step:db.curStep};
-  db.pending.push(sig);st.signalled=1;saveDB(m,f);
-  let td=loadTests(estNow),hour=new Date(estNow*1000).getHours();
-  td.pending.push({kind:'exp',mins:2,pair:m,tf:f,ct:ct,dir:sd,entry:price,t:estNow,hour:hour});
-  td.pending.push({kind:'exp',mins:3,pair:m,tf:f,ct:ct,dir:sd,entry:price,t:estNow,hour:hour});
-  td.pending.push({kind:'bd',pair:m,tf:f,ct:ct,dir:sd,entry:price,t:estNow,hour:hour});
-  saveTests();
-  if(f==TF){LASTSIG=sig;try{navigator.vibrate&&navigator.vibrate(200)}catch(_){}}
- });
- [60,300].forEach(f=>{
-  let ct=F(estNow/f)*f,td=loadTests(estNow),sk=m+'|'+f+'|'+ct+'|persist';
-  if(ct>=(SESS[f]||0)+3*f&&!td.seen.includes(sk)){
-   td.seen.push(sk);while(td.seen.length>600)td.seen.shift();
-   let ratios=[ct-3*f,ct-2*f,ct-f].map(st0=>candleRatio(DBUF,st0,f)),
-    pd=persistDir(ratios);
-   if(pd)td.pending.push({kind:'persist',pair:m,tf:f,ct:ct,dir:pd,entry:price,t:estNow,ratios:ratios});
-   saveTests()}});
- resolveTests(m,estNow,points);
- render(m,TF,price);
+  points=(history||[]).concat(L),st=null;
+ [60,300].forEach(f=>{let r=processTF(m,f,estNow,price,points);if(f==TF)st=r});
+ render(m,TF,price,st);
 }
 let n=0;
 function U(){try{
@@ -293,35 +238,40 @@ function U(){try{
 }catch(e){E('ভুল: '+e.message)}}
 BA.onclick=()=>{MAN=0;U()};B1.onclick=()=>{MAN=60;TF=60;U()};B5.onclick=()=>{MAN=300;TF=300;U()};
 el('qreset').onclick=()=>{
- if(!confirm('ছায়া১-এর এই পেয়ার ও timeframe-এর হিসাব মুছে ফ্রেশ শুরু হবে। নিশ্চিত?'))return;
+ if(!confirm('এই পেয়ার ও timeframe-এর q15 হিসাব মুছে ফ্রেশ শুরু হবে। নিশ্চিত?'))return;
  let tf=TF,cm=F(NOW/tf)*tf;
  DBS[tf]=newLog(NOW,cm,tf);saveDB(SYM,tf);
- if(ST[tf][cm])ST[tf][cm].signalled=1;
- render(SYM,tf,LASTPRICE)};
-function testsReport(){
- let td=loadTests(NOW),line=(name,c)=>{let mo=money1(c.seq);
-  return name+' '+c.w+'/'+c.t+(c.t?' ('+Math.round(c.w/c.t*100)+'%)':'')+
-  ' ক্রম['+(c.seq||'—')+'] ফ্ল্যাট '+fmtU(mo.flat)+' · 1-step MTG '+fmtU(mo.mtg)+
-  ' ইউনিট @90%'+(mo.pending?' (শেষ হারে MTG বাকি)':'')+(c.excl?' · বাদ '+c.excl:'')};
- let bp=Object.keys(td.byPair).sort().map(k=>k+' '+td.byPair[k].w+'/'+td.byPair[k].t).join(' · ')||'—',
-  bh=Object.keys(td.byHour).sort((a,b)=>a-b).map(k=>k+':00 '+td.byHour[k].w+'/'+td.byHour[k].t).join(' · ')||'—';
- return 'নতুন পরীক্ষা (ফ্রেশ পুলড qsh1tests, লক্ষ্য প্রতিটা ২০০):\n'+
- line('পরীক্ষা১ক ২মিনিট মেয়াদ',td.exp2)+'\n'+line('পরীক্ষা১খ ৩মিনিট মেয়াদ',td.exp3)+'\n'+
- line('পরীক্ষা২ বায়ার ধারাবাহিকতা',td.persist)+
- '\nপরীক্ষা৩ পেয়ার অনুযায়ী: '+bp+'\nপরীক্ষা৩ ঘণ্টা অনুযায়ী: '+bh+
- '\nনিয়ম: মেয়াদ এন্ট্রি দাম থেকে ২/৩ মিনিট পরের দামে; ধারাবাহিকতা পরপর ৩ সম্পূর্ণ ক্যান্ডেলে বায়ার >=55% UP / সেলার >=55% DOWN, পরের ক্যান্ডেলের শুরু থেকে শেষ দামে।'}
+ if(CURC[tf])CURC[tf].full=0;
+ U()};
+function line(name,c,money){let s=name+' '+fc(c)+' ক্রম['+(c.seq||'—')+']';
+ if(money){let mo=money1(c.seq);
+  s+=' ফ্ল্যাট '+fmtU(mo.flat)+' · 1-step MTG '+fmtU(mo.mtg)+' ইউনিট @90%'+
+  (mo.pending?' (শেষ হারে MTG বাকি)':'')}
+ return s+(c.excl?' · বাদ '+c.excl:'')}
 function report(){
- let tf=TF,db=loadDB(SYM,tf,NOW,F(NOW/tf)*tf),money=moneySeq(db.seq),
-  pend=db.pending[db.pending.length-1];
- return 'ছায়া১ অ্যালার্ট রিপোর্ট · '+new Date().toLocaleString()+
+ let tf=TF,db=loadDB(SYM,tf,NOW,F(NOW/tf)*tf),cur=CURC[tf];
+ let s='q15 রিপোর্ট · '+new Date().toLocaleString()+
  '\nপেয়ার: '+SYM+' · timeframe: '+(tf==300?'5m':'1m')+
- '\nনিয়ম: ছাপা সর্বোচ্চ টিক গতির ২য়/পরের বদল '+validity(tf)+'সে-র মধ্যে ও শেষ ৫সে-তে বায়ার >=60% UP / সেলার >=60% DOWN, প্রতি ক্যান্ডেলে একবার। জয়/হার এন্ট্রি দাম থেকে শেষ দামে। শুধু সিগনাল, অটো ট্রেড নয়।'+
- '\nএখন: '+(pend?((pend.dir>0?'UP ↑':'DOWN ↓')+' স্টেপ '+pend.step+'/4 স্টেক '+STAKES[pend.step-1]+' এন্ট্রি '+fmtP(pend.entry)):'অপেক্ষা, পরের স্টেপ '+db.curStep+'/4 স্টেক '+STAKES[db.curStep-1])+
- '\nসিগনাল '+db.w+'/'+db.t+(db.t?' ('+Math.round(db.w/db.t*100)+'%)':'')+
- ' · সাইকেল জয় '+db.cycleW+' · সাইকেল হার '+db.cycleL+' · ধাপে জয় '+db.stepWins.join('/')+' · সমান বাদ '+db.excl+
- '\nক্রম['+(db.seq||'—')+'] ফ্ল্যাট '+fmtU(money.flat)+' ইউনিট · 4-স্টেপ MTG (1-2-4-8) '+fmtU(money.mtg)+' ইউনিট @90% পেআউট'+
- '\n'+testsReport()+
- '\nব্রেক-ইভেন 90% পেআউটে 52.6%। ডেমো টেস্ট, প্রমাণিত নয় (আগের ছায়া১ 106/200, 53%)।'}
+ '\nনিয়ম: '+(tf==300?'৭৫':'১৫')+'সে-তে ক্যান্ডেলের রঙ (দাম ওপেনের উপরে সবুজ, নিচে লাল)। শেষ রঙ/পরের রঙ রঙের বিচারে; এন্ট্রি দামে মানে '+(tf==300?'৭৫':'১৫')+'সে-র দাম থেকে শেষ দামে; পরের শুরু-শেষ মানে পরের ক্যান্ডেলের শুরুর দাম থেকে শেষ দামে, দিক '+(tf==300?'৭৫':'১৫')+'সে-র রঙের দিকে। জানালা '+(tf==300?'২২৫–২৫০':'৪৫–৫০')+'সে-তে বেশিরভাগ নমুনার রঙ। শুধু মনিটর, অটো ট্রেড নয়।'+
+ '\nএখন: বয়স '+(cur?F(NOW-cur.ct):'—')+'সে · '+(tf==300?'৭৫':'১৫')+'সে-র রঙ '+(cur&&cur.snap15Done?colName(cur.color15):'অপেক্ষা')+
+ ' · শুরুর রঙ '+(cur?colName(cur.init):'—')+' · উল্টেছে '+(cur&&cur.flipAge!=null?F(cur.flipAge)+'সে-তে':'এখনো না')+
+ '\nশেষ ক্যান্ডেলের রঙ: '+(LASTCOL[tf].map(colName).join(' · ')||'—')+
+ '\n'+line('শেষ রঙ একই',db.c15close,0)+
+ '\n'+line('এন্ট্রি দামে ('+(tf==300?'৭৫':'১৫')+'সে→শেষ)',db.c15entry,1)+
+ '\n'+line('পরের ক্যান্ডেলের রঙ একই',db.c15next,0)+
+ '\n'+line('পরের শুরু→শেষ দামে',db.c15nextEntry,1)+
+ '\n'+line('সবুজ হলে শেষ একই',db.greenClose,0)+
+ '\n'+line('লাল হলে শেষ একই',db.redClose,0)+
+ '\n'+line('সবুজ হলে পরের একই',db.greenNext,0)+
+ '\n'+line('লাল হলে পরের একই',db.redNext,0)+
+ '\n'+line((tf==300?'২২৫–২৫০':'৪৫–৫০')+'সে জানালা একই',db.win,0)+
+ '\n'+line('পরের ক্যান্ডেলে '+(tf==300?'৭৫':'১৫')+'সে-তে একই রঙ',db.next15,0)+
+ '\n'+line('পরের ক্যান্ডেলে উল্টানোর সেকেন্ডে শুরুর রঙ',db.nextFlip,0);
+ db.buckets.forEach((b,i)=>{
+  s+='\nবালতি '+bucketName(i,tf)+':\n'+line('  শেষ রঙ শুরুর মতো',b.close,0)+
+     '\n'+line('  পরের রঙ শুরুর মতো',b.next,0)});
+ s+='\nলক্ষ্য প্রতিটা ২০০, তার আগে প্রমাণ নয়। ব্রেক-ইভেন 90% পেআউটে 52.6%। ডেমো টেস্ট।';
+ return s}
 el('qcopy').onclick=async()=>{
  let txt=report(),btn=el('qcopy');
  try{await navigator.clipboard.writeText(txt)}
@@ -344,15 +294,16 @@ function makeDrag(elm,onTap){
   if(!moved)return;
   let r=elm.getBoundingClientRect(),p=clampPanel(ox+dx,oy+dy,r.width,r.height);
   elm.style.left=p.x+'px';elm.style.top=p.y+'px';elm.style.right='auto';
-  try{localStorage.setItem('qsh1pos:'+elm.id,JSON.stringify(p))}catch(_){}});
+  try{localStorage.setItem('q15pos:'+elm.id,JSON.stringify(p))}catch(_){}});
  elm.addEventListener('pointerup',()=>{drag=0;if(!moved&&onTap)onTap()});
  elm.addEventListener('pointercancel',()=>{drag=0});
- try{let p=JSON.parse(localStorage.getItem('qsh1pos:'+elm.id));
+ try{let p=JSON.parse(localStorage.getItem('q15pos:'+elm.id));
   if(p){elm.style.left=p.x+'px';elm.style.top=p.y+'px';elm.style.right='auto'}}catch(_){}}
 makeDrag(d,null);
 makeDrag(minB,()=>{minB.style.display='none';d.style.display='block'});
 el('qmin').onclick=()=>{d.style.display='none';minB.style.display='flex'};
-window.__qsh1={tickSpeed,buyerRatio,shadow1Dir,updSpeed,newState,resolveEntry,moneySeq,clampPanel,processQuote,report,validity,printedSpeed,
- getDB:(m,tf)=>loadDB(m,tf,NOW,F(NOW/tf)*tf),getTests:()=>loadTests(NOW),money1,persistDir,candleRatio,setTF:tf=>{TF=tf;MAN=tf}};
+window.__q15={processQuote,report,bucketOf,money1,clampPanel,snapT,winA,winB,
+ getDB:(m,tf)=>loadDB(m,tf,NOW,F(NOW/tf)*tf),setTF:tf=>{TF=tf;MAN=tf},
+ getCur:tf=>CURC[tf]};
 U();setInterval(U,500);
-}catch(e){alert('qsh1: '+e.message)}})();
+}catch(e){alert('q15: '+e.message)}})();
