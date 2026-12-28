@@ -11,6 +11,11 @@
 // সমান হলে গোনা নয়, একই স্টেপ আবার।
 // ৪-স্টেপ MTG স্টেক শুধু দেখানো হয়: 1-2-4-8। জিতলে সাইকেল জয়,
 // পরের সিগনাল আবার স্টেপ১। স্টেপ৪ হারলে সাইকেল হার, আবার স্টেপ১।
+// নতুন ছায়া-পরীক্ষা ফ্রেশ পুলড লগ qsh1tests-এ: (১) একই সিগনালের
+// ২ ও ৩ মিনিট মেয়াদ এন্ট্রি দাম থেকে, (২) পরপর ৩ সম্পূর্ণ ক্যান্ডেলে
+// বায়ার অনুপাত >=55% হলে পরের ক্যান্ডেলে UP / সেলার >=55% হলে DOWN,
+// এন্ট্রি পরের ক্যান্ডেলের শুরুর দাম থেকে শেষ দামে, (৩) ছায়া১ সিগনালের
+// পেয়ার ও ঘণ্টা অনুযায়ী ভাগ। মূল qsh1 লগ অক্ষত।
 // ফ্রেশ লগ qsh1 / qsh1-5m, পেয়ার অনুযায়ী আলাদা। চালুর চলতি
 // ক্যান্ডেল গোনা হয় না। ডেমো টেস্ট; ছায়া১ আগের ২০০-তে 106 (53%),
 // প্রমাণিত নয়। অর্ধেক সেকেন্ড পরপর দেখায় মাঝের টিক মিস হতে পারে।
@@ -27,11 +32,12 @@ d.innerHTML=
 '<div id=qbig style="text-align:center;font-size:54px;font-weight:bold;line-height:1.15;margin:6px 0;color:#ffeb3b">অপেক্ষা…</div>'+
 '<div id=qstake style="text-align:center;font-size:22px;font-weight:bold;color:#8ef"></div>'+
 '<div id=qinfo style="text-align:center;font-size:16px;line-height:1.45;margin-top:4px"></div>'+
-'<div id=qcount style="text-align:center;font-size:15px;line-height:1.45;margin-top:4px;color:#cfc"></div>'+
+ '<div id=qcount style="text-align:center;font-size:15px;line-height:1.45;margin-top:4px;color:#cfc"></div>'+
+'<div id=qtests style="text-align:center;font-size:14px;line-height:1.45;margin-top:4px;color:#8ef"></div>'+
 '<div style="text-align:center;font-size:12px;color:#aaa;margin-top:4px">শুধু সিগনাল, অটো ট্রেড নয় · ডেমো টেস্ট · প্রমাণিত নয় (আগে 106/200, 53%)</div>';
 D.body.appendChild(d);
 let el=id=>D.getElementById(id),
- HEAD=el('qhead'),BIG=el('qbig'),STAKE=el('qstake'),INFO=el('qinfo'),COUNT=el('qcount'),
+ HEAD=el('qhead'),BIG=el('qbig'),STAKE=el('qstake'),INFO=el('qinfo'),COUNT=el('qcount'),TESTS=el('qtests'),
  BA=el('qba'),B1=el('qb1'),B5=el('qb5');
 [BA,B1,B5,el('qmin'),el('qreset'),el('qcopy')].forEach(b=>{b.style.cssText='font-size:13px;padding:4px 7px;border-radius:6px;border:1px solid #888;background:#222;color:#fff'});
 let minB=D.createElement('div');minB.id='qsh1min';minB.textContent='•';
@@ -85,6 +91,55 @@ function moneySeq(seq){
   else if(ch=='L'){l++;flat-=1;mtg-=stake;
    if(step>=4){cycleL++;step=1}else step++}}
  return{flat:flat,mtg:mtg,w:w,l:l,cycleW:cycleW,cycleL:cycleL,stepWins:stepWins,nextStep:step}}
+function money1(seq){let flat=0,mtg=0,stake=1,w=0,l=0;
+ for(let ch of seq||''){if(ch=='W'){w++;flat+=0.9;mtg+=stake*0.9;stake=1}
+  else if(ch=='L'){l++;flat-=1;mtg-=stake;stake=stake==1?2:1}}
+ return{flat:flat,mtg:mtg,w:w,l:l,pending:seq&&seq.endsWith('L')}}
+function persistDir(r){if(!r||r.length<3||r.some(x=>x==null))return 0;
+ if(r.every(x=>x>=0.55))return 1;if(r.every(x=>x<=0.45))return -1;return 0}
+function newTests(a){let c=()=>({seq:'',w:0,t:0,excl:0});
+ return{s:a,pending:[],seen:[],exp2:c(),exp3:c(),persist:c(),byPair:{},byHour:{}}}
+let TESTDB=null;
+function loadTests(a){if(TESTDB)return TESTDB;let db;
+ try{db=JSON.parse(localStorage.getItem('qsh1tests'))}catch(_){}
+ if(!db||!db.pending||!db.exp2){db=newTests(a||NOW);
+  try{localStorage.setItem('qsh1tests',JSON.stringify(db))}catch(_){}}
+ TESTDB=db;return db}
+function saveTests(){try{localStorage.setItem('qsh1tests',JSON.stringify(TESTDB))}catch(_){}}
+function addTestResult(c,r){if(r==0){c.excl++;return}c.t++;c.seq+=r>0?'W':'L';
+ if(c.seq.length>600)c.seq=c.seq.slice(-600);if(r>0)c.w++}
+function candleRatio(dbuf,start,tf){let b=0,n=0;
+ for(let e of dbuf){if(e.t>=start&&e.t<start+tf&&e.d){n++;if(e.d>0)b++}}
+ return n>=(tf==300?100:30)?b/n:null}
+function resolveTests(m,estNow,points){
+ let db=loadTests(estNow),changed=0;
+ let closes={60:{},300:{}};
+ points.forEach(p=>{let t=p.time>1e11?p.time/1000:+p.time,v=+p.value;
+  if(!isFinite(t+v)||v<=0)return;
+  [60,300].forEach(f=>{let kk=F(t/f)*f,c=closes[f][kk]||(closes[f][kk]={c:v,ct2:t});
+   if(t>=c.ct2){c.ct2=t;c.c=v}})});
+ let sorted=points.map(p=>({t:p.time>1e11?p.time/1000:+p.time,v:+p.value}))
+  .filter(p=>isFinite(p.t+p.v)&&p.v>0).sort((x,y)=>x.t-y.t);
+ db.pending=db.pending.filter(p=>{
+  if(p.pair!=m)return true;
+  if(p.kind=='exp'){let target=p.t+p.mins*60;
+   if(estNow<target)return true;
+   let q=sorted.find(x=>x.t>=target);
+   if(!q||q.t>target+15){if(estNow>target+15){
+     addTestResult(p.mins==2?db.exp2:db.exp3,0);changed=1;return false}return true}
+   addTestResult(p.mins==2?db.exp2:db.exp3,resolveEntry(p.dir,p.entry,q.v));
+   changed=1;return false}
+  let cur=F(estNow/p.tf)*p.tf;
+  if(p.ct>=cur)return true;
+  let c=closes[p.tf][p.ct];if(!c)return true;
+  let r=resolveEntry(p.dir,p.entry,c.c);
+  if(p.kind=='persist')addTestResult(db.persist,r);
+  else if(p.kind=='bd'&&r!=0){
+   let bp=db.byPair[p.pair]||(db.byPair[p.pair]={w:0,t:0});
+   let bh=db.byHour[p.hour]||(db.byHour[p.hour]={w:0,t:0});
+   bp.t++;bh.t++;if(r>0){bp.w++;bh.w++}}
+  changed=1;return false});
+ if(changed)saveTests()}
 function key(m,tf){return (tf==300?'qsh1-5m:':'qsh1:')+m}
 function newLog(a,cm,tf){return{s:a,firstFull:cm+tf,pending:[],seen:[],seq:'',w:0,t:0,excl:0,cycleW:0,cycleL:0,stepWins:[0,0,0,0],curStep:1,last:null}}
 function loadDB(m,tf,a,cm){
@@ -166,6 +221,9 @@ function render(m,tf,price){
   ' · ধাপে জয় '+db.stepWins.join('/')+'<br>'+
   'ক্রম['+(db.seq.slice(-40)||'—')+'] ফ্ল্যাট '+fmtU(money.flat)+' · 4-স্টেপ MTG '+fmtU(money.mtg)+' ইউনিট @90%'+
   (db.excl?' · সমান বাদ '+db.excl:'');
+ let td=loadTests(NOW),fc=c=>c.w+'/'+c.t+(c.t?' ('+Math.round(c.w/c.t*100)+'%)':'');
+ TESTS.innerHTML='পরীক্ষা: ২মি মেয়াদ '+fc(td.exp2)+' · ৩মি মেয়াদ '+fc(td.exp3)+
+  ' · বায়ার ধারাবাহিকতা '+fc(td.persist)+'<br>পেয়ার/ঘণ্টা ভাগ রিপোর্টে · লক্ষ্য প্রতিটা ২০০';
 }
 function processQuote(m,a,price,history){
  NOW=a;
@@ -176,10 +234,10 @@ function processQuote(m,a,price,history){
  let k=a+'_'+price;
  if(k!=K&&a>=LASTA){K=k;LASTA=a;REALQ=Date.now()/1000;
   L.push({time:a,value:price});if(L.length>20000)L=L.slice(-10000);
-  TBUF.push(a);while(TBUF.length&&TBUF[0]<a-400)TBUF.shift();
+  TBUF.push(a);while(TBUF.length&&TBUF[0]<a-2000)TBUF.shift();
   let td=LASTPRICE?(price>LASTPRICE?1:price<LASTPRICE?-1:LASTTDIR):0;
   if(td)LASTTDIR=td;
-  DBUF.push({t:a,d:td});while(DBUF.length&&DBUF[0].t<a-400)DBUF.shift()}
+  DBUF.push({t:a,d:td});while(DBUF.length&&DBUF[0].t<a-2000)DBUF.shift()}
  LASTPRICE=price;
  let estNow=a+A(0,Z(5,Date.now()/1000-(REALQ||Date.now()/1000))),
   points=(history||[]).concat(L);
@@ -204,8 +262,22 @@ function processQuote(m,a,price,history){
   db.seen.push(sk);while(db.seen.length>400)db.seen.shift();
   let sig={ct:ct,dir:sd,entry:price,t:estNow,ratio:br.ratio,speed:ev.speed,change:ev.change,step:db.curStep};
   db.pending.push(sig);st.signalled=1;saveDB(m,f);
+  let td=loadTests(estNow),hour=new Date(estNow*1000).getHours();
+  td.pending.push({kind:'exp',mins:2,pair:m,tf:f,ct:ct,dir:sd,entry:price,t:estNow,hour:hour});
+  td.pending.push({kind:'exp',mins:3,pair:m,tf:f,ct:ct,dir:sd,entry:price,t:estNow,hour:hour});
+  td.pending.push({kind:'bd',pair:m,tf:f,ct:ct,dir:sd,entry:price,t:estNow,hour:hour});
+  saveTests();
   if(f==TF){LASTSIG=sig;try{navigator.vibrate&&navigator.vibrate(200)}catch(_){}}
  });
+ [60,300].forEach(f=>{
+  let ct=F(estNow/f)*f,td=loadTests(estNow),sk=m+'|'+f+'|'+ct+'|persist';
+  if(ct>=(SESS[f]||0)+3*f&&!td.seen.includes(sk)){
+   td.seen.push(sk);while(td.seen.length>600)td.seen.shift();
+   let ratios=[ct-3*f,ct-2*f,ct-f].map(st0=>candleRatio(DBUF,st0,f)),
+    pd=persistDir(ratios);
+   if(pd)td.pending.push({kind:'persist',pair:m,tf:f,ct:ct,dir:pd,entry:price,t:estNow,ratios:ratios});
+   saveTests()}});
+ resolveTests(m,estNow,points);
  render(m,TF,price);
 }
 let n=0;
@@ -226,6 +298,18 @@ el('qreset').onclick=()=>{
  DBS[tf]=newLog(NOW,cm,tf);saveDB(SYM,tf);
  if(ST[tf][cm])ST[tf][cm].signalled=1;
  render(SYM,tf,LASTPRICE)};
+function testsReport(){
+ let td=loadTests(NOW),line=(name,c)=>{let mo=money1(c.seq);
+  return name+' '+c.w+'/'+c.t+(c.t?' ('+Math.round(c.w/c.t*100)+'%)':'')+
+  ' ক্রম['+(c.seq||'—')+'] ফ্ল্যাট '+fmtU(mo.flat)+' · 1-step MTG '+fmtU(mo.mtg)+
+  ' ইউনিট @90%'+(mo.pending?' (শেষ হারে MTG বাকি)':'')+(c.excl?' · বাদ '+c.excl:'')};
+ let bp=Object.keys(td.byPair).sort().map(k=>k+' '+td.byPair[k].w+'/'+td.byPair[k].t).join(' · ')||'—',
+  bh=Object.keys(td.byHour).sort((a,b)=>a-b).map(k=>k+':00 '+td.byHour[k].w+'/'+td.byHour[k].t).join(' · ')||'—';
+ return 'নতুন পরীক্ষা (ফ্রেশ পুলড qsh1tests, লক্ষ্য প্রতিটা ২০০):\n'+
+ line('পরীক্ষা১ক ২মিনিট মেয়াদ',td.exp2)+'\n'+line('পরীক্ষা১খ ৩মিনিট মেয়াদ',td.exp3)+'\n'+
+ line('পরীক্ষা২ বায়ার ধারাবাহিকতা',td.persist)+
+ '\nপরীক্ষা৩ পেয়ার অনুযায়ী: '+bp+'\nপরীক্ষা৩ ঘণ্টা অনুযায়ী: '+bh+
+ '\nনিয়ম: মেয়াদ এন্ট্রি দাম থেকে ২/৩ মিনিট পরের দামে; ধারাবাহিকতা পরপর ৩ সম্পূর্ণ ক্যান্ডেলে বায়ার >=55% UP / সেলার >=55% DOWN, পরের ক্যান্ডেলের শুরু থেকে শেষ দামে।'}
 function report(){
  let tf=TF,db=loadDB(SYM,tf,NOW,F(NOW/tf)*tf),money=moneySeq(db.seq),
   pend=db.pending[db.pending.length-1];
@@ -236,6 +320,7 @@ function report(){
  '\nসিগনাল '+db.w+'/'+db.t+(db.t?' ('+Math.round(db.w/db.t*100)+'%)':'')+
  ' · সাইকেল জয় '+db.cycleW+' · সাইকেল হার '+db.cycleL+' · ধাপে জয় '+db.stepWins.join('/')+' · সমান বাদ '+db.excl+
  '\nক্রম['+(db.seq||'—')+'] ফ্ল্যাট '+fmtU(money.flat)+' ইউনিট · 4-স্টেপ MTG (1-2-4-8) '+fmtU(money.mtg)+' ইউনিট @90% পেআউট'+
+ '\n'+testsReport()+
  '\nব্রেক-ইভেন 90% পেআউটে 52.6%। ডেমো টেস্ট, প্রমাণিত নয় (আগের ছায়া১ 106/200, 53%)।'}
 el('qcopy').onclick=async()=>{
  let txt=report(),btn=el('qcopy');
@@ -268,6 +353,6 @@ makeDrag(d,null);
 makeDrag(minB,()=>{minB.style.display='none';d.style.display='block'});
 el('qmin').onclick=()=>{d.style.display='none';minB.style.display='flex'};
 window.__qsh1={tickSpeed,buyerRatio,shadow1Dir,updSpeed,newState,resolveEntry,moneySeq,clampPanel,processQuote,report,validity,printedSpeed,
- getDB:(m,tf)=>loadDB(m,tf,NOW,F(NOW/tf)*tf),setTF:tf=>{TF=tf;MAN=tf}};
+ getDB:(m,tf)=>loadDB(m,tf,NOW,F(NOW/tf)*tf),getTests:()=>loadTests(NOW),money1,persistDir,candleRatio,setTF:tf=>{TF=tf;MAN=tf}};
 U();setInterval(U,500);
 }catch(e){alert('qsh1: '+e.message)}})();
