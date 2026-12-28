@@ -1,74 +1,67 @@
-// qopp — আগের ক্যান্ডেলের উল্টো রঙ সিগনাল (2026-12-28)
-// নিয়ম: আগের সম্পূর্ণ ক্যান্ডেল সবুজ শেষ হলে এই ক্যান্ডেলে DOWN,
-// লাল শেষ হলে UP। সিগনাল ক্যান্ডেল শুরুর মুহূর্তেই বড় করে দেখায়।
-// জয়/হার এই ক্যান্ডেলের শেষ রঙে (সবুজ=UP জয়, লাল=DOWN জয়), doji বাদ।
-// ফ্রেশ লগ qopp (5m: qopp-5m), পেয়ার/timeframe আলাদা, রিসেট লাগবে না।
-// চালুর চলতি ক্যান্ডেল সিগনাল দেখালেও গোনা হয় না; পরের পুরো
-// ক্যান্ডেল থেকে গণনা। ক্রম (W/L) ও ফ্ল্যাট/1-step MTG টাকা @90% পেআউট।
+// qrej — বড় রিজেকশন ৫ সেকেন্ডের এন্ট্রি টেস্ট (2026-12-28)
+// নিয়ম: একই চলতি ক্যান্ডেলের ভেতরে বড় রিজেকশন হলেই তখনই এন্ট্রি,
+// রিজেকশন না হলে কোনো এন্ট্রি নেই। পরের ক্যান্ডেলে নয়।
+// বড় রিজেকশনের সংজ্ঞা: উইক >= বডি এবং উইক >= পুরো রেঞ্জের 40%,
+// আর ক্যান্ডেলের রেঞ্জ আগের 14 ক্যান্ডেলের মাঝারি রেঞ্জের অন্তত 30%
+// (শুরুর ছোট নড়াচড়ায় ভুয়া রিজেকশন ঠেকাতে)। ক্যান্ডেলে একবারই,
+// প্রথম রিজেকশনটাই গোনা হয়।
+// উপরের বড় উইক = রিজেকশনের দিক DOWN; নিচের বড় উইক = UP।
+// এন্ট্রি রিজেকশন ধরা পড়ার মুহূর্তের দামে, বিচার ঠিক ৫ সেকেন্ড পরের দামে।
+// দুইটা হিসাব একসাথে: (১) রিজেকশনের দিকে, (২) রিজেকশনের উল্টো দিকে।
+// জয়, হার (লসের সংখ্যা), ক্রম (W/L), ফ্ল্যাট ও 1-step MTG টাকা @90%।
+// সমান দাম বাদ; মেয়াদের ৩ সেকেন্ডের বেশি দেরিতে দাম এলে বাদ।
+// ফ্রেশ লগ qrej (5m: qrej-5m), পেয়ার/timeframe আলাদা, রিসেট লাগবে না।
+// চালুর চলতি ক্যান্ডেলে এন্ট্রি নয় (আংশিক উইক দেখা), পরের পুরো ক্যান্ডেল থেকে।
 // ডাটা কালেক্টর আগের মতোই চলবে (q15data:<pair>, CSV/JSON কপি)।
-// শুধু সিগনাল দেখায়, অটো ট্রেড নয়, ভাইব্রেশন নেই। ডেমো টেস্ট, প্রমাণিত নয়।
-// ছায়া টেস্ট (ফ্রেশ লগ qoppshadow, মূল qopp অক্ষত): ★সবুজ→লাল আলাদা হাইলাইট;
-// আগের ক্যান্ডেলে বেশিরভাগ সময়ের রঙ ≥40সে (5m: ≥200সে) হলে তার উল্টো দিকে;
-// <40সে তুলনার বালতি; পেয়ার/ঘণ্টা অনুযায়ী মূল সিগনালের ভাগ রিপোর্টে।
-// ভিত্তি: 100 ক্যান্ডেলের কালেক্টর ডাটায় উল্টো রঙ 60/97 (62%) —
-// এক পেয়ার এক সেশন, তাই ফ্রেশ 200 সিগনালে যাচাই দরকার।
+// শুধু সিগনাল/হিসাব, অটো ট্রেড নয়, ভাইব্রেশন নেই। ডেমো টেস্ট, প্রমাণিত নয়।
 (()=>{try{
 let D=document,F=Math.floor,A=Math.max,Z=Math.min;
-['qopp','qoppmin','q15','q15min','qsh1','qsh1min','qsp','qtm','qspmin','qtmmin'].forEach(i=>D.getElementById(i)?.remove());
-let d=D.createElement('div');d.id='qopp';
-d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:2px solid #9fd8a8;border-radius:10px;font:14px Arial;touch-action:none;width:94vw;max-width:440px;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none';
+['qrej','qrejmin','qopp','qoppmin','q15','q15min','qsh1','qsh1min','qsp','qtm','qspmin','qtmmin'].forEach(i=>D.getElementById(i)?.remove());
+let d=D.createElement('div');d.id='qrej';
+d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:2px solid #f0c040;border-radius:10px;font:14px Arial;touch-action:none;width:94vw;max-width:440px;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none';
 d.innerHTML=
 '<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap">'+
-'<b id=qhead style="font-size:15px">উল্টো রঙ সিগনাল</b>'+
+'<b id=qhead style="font-size:15px">বড় রিজেকশন ৫সে</b>'+
 '<span><button id=qba>অটো</button> <button id=qb1>1m</button> <button id=qb5>5m</button></span>'+
 '<span><button id=qmin>—</button> <button id=qreset>রিসেট</button> <button id=qcopy>রিপোর্ট কপি</button></span>'+
 '<span><button id=qcsv>ডাটা CSV</button> <button id=qjson>ডাটা JSON</button></span></div>'+
-'<div id=qbig style="text-align:center;font-size:52px;font-weight:bold;line-height:1.15;margin:6px 0;color:#ffeb3b">অপেক্ষা…</div>'+
+'<div id=qbig style="text-align:center;font-size:44px;font-weight:bold;line-height:1.15;margin:6px 0;color:#ffeb3b">রিজেকশন নেই</div>'+
 '<div id=qinfo style="text-align:center;font-size:15px;line-height:1.45"></div>'+
 '<div id=qcount style="font-size:15px;line-height:1.55;margin-top:6px;color:#cfc"></div>'+
-'<div style="text-align:center;font-size:12px;color:#aaa;margin-top:4px">শুধু সিগনাল, অটো ট্রেড নয় · ডেমো টেস্ট · প্রমাণিত নয় · লক্ষ্য ২০০ সিগনাল</div>';
+'<div style="text-align:center;font-size:12px;color:#aaa;margin-top:4px">শুধু সিগনাল, অটো ট্রেড নয় · ডেমো টেস্ট · প্রমাণিত নয় · লক্ষ্য ২০০ এন্ট্রি</div>';
 D.body.appendChild(d);
 let el=id=>D.getElementById(id),HEAD=el('qhead'),BIG=el('qbig'),INFO=el('qinfo'),COUNT=el('qcount'),
  BA=el('qba'),B1=el('qb1'),B5=el('qb5');
 [BA,B1,B5,el('qmin'),el('qreset'),el('qcopy'),el('qcsv'),el('qjson')].forEach(b=>{b.style.cssText='font-size:13px;padding:4px 7px;border-radius:6px;border:1px solid #888;background:#222;color:#fff'});
-let minB=D.createElement('div');minB.id='qoppmin';minB.textContent='•';
-minB.style.cssText='position:fixed;top:8px;right:8px;z-index:99999;width:54px;height:54px;border-radius:50%;background:#063;color:#fff;font:bold 26px Arial;display:none;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 0 14px #0f0;animation:qopppulse 1.2s infinite';
-let sty=D.createElement('style');sty.textContent='@keyframes qopppulse{0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)}}';
+let minB=D.createElement('div');minB.id='qrejmin';minB.textContent='•';
+minB.style.cssText='position:fixed;top:8px;right:8px;z-index:99999;width:54px;height:54px;border-radius:50%;background:#333;color:#fff;font:bold 26px Arial;display:none;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 0 14px #f0c040;animation:qrejpulse 1.2s infinite';
+let sty=D.createElement('style');sty.textContent='@keyframes qrejpulse{0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)}}';
 D.head.appendChild(sty);D.body.appendChild(minB);
 
 let S=null,Y='',PF=0,MAN=0,TF=60,SYM='',NOW=0,LASTA=0,REALQ=0,K='';
-let L=[],DBS={},SESS={},CURC={60:null,300:null},LASTCOL={60:[],300:[]},DATA={},DATACAP=2000,SHADOW={60:null,300:null};
+let L=[],DBS={},SESS={},CURC={60:null,300:null},PEND={60:[],300:[]},LASTCOL={60:[],300:[]},DATA={},DATACAP=2000;
 function colName(c){return c>0?'সবুজ':c<0?'লাল':'—'}
+function dirName(v){return v>0?'UP ↑':v<0?'DOWN ↓':'—'}
 function fmtP(v){return v==null||!isFinite(v)?'—':String(+v)}
 function fmtU(v){return (v>0?'+':'')+v.toFixed(2)}
 function sign(v){return v>0?1:v<0?-1:0}
 function newCounter(){return{w:0,t:0,seq:'',excl:0}}
 function addC(c,r){if(r==0){c.excl++;return}c.t++;c.seq+=r>0?'W':'L';
  if(c.seq.length>600)c.seq=c.seq.slice(-600);if(r>0)c.w++}
-function money1(seq){let flat=0,mtg=0,stake=1,w=0,l=0;
- for(let ch of seq||''){if(ch=='W'){w++;flat+=0.9;mtg+=stake*0.9;stake=1}
-  else if(ch=='L'){l++;flat-=1;mtg-=stake;stake=stake==1?2:1}}
- return{flat:flat,mtg:mtg,w:w,l:l,pending:!!seq&&seq.endsWith('L')}}
-function fc(c){return c.w+'/'+c.t+(c.t?' ('+Math.round(c.w/c.t*100)+'%)':'')}
-function key(m,tf){return (tf==300?'qopp-5m:':'qopp:')+m}
-function newLog(){return{main:newCounter(),afterGreen:newCounter(),afterRed:newCounter(),last:null}}
+function money1(seq){let flat=0,mtg=0,stake=1;
+ for(let ch of seq||''){if(ch=='W'){flat+=0.9;mtg+=stake*0.9;stake=1}
+  else if(ch=='L'){flat-=1;mtg-=stake;stake=stake==1?2:1}}
+ return{flat:flat,mtg:mtg,pending:!!seq&&seq.endsWith('L')}}
+function fc(c){return 'জয় '+c.w+' · হার '+(c.t-c.w)+' · মোট '+c.t+(c.t?' ('+Math.round(c.w/c.t*100)+'%)':'')}
+function key(m,tf){return (tf==300?'qrej-5m:':'qrej:')+m}
+function newLog(){return{rej:newCounter(),opp:newCounter(),upper:newCounter(),lower:newCounter(),entries:0,last:null}}
 function loadDB(m,tf){
  if(DBS[tf])return DBS[tf];
  let db;try{db=JSON.parse(localStorage.getItem(key(m,tf)))}catch(_){}
- if(!db||!db.main||!db.afterGreen||!db.afterRed){db=newLog();
+ if(!db||!db.rej||!db.opp){db=newLog();
   try{localStorage.setItem(key(m,tf),JSON.stringify(db))}catch(_){}}
  DBS[tf]=db;return db}
 function saveDB(m,tf){try{localStorage.setItem(key(m,tf),JSON.stringify(DBS[tf]))}catch(_){}}
-function shadowKey(tf){return 'qoppshadow:'+tf}
-function newShadow(){return{dur40:newCounter(),durLt40:newCounter(),byPair:{},byHour:{}}}
-function loadShadow(tf){
- if(SHADOW[tf])return SHADOW[tf];
- let sh;try{sh=JSON.parse(localStorage.getItem(shadowKey(tf)))}catch(_){}
- if(!sh||!sh.dur40||!sh.durLt40)sh=newShadow();
- if(!sh.byPair)sh.byPair={};if(!sh.byHour)sh.byHour={};
- SHADOW[tf]=sh;return sh}
-function saveShadow(tf){try{localStorage.setItem(shadowKey(tf),JSON.stringify(SHADOW[tf]))}catch(_){}}
-function bucketC(obj,k){if(!obj[k])obj[k]=newCounter();return obj[k]}
 function dataKey(m){return 'q15data:'+m}
 function loadData(m){
  if(DATA[m])return DATA[m];
@@ -102,61 +95,73 @@ function exportJSON(m){return JSON.stringify(loadData(m),null,1)}
 function candlesFrom(points,tf){let by={};
  points.forEach(p=>{let t=p.time>1e11?p.time/1000:+p.time,v=+p.value;
   if(!isFinite(t+v)||v<=0)return;
-  let kk=F(t/tf)*tf,c=by[kk]||(by[kk]={time:kk,o:v,c:v,ot:t,ct2:t});
-  if(t<c.ot){c.ot=t;c.o=v} if(t>=c.ct2){c.ct2=t;c.c=v}});
+  let kk=F(t/tf)*tf,c=by[kk]||(by[kk]={time:kk,o:v,c:v,h:v,l:v,ot:t,ct2:t});
+  if(t<c.ot){c.ot=t;c.o=v} if(t>=c.ct2){c.ct2=t;c.c=v}
+  if(v>c.h)c.h=v; if(v<c.l)c.l=v});
  return by}
-function durationOf(tf,cur){
- if(!cur.full)return{majCol:0,majSec:null};
- let g=0,r=0;for(let x of cur.sec||[]){if(x=='G')g++;else if(x=='R')r++}
- if(!g&&!r)return{majCol:0,majSec:null};
- let slot=tf/60;
- return g>=r?{majCol:1,majSec:g*slot}:{majCol:-1,majSec:r*slot}}
-function finalizeCandle(m,tf,cur,by){
- let db=loadDB(m,tf);
- let c=by[cur.ct],close=c?c.c:cur.lastPrice,closeCol=sign(close-cur.open);
- if(cur.full&&cur.signalDir){
-  let r=closeCol==0?0:(closeCol==cur.signalDir?1:-1);
-  addC(db.main,r);
-  addC(cur.prevCol>0?db.afterGreen:db.afterRed,r);
-  db.last={ct:cur.ct,prevCol:cur.prevCol,dir:cur.signalDir,closeCol:closeCol};
-  saveDB(m,tf);
-  let sh=loadShadow(tf);
-  addC(bucketC(sh.byPair,m),r);
-  addC(bucketC(sh.byHour,String(new Date(cur.ct*1000).getHours())),r);
-  if(cur.prevMajCol&&cur.prevDur!=null){
-   let sr=closeCol==0?0:(closeCol==-cur.prevMajCol?1:-1);
-   addC(cur.prevDur>=(tf==300?200:40)?sh.dur40:sh.durLt40,sr);
-  }
-  saveShadow(tf);
- }
- if(tf==60&&cur.full)collectorAdd(m,cur,close,closeCol);
- LASTCOL[tf].push(closeCol);if(LASTCOL[tf].length>4)LASTCOL[tf].shift();
- let dur=durationOf(tf,cur);
- return{col:closeCol,majCol:dur.majCol,majSec:dur.majSec}}
+function medianRange(by,ct,tf){
+ let rs=[];
+ for(let i=1;i<=14;i++){let c=by[ct-i*tf];if(c&&c.h>c.l)rs.push(c.h-c.l)}
+ if(rs.length<3)return 0;
+ rs.sort((a,b)=>a-b);return rs[F(rs.length/2)]}
+function detectRejection(cur,price,med){
+ let range=cur.high-cur.low;
+ if(range<=0)return 0;
+ if(med>0&&range<med*0.3)return 0;
+ let body=Math.abs(price-cur.open);
+ let upper=cur.high-A(cur.open,price);
+ let lower=Z(cur.open,price)-cur.low;
+ let upOK=upper>0&&upper>=body&&upper>=range*0.4;
+ let loOK=lower>0&&lower>=body&&lower>=range*0.4;
+ if(upOK&&loOK)return upper==lower?0:(upper>lower?-1:1);
+ if(upOK)return -1;
+ if(loOK)return 1;
+ return 0}
+function settlePending(m,tf,now,price){
+ let db=loadDB(m,tf),changed=0;
+ PEND[tf]=PEND[tf].filter(p=>{
+  if(now<p.expiry)return true;
+  let late=now-p.expiry;
+  let move=sign(price-p.entry);
+  let r=(late>3||move==0)?0:(move==p.dir?1:-1);
+  addC(db.rej,r);
+  addC(db.opp,r==0?0:-r);
+  addC(p.dir<0?db.upper:db.lower,r);
+  db.last={ct:p.ct,dir:p.dir,entry:p.entry,exit:price,age:p.age,result:r};
+  changed=1;return false});
+ if(changed)saveDB(m,tf)}
 function processTF(m,tf,estNow,price,points){
  let ct=F(estNow/tf)*tf,age=estNow-ct,db=loadDB(m,tf);
  let by=candlesFrom(points,tf);
+ settlePending(m,tf,estNow,price);
  let cur=CURC[tf];
  if(!cur||cur.ct!=ct){
-  let prevCol=0,prevMajCol=0,prevDur=null;
   if(cur&&cur.ct<ct){
-   let cc=finalizeCandle(m,tf,cur,by);
-   if(cur.ct==ct-tf){prevCol=cc.col;prevMajCol=cc.majCol;prevDur=cc.majSec}
-  }
-  if(!prevCol){
-   let pc=by[ct-tf];
-   if(pc)prevCol=sign(pc.c-pc.o);
+   let c=by[cur.ct],close=c?c.c:cur.lastPrice,closeCol=sign(close-cur.open);
+   if(tf==60&&cur.full)collectorAdd(m,cur,close,closeCol);
+   LASTCOL[tf].push(closeCol);if(LASTCOL[tf].length>4)LASTCOL[tf].shift();
   }
   let c=by[ct],open=c?c.o:price;
   let full=ct>=(SESS[tf]||0)&&age<=tf*0.1;
-  cur=CURC[tf]={ct:ct,open:open,full:full,prevCol:prevCol,
-   signalDir:prevCol?-prevCol:0,prevMajCol:prevMajCol,prevDur:prevDur,lastPrice:price,sec:Array(60).fill('')};
+  cur=CURC[tf]={ct:ct,open:open,high:A(open,price),low:Z(open,price),
+   full:full,rejDir:0,entryPrice:null,entryAge:null,lastPrice:price,sec:Array(60).fill('')};
  }
  cur.lastPrice=price;
+ if(price>cur.high)cur.high=price;
+ if(price<cur.low)cur.low=price;
  let col=sign(price-cur.open);
  if(cur.full){
   let idx=Z(59,A(0,F(age/tf*60)));
-  cur.sec[idx]=col>0?'G':col<0?'R':'D'}
+  cur.sec[idx]=col>0?'G':col<0?'R':'D';
+  if(!cur.rejDir&&age>=2){
+   let dir=detectRejection(cur,price,medianRange(by,ct,tf));
+   if(dir){
+    cur.rejDir=dir;cur.entryPrice=price;cur.entryAge=F(age);
+    db.entries++;saveDB(m,tf);
+    PEND[tf].push({ct:ct,dir:dir,entry:price,expiry:estNow+5,age:F(age)});
+   }
+  }
+ }
  return{cur:cur,age:age,col:col,db:db};
 }
 function parseTF(v){if(v==null)return 0;
@@ -186,31 +191,34 @@ function G(){let r=D.querySelector('#graph');if(!r)return;
       if(v?.getState)return v}}}}}}
 function E(msg){BIG.textContent=msg;BIG.style.color='#f66';INFO.textContent='ডাটা পাওয়া যাচ্ছে না, Quotex চার্ট খোলা আছে কি না দেখো'}
 function render(m,tf,price,st){
- let db=st.db,cur=st.cur,mo=money1(db.main.seq),sh=loadShadow(tf),gmo=money1(db.afterGreen.seq),dmo=money1(sh.dur40.seq);
- HEAD.textContent=m+' · উল্টো রঙ '+(tf==300?'5m':'1m');
+ let db=st.db,cur=st.cur,rmo=money1(db.rej.seq),omo=money1(db.opp.seq);
+ HEAD.textContent=m+' · বড় রিজেকশন ৫সে '+(tf==300?'5m':'1m');
  [BA,B1,B5].forEach((b,i)=>{let on=(i==0&&!MAN)||(i==1&&MAN==60)||(i==2&&MAN==300);
   b.style.background=on?'lime':'#222';b.style.color=on?'#000':'#fff'});
- if(cur.signalDir>0){BIG.textContent='UP ↑';BIG.style.color='#0f0'}
- else if(cur.signalDir<0){BIG.textContent='DOWN ↓';BIG.style.color='#f44'}
- else{BIG.textContent='WAIT';BIG.style.color='#ffeb3b'}
- minB.textContent=cur.signalDir>0?'↑':cur.signalDir<0?'↓':'•';
- minB.style.background=cur.signalDir>0?'#063':cur.signalDir<0?'#600':'#333';
- INFO.innerHTML='আগের ক্যান্ডেল <b>'+colName(cur.prevCol)+'</b> · এই ক্যান্ডেল এখন '+colName(st.col)+
-  '<br>দাম '+fmtP(price)+' · বয়স '+F(st.age)+'সে · শেষ হতে '+Math.max(0,Math.ceil(tf-st.age))+'সে'+
-  (cur.full?'':'<br>চালুর ক্যান্ডেল গোনা হচ্ছে না, পরেরটা থেকে');
+ if(cur.rejDir){
+  BIG.textContent='রিজেকশন '+dirName(cur.rejDir);
+  BIG.style.color=cur.rejDir>0?'#0f0':'#f44';
+ }else{BIG.textContent='রিজেকশন নেই';BIG.style.color='#ffeb3b'}
+ minB.textContent=cur.rejDir>0?'↑':cur.rejDir<0?'↓':'•';
+ minB.style.background=cur.rejDir>0?'#063':cur.rejDir<0?'#600':'#333';
+ let range=cur.high-cur.low,body=Math.abs(price-cur.open),
+  upper=cur.high-A(cur.open,price),lower=Z(cur.open,price)-cur.low;
+ INFO.innerHTML='এই ক্যান্ডেল এখন '+colName(st.col)+' · বয়স '+F(st.age)+'সে · শেষ হতে '+Math.max(0,Math.ceil(tf-st.age))+'সে'+
+  '<br>দাম '+fmtP(price)+' · উপরের উইক '+fmtP(+upper.toFixed(6))+' · নিচের উইক '+fmtP(+lower.toFixed(6))+
+  '<br>বডি '+fmtP(+body.toFixed(6))+' · রেঞ্জ '+fmtP(+range.toFixed(6))+
+  (cur.rejDir?'<br>এন্ট্রি '+cur.entryAge+'সে-তে দাম '+fmtP(cur.entryPrice)+' · বিচার ৫ সেকেন্ড পরে':'')+
+  (cur.full?'':'<br>চালুর ক্যান্ডেলে এন্ট্রি নয়, পরের পুরো ক্যান্ডেল থেকে');
  COUNT.innerHTML=
-  '<b>জয় '+fc(db.main)+'</b> · লক্ষ্য ২০০'+
-  '<br><span style="background:#123d1a;padding:1px 5px;border-radius:4px">★ সবুজের পর DOWN '+fc(db.afterGreen)+' · ফ্ল্যাট '+fmtU(gmo.flat)+' · MTG '+fmtU(gmo.mtg)+'</span> · লালের পর UP '+fc(db.afterRed)+
-  '<br>ছায়া বেশিরভাগ রঙ ≥'+(tf==300?200:40)+'সে উল্টো '+fc(sh.dur40)+' · ফ্ল্যাট '+fmtU(dmo.flat)+' · MTG '+fmtU(dmo.mtg)+
-  '<br>ছায়া <'+(tf==300?200:40)+'সে উল্টো '+fc(sh.durLt40)+
-  '<br>ক্রম ['+(db.main.seq.slice(-40)||'—')+']'+
-  '<br>ফ্ল্যাট '+fmtU(mo.flat)+' · 1-step MTG '+fmtU(mo.mtg)+' ইউনিট @90%'+
-  (mo.pending?' (শেষ হারে MTG বাকি)':'')+
-  '<br>ডাটা জমেছে '+loadData(m).length+' ক্যান্ডেল';
+  '<b>রিজেকশনের দিকে: '+fc(db.rej)+'</b>'+
+  '<br>ক্রম ['+(db.rej.seq.slice(-40)||'—')+'] · ফ্ল্যাট '+fmtU(rmo.flat)+' · MTG '+fmtU(rmo.mtg)+(rmo.pending?' (MTG বাকি)':'')+
+  '<br><b>রিজেকশনের উল্টো দিকে: '+fc(db.opp)+'</b>'+
+  '<br>ক্রম ['+(db.opp.seq.slice(-40)||'—')+'] · ফ্ল্যাট '+fmtU(omo.flat)+' · MTG '+fmtU(omo.mtg)+(omo.pending?' (MTG বাকি)':'')+
+  '<br>উপরের উইক→DOWN '+fc(db.upper)+' · নিচের উইক→UP '+fc(db.lower)+
+  '<br>মোট এন্ট্রি '+db.entries+' · লক্ষ্য ২০০ · ডাটা জমেছে '+loadData(m).length+' ক্যান্ডেল';
 }
 function processQuote(m,a,price,history){
  NOW=a;
- if(SYM!=m){SYM=m;L=[];K='';LASTA=0;DBS={};SESS={};CURC={60:null,300:null};LASTCOL={60:[],300:[]}}
+ if(SYM!=m){SYM=m;L=[];K='';LASTA=0;DBS={};SESS={};CURC={60:null,300:null};PEND={60:[],300:[]};LASTCOL={60:[],300:[]}}
  if(!SESS[60]){SESS[60]=F(a/60)*60+60;SESS[300]=F(a/300)*300+300}
  let k=a+'_'+price;
  if(k!=K&&a>=LASTA){K=k;LASTA=a;REALQ=Date.now()/1000;
@@ -233,37 +241,29 @@ function U(){try{
 }catch(e){E('ভুল: '+e.message)}}
 BA.onclick=()=>{MAN=0;U()};B1.onclick=()=>{MAN=60;TF=60;U()};B5.onclick=()=>{MAN=300;TF=300;U()};
 el('qreset').onclick=()=>{
- if(!confirm('এই পেয়ার ও timeframe-এর মূল উল্টো রঙ হিসাব মুছে ফ্রেশ শুরু হবে। ছায়া টেস্ট ও ডাটা কালেক্টর মুছবে না। নিশ্চিত?'))return;
- DBS[TF]=newLog();saveDB(SYM,TF);
+ if(!confirm('এই পেয়ার ও timeframe-এর রিজেকশন হিসাব মুছে ফ্রেশ শুরু হবে। ডাটা কালেক্টর মুছবে না। নিশ্চিত?'))return;
+ DBS[TF]=newLog();saveDB(SYM,TF);PEND[TF]=[];
  if(CURC[TF])CURC[TF].full=0;
  U()};
-function line(name,c,money){let s=name+' '+fc(c)+' ক্রম['+(c.seq||'—')+']';
- if(money){let mo=money1(c.seq);
-  s+=' ফ্ল্যাট '+fmtU(mo.flat)+' · 1-step MTG '+fmtU(mo.mtg)+' ইউনিট @90%'+
-  (mo.pending?' (শেষ হারে MTG বাকি)':'')}
- return s+(c.excl?' · বাদ '+c.excl:'')}
+function line(name,c){let mo=money1(c.seq);
+ return name+': '+fc(c)+' ক্রম['+(c.seq||'—')+'] ফ্ল্যাট '+fmtU(mo.flat)+
+ ' · 1-step MTG '+fmtU(mo.mtg)+' ইউনিট @90%'+(mo.pending?' (শেষ হারে MTG বাকি)':'')+
+ (c.excl?' · বাদ '+c.excl:'')}
 function report(){
- let tf=TF,db=loadDB(SYM,tf),cur=CURC[tf],sh=loadShadow(tf);
- let pairLines=Object.keys(sh.byPair).sort().map(k=>line('  '+k,sh.byPair[k],1)).join('\n')||'  —';
- let hourLines=Object.keys(sh.byHour).sort((a,b)=>a-b).map(k=>line('  '+String(k).padStart(2,'0')+':00',sh.byHour[k],1)).join('\n')||'  —';
- return 'qopp রিপোর্ট · '+new Date().toLocaleString()+
+ let tf=TF,db=loadDB(SYM,tf),cur=CURC[tf];
+ return 'qrej রিপোর্ট · '+new Date().toLocaleString()+
  '\nপেয়ার: '+SYM+' · timeframe: '+(tf==300?'5m':'1m')+
- '\nনিয়ম: আগের সম্পূর্ণ ক্যান্ডেল সবুজ শেষ হলে এই ক্যান্ডেলে DOWN, লাল শেষ হলে UP। জয়/হার এই ক্যান্ডেলের শেষ রঙে, doji বাদ। চালুর চলতি ক্যান্ডেল গোনা হয় না। শুধু সিগনাল, অটো ট্রেড নয়।'+
- '\nএখন: সিগনাল '+(cur&&cur.signalDir>0?'UP ↑':cur&&cur.signalDir<0?'DOWN ↓':'WAIT')+
- ' · আগের ক্যান্ডেল '+(cur?colName(cur.prevCol):'—')+
+ '\nনিয়ম: একই চলতি ক্যান্ডেলে বড় রিজেকশন হলেই তখনই ৫ সেকেন্ডের এন্ট্রি, রিজেকশন না হলে এন্ট্রি নেই। বড় রিজেকশন মানে উইক >= বডি এবং উইক >= রেঞ্জের 40%, রেঞ্জ আগের 14 ক্যান্ডেলের মাঝারি রেঞ্জের অন্তত 30%। ক্যান্ডেলে একবারই, প্রথমটা। উপরের উইক রিজেকশন DOWN, নিচের উইক UP। এন্ট্রি ধরা পড়ার দামে, বিচার ৫ সেকেন্ড পরের দামে, সমান বা ৩ সেকেন্ডের বেশি দেরি বাদ। চালুর ক্যান্ডেলে এন্ট্রি নয়। শুধু সিগনাল, অটো ট্রেড নয়।'+
+ '\nএখন: '+(cur&&cur.rejDir?'রিজেকশন '+dirName(cur.rejDir)+' · এন্ট্রি '+cur.entryAge+'সে-তে '+fmtP(cur.entryPrice):'রিজেকশন নেই')+
  ' · বয়স '+(cur?F(NOW-cur.ct):'—')+'সে'+
  '\nশেষ ক্যান্ডেলের রঙ: '+(LASTCOL[tf].map(colName).join(' · ')||'—')+
- '\n'+line('মোট জয়',db.main,1)+
- '\n'+line('সবুজের পর DOWN',db.afterGreen,0)+
- '\n'+line('লালের পর UP',db.afterRed,0)+
- '\n★ সবুজের পর DOWN আলাদা টাকা: '+line('সবুজ→লাল',db.afterGreen,1)+
- '\nছায়া টেস্ট (ফ্রেশ qoppshadow লগ, মূল হিসাব বদলায় না; আগের ক্যান্ডেল পুরো দেখা হলেই গোনে):'+
- '\n'+line('বেশিরভাগ রঙ ≥'+(tf==300?200:40)+'সে, উল্টো দিকে',sh.dur40,1)+
- '\n'+line('বেশিরভাগ রঙ <'+(tf==300?200:40)+'সে, উল্টো দিকে',sh.durLt40,1)+
- '\nপেয়ার অনুযায়ী মূল সিগনাল (ছায়া শুরুর পর থেকে):\n'+pairLines+
- '\nঘণ্টা অনুযায়ী মূল সিগনাল (ফোনের সময়, ছায়া শুরুর পর থেকে):\n'+hourLines+
+ '\nমোট এন্ট্রি '+db.entries+
+ '\n'+line('রিজেকশনের দিকে',db.rej)+
+ '\n'+line('রিজেকশনের উল্টো দিকে',db.opp)+
+ '\n'+line('উপরের উইক→DOWN (রিজেকশনের দিকে)',db.upper)+
+ '\n'+line('নিচের উইক→UP (রিজেকশনের দিকে)',db.lower)+
  '\nডাটা জমেছে '+loadData(SYM).length+' ক্যান্ডেল (কালেক্টর চলছে, CSV/JSON বোতামে কপি হয়)'+
- '\nলক্ষ্য ২০০ সিগনাল: 118+ জয় শক্ত ইঙ্গিত, 106–117 প্রমাণ নয়, 105 বা কম বাদ। ব্রেক-ইভেন 90% পেআউটে 52.6%। ডেমো টেস্ট, প্রমাণিত নয়।'}
+ '\nলক্ষ্য ২০০ এন্ট্রি: 118+ জয় শক্ত ইঙ্গিত, 106–117 প্রমাণ নয়, 105 বা কম বাদ। ব্রেক-ইভেন 90% পেআউটে 52.6%। ডেমো টেস্ট, প্রমাণিত নয়।'}
 async function copyText(txt,btn,label){
  try{await navigator.clipboard.writeText(txt)}
  catch(_){let ta=D.createElement('textarea');ta.value=txt;D.body.appendChild(ta);
@@ -288,17 +288,17 @@ function makeDrag(elm,onTap){
   if(!moved)return;
   let r=elm.getBoundingClientRect(),p=clampPanel(ox+dx,oy+dy,r.width,r.height);
   elm.style.left=p.x+'px';elm.style.top=p.y+'px';elm.style.right='auto';
-  try{localStorage.setItem('qopppos:'+elm.id,JSON.stringify(p))}catch(_){}});
+  try{localStorage.setItem('qrejpos:'+elm.id,JSON.stringify(p))}catch(_){}});
  elm.addEventListener('pointerup',()=>{drag=0;if(!moved&&onTap)onTap()});
  elm.addEventListener('pointercancel',()=>{drag=0});
- try{let p=JSON.parse(localStorage.getItem('qopppos:'+elm.id));
+ try{let p=JSON.parse(localStorage.getItem('qrejpos:'+elm.id));
   if(p){elm.style.left=p.x+'px';elm.style.top=p.y+'px';elm.style.right='auto'}}catch(_){}}
 makeDrag(d,null);
 makeDrag(minB,()=>{minB.style.display='none';d.style.display='block'});
 el('qmin').onclick=()=>{d.style.display='none';minB.style.display='flex'};
-window.__qopp={processQuote,report,money1,clampPanel,
+window.__qrej={processQuote,report,money1,clampPanel,detectRejection,
  getData:m=>loadData(m),exportCSV,exportJSON,
- getDB:(m,tf)=>loadDB(m,tf),getShadow:tf=>loadShadow(tf),setTF:tf=>{TF=tf;MAN=tf},
- getCur:tf=>CURC[tf]};
+ getDB:(m,tf)=>loadDB(m,tf),setTF:tf=>{TF=tf;MAN=tf},
+ getCur:tf=>CURC[tf],getPend:tf=>PEND[tf]};
 U();setInterval(U,500);
-}catch(e){alert('qopp: '+e.message)}})();
+}catch(e){alert('qrej: '+e.message)}})();
