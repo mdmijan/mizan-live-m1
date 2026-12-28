@@ -11,6 +11,12 @@
 // যোগ (2026-12-28): ৫সে ট্রেড পরীক্ষা — 45সে-তে এন্ট্রি, দিক 15সে-র রঙের
 // দিকে, 50সে-র দামে বিচার (5m: 225সে→230সে)। পুরনো q15 লগ অক্ষত,
 // এই কাউন্টার ফ্রেশ 0/0 থেকে। ক্রম ও ফ্ল্যাট/1-step MTG টাকা @90%।
+// যোগ (2026-12-28): ডাটা কালেক্টর — টিক নয়, প্রতি সম্পূর্ণ 1m ক্যান্ডেলের
+// প্রতি সেকেন্ডে ওপেনের তুলনায় ক্যান্ডেলের বাইরের রঙ (দাম ওপেনের উপরে
+// সবুজ G, নিচে লাল R, সমান D, না দেখা সেকেন্ড '.'), সবুজ/লাল সেকেন্ড, রঙ বদলের
+// সংখ্যা, প্রথম/শেষ/চূড়ান্ত রঙ, পরের ক্যান্ডেলের চূড়ান্ত রঙ (পরে বসে)।
+// আলাদা লগ q15data:<pair>, সর্বোচ্চ ২০০০ ক্যান্ডেল, CSV/JSON কপি বোতাম।
+// পুরনো q15 লগ অক্ষত; রিসেট কালেক্টরের ডাটা মোছে না।
 (()=>{try{
 let D=document,F=Math.floor,A=Math.max,Z=Math.min;
 ['q15','q15min','qsh1','qsh1min','qsp','qtm','qspmin','qtmmin'].forEach(i=>D.getElementById(i)?.remove());
@@ -20,7 +26,8 @@ d.innerHTML=
 '<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap">'+
 '<b id=qhead style="font-size:15px">প্রথম ১৫সে মনিটর</b>'+
 '<span><button id=qba>অটো</button> <button id=qb1>1m</button> <button id=qb5>5m</button></span>'+
-'<span><button id=qmin>—</button> <button id=qreset>রিসেট</button> <button id=qcopy>রিপোর্ট কপি</button></span></div>'+
+'<span><button id=qmin>—</button> <button id=qreset>রিসেট</button> <button id=qcopy>রিপোর্ট কপি</button></span>'+
+'<span><button id=qcsv>ডাটা CSV</button> <button id=qjson>ডাটা JSON</button></span></div>'+
 '<div id=qbig style="text-align:center;font-size:40px;font-weight:bold;line-height:1.15;margin:6px 0;color:#ffeb3b">অপেক্ষা…</div>'+
 '<div id=qinfo style="text-align:center;font-size:15px;line-height:1.45"></div>'+
 '<div id=qcount style="font-size:14px;line-height:1.5;margin-top:6px;color:#cfc"></div>'+
@@ -28,14 +35,14 @@ d.innerHTML=
 D.body.appendChild(d);
 let el=id=>D.getElementById(id),HEAD=el('qhead'),BIG=el('qbig'),INFO=el('qinfo'),COUNT=el('qcount'),
  BA=el('qba'),B1=el('qb1'),B5=el('qb5');
-[BA,B1,B5,el('qmin'),el('qreset'),el('qcopy')].forEach(b=>{b.style.cssText='font-size:13px;padding:4px 7px;border-radius:6px;border:1px solid #888;background:#222;color:#fff'});
+[BA,B1,B5,el('qmin'),el('qreset'),el('qcopy'),el('qcsv'),el('qjson')].forEach(b=>{b.style.cssText='font-size:13px;padding:4px 7px;border-radius:6px;border:1px solid #888;background:#222;color:#fff'});
 let minB=D.createElement('div');minB.id='q15min';minB.textContent='•';
 minB.style.cssText='position:fixed;top:8px;right:8px;z-index:99999;width:54px;height:54px;border-radius:50%;background:#063;color:#fff;font:bold 26px Arial;display:none;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 0 14px #0f0;animation:q15pulse 1.2s infinite';
 let sty=D.createElement('style');sty.textContent='@keyframes q15pulse{0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)}}';
 D.head.appendChild(sty);D.body.appendChild(minB);
 
 let S=null,Y='',PF=0,MAN=0,TF=60,SYM='',NOW=0,LASTA=0,LASTPRICE=0,REALQ=0,K='';
-let L=[],DBS={},SESS={},CURC={60:null,300:null},LASTCOL={60:[],300:[]};
+let L=[],DBS={},SESS={},CURC={60:null,300:null},LASTCOL={60:[],300:[]},DATA={},DATACAP=2000;
 function snapT(tf){return tf/4}              // 15s / 75s
 function winA(tf){return tf*0.75}            // 45s / 225s
 function winB(tf){return tf*0.75+tf/12}      // 50s / 250s
@@ -75,6 +82,54 @@ function loadDB(m,tf,a,cm){
   try{localStorage.setItem(key(m,tf),JSON.stringify(db))}catch(_){}}
  DBS[tf]=db;return db}
 function saveDB(m,tf){try{localStorage.setItem(key(m,tf),JSON.stringify(DBS[tf]))}catch(_){}}
+function dataKey(m){return 'q15data:'+m}
+function loadData(m){
+ if(DATA[m])return DATA[m];
+ let a;try{a=JSON.parse(localStorage.getItem(dataKey(m)))}catch(_){}
+ if(!Array.isArray(a))a=[];
+ DATA[m]=a;return a}
+function saveData(m){try{localStorage.setItem(dataKey(m),JSON.stringify(DATA[m]||[]))}catch(_){}}
+function colWord(c){return c>0?'green':c<0?'red':'doji'}
+function collectorAdd(m,cur,close,closeCol){
+ let seq=(cur.sec||[]).map(x=>x||'.').join('');
+ let g=0,r=0,dj=0,un=0,changes=0,prev='';
+ for(let ch of seq){
+  if(ch=='G')g++;else if(ch=='R')r++;else if(ch=='D')dj++;else un++;
+  if((ch=='G'||ch=='R')){if(prev&&prev!=ch)changes++;prev=ch}}
+ let seen=seq.replace(/[.D]/g,'');
+ let rec={t:cur.ct,pair:m,green:g,red:r,doji:dj,unknown:un,sampled:60-un,
+  changes:changes,first:seen?colWord(seen[0]=='G'?1:-1):'doji',
+  last:seen?colWord(seen[seen.length-1]=='G'?1:-1):'doji',
+  final:colWord(closeCol),next:null,open:cur.open,close:close,seq:seq};
+ let a=loadData(m);
+ let prevRec=a[a.length-1];
+ if(prevRec&&prevRec.t==cur.ct-60&&prevRec.next==null)prevRec.next=rec.final;
+ if(prevRec&&prevRec.t==cur.ct)a[a.length-1]=rec;else a.push(rec);
+ if(a.length>DATACAP)a.splice(0,a.length-DATACAP);
+ saveData(m);return rec}
+function dataSummary(m){
+ let a=loadData(m),out={n:a.length,green:null,red:null,last:a[a.length-1]||null};
+ [1,-1].forEach(c=>{
+  let rows=a.filter(x=>x.final==colWord(c)),nx=rows.filter(x=>x.next);
+  if(!rows.length)return;
+  let avg=k=>rows.reduce((t,x)=>t+x[k],0)/rows.length;
+  out[c>0?'green':'red']={n:rows.length,green:avg('green'),red:avg('red'),
+   changes:avg('changes'),nextN:nx.length,
+   nextSame:nx.length?nx.filter(x=>x.next==x.final).length/nx.length*100:null}});
+ return out}
+function summaryText(m){
+ let s=dataSummary(m),f=(name,x)=>x?name+' শেষ '+x.n+'টা · গড় সবুজ '+x.green.toFixed(1)+'সে লাল '+x.red.toFixed(1)+'সে বদল '+x.changes.toFixed(1)+
+  (x.nextSame==null?'':' · পরের একই '+Math.round(x.nextSame)+'% ('+x.nextN+')'):name+' শেষ 0টা';
+ return 'ডাটা কালেক্টর (টিক নয়, প্রতি সেকেন্ডে ওপেনের তুলনায় ক্যান্ডেলের রঙ) '+s.n+' ক্যান্ডেল (সর্বোচ্চ '+DATACAP+')\n'+
+  f('সবুজ',s.green)+'\n'+f('লাল',s.red)+
+  (s.last?'\nশেষ রেকর্ড: সবুজ '+s.last.green+'সে লাল '+s.last.red+'সে বদল '+s.last.changes+
+   ' · প্রথম '+({green:'সবুজ',red:'লাল',doji:'সমান'})[s.last.first]+' শেষ '+({green:'সবুজ',red:'লাল',doji:'সমান'})[s.last.last]+' চূড়ান্ত '+({green:'সবুজ',red:'লাল',doji:'সমান'})[s.last.final]+
+   ' পরের '+(s.last.next?({green:'সবুজ',red:'লাল',doji:'সমান'})[s.last.next]:'বাকি')+' · নমুনা '+s.last.sampled+'/60':'')}
+function exportCSV(m){
+ let rows=[['start_iso','pair','green_sec','red_sec','doji_sec','unknown_sec','sampled_sec','changes','first','last','final','next','open','close','seq60']];
+ loadData(m).forEach(x=>rows.push([new Date(x.t*1000).toISOString(),x.pair,x.green,x.red,x.doji,x.unknown,x.sampled,x.changes,x.first,x.last,x.final,x.next||'',x.open,x.close,x.seq]));
+ return rows.map(r=>r.join(',')).join('\n')}
+function exportJSON(m){return JSON.stringify(loadData(m),null,1)}
 function candlesFrom(points,tf){let by={};
  points.forEach(p=>{let t=p.time>1e11?p.time/1000:+p.time,v=+p.value;
   if(!isFinite(t+v)||v<=0)return;
@@ -83,7 +138,8 @@ function candlesFrom(points,tf){let by={};
  return by}
 function newCandle(ct,open,full){return{ct:ct,open:open,full:full,init:0,initAge:null,
  flipAge:null,color15:0,price15:null,snap15Done:0,winG:0,winR:0,winDone:0,
- entry45:null,entry45Age:null,trade5Done:0,lastPrice:open}}
+ entry45:null,entry45Age:null,trade5Done:0,lastPrice:open,
+ sec:Array(60).fill('')}}
 // pending record stages: close -> nextSnap -> nextClose
 function finalizeCandle(m,tf,cur,by){
  let db=loadDB(m,tf,NOW,cur.ct);
@@ -100,6 +156,7 @@ function finalizeCandle(m,tf,cur,by){
  if(cur.init){
   addC(db.buckets[rec.bucket].close,closeCol==0?0:(closeCol==cur.init?1:-1));
  }
+ if(tf==60)collectorAdd(m,cur,close,closeCol);
  db.last={ct:cur.ct,dir15:cur.color15,closeCol:closeCol,flipAge:cur.flipAge,bucket:rec.bucket};
  db.pending.push(rec);saveDB(m,tf);
  LASTCOL[tf].push(closeCol);if(LASTCOL[tf].length>4)LASTCOL[tf].shift();
@@ -157,6 +214,9 @@ function processTF(m,tf,estNow,price,points){
  }
  cur.lastPrice=price;
  let col=sign(price-cur.open);
+ if(cur.full&&tf==60){
+  let idx=Z(59,A(0,F(age)));
+  cur.sec[idx]=col>0?'G':col<0?'R':'D'}
  if(cur.full){
   if(col&&!cur.init){cur.init=col;cur.initAge=age}
   else if(col&&cur.init&&col!=cur.init&&cur.flipAge==null)cur.flipAge=age;
@@ -232,7 +292,8 @@ function render(m,tf,price,st){
   ' · সবুজ '+fc(db.trade5Green)+' · লাল '+fc(db.trade5Red)+'<br>'+
   (tf==300?'২২৫–২৫০':'৪৫–৫০')+'সে জানালা একই '+fc(db.win)+
   ' · পরের '+(tf==300?'৭৫':'১৫')+'সে একই '+fc(db.next15)+'<br>'+
-  'বালতি শেষ/পরের: '+db.buckets.map((b,i)=>bucketName(i,tf)+' '+fc(b.close)+'/'+fc(b.next)).join(' · ');
+  'বালতি শেষ/পরের: '+db.buckets.map((b,i)=>bucketName(i,tf)+' '+fc(b.close)+'/'+fc(b.next)).join(' · ')+
+  '<br>'+summaryText(m).replace(/\n/g,'<br>');
 }
 function processQuote(m,a,price,history){
  NOW=a;
@@ -295,14 +356,18 @@ function report(){
  db.buckets.forEach((b,i)=>{
   s+='\nবালতি '+bucketName(i,tf)+':\n'+line('  শেষ রঙ শুরুর মতো',b.close,0)+
      '\n'+line('  পরের রঙ শুরুর মতো',b.next,0)});
- s+='\nলক্ষ্য প্রতিটা ২০০, তার আগে প্রমাণ নয়। ব্রেক-ইভেন 90% পেআউটে 52.6%। ডেমো টেস্ট।';
+ s+='\n'+summaryText(SYM)+
+ '\nডাটা: টিক নয় — প্রতি সেকেন্ডে ওপেনের তুলনায় ক্যান্ডেলের রঙ, G=সবুজ R=লাল D=সমান .=না দেখা; CSV/JSON বোতামে পুরো ডাটা কপি হয়। রিসেট কালেক্টরের ডাটা মোছে না।'+
+ '\nলক্ষ্য প্রতিটা ২০০, তার আগে প্রমাণ নয়। ব্রেক-ইভেন 90% পেআউটে 52.6%। ডেমো টেস্ট।';
  return s}
-el('qcopy').onclick=async()=>{
- let txt=report(),btn=el('qcopy');
+async function copyText(txt,btn,label){
  try{await navigator.clipboard.writeText(txt)}
  catch(_){let ta=D.createElement('textarea');ta.value=txt;D.body.appendChild(ta);
   ta.select();try{D.execCommand('copy')}catch(__){}ta.remove()}
- btn.textContent='কপি হয়েছে ✓';setTimeout(()=>btn.textContent='রিপোর্ট কপি',1500)};
+ btn.textContent='কপি হয়েছে ✓';setTimeout(()=>btn.textContent=label,1500)}
+el('qcopy').onclick=()=>copyText(report(),el('qcopy'),'রিপোর্ট কপি');
+el('qcsv').onclick=()=>copyText(exportCSV(SYM),el('qcsv'),'ডাটা CSV');
+el('qjson').onclick=()=>copyText(exportJSON(SYM),el('qjson'),'ডাটা JSON');
 function clampPanel(x,y,w,h){
  return{x:A(-w+60,Z(innerWidth-60,x)),y:A(-h+46,Z(innerHeight-46,y))}}
 function makeDrag(elm,onTap){
@@ -328,6 +393,7 @@ makeDrag(d,null);
 makeDrag(minB,()=>{minB.style.display='none';d.style.display='block'});
 el('qmin').onclick=()=>{d.style.display='none';minB.style.display='flex'};
 window.__q15={processQuote,report,bucketOf,money1,clampPanel,snapT,winA,winB,trade5A,trade5B,
+ getData:m=>loadData(m),dataSummary,summaryText,exportCSV,exportJSON,collectorAdd,
  getDB:(m,tf)=>loadDB(m,tf,NOW,F(NOW/tf)*tf),setTF:tf=>{TF=tf;MAN=tf},
  getCur:tf=>CURC[tf]};
 U();setInterval(U,500);
