@@ -7,6 +7,9 @@
 // ক্যান্ডেল থেকে গণনা। ক্রম (W/L) ও ফ্ল্যাট/1-step MTG টাকা @90% পেআউট।
 // ডাটা কালেক্টর আগের মতোই চলবে (q15data:<pair>, CSV/JSON কপি)।
 // শুধু সিগনাল দেখায়, অটো ট্রেড নয়, ভাইব্রেশন নেই। ডেমো টেস্ট, প্রমাণিত নয়।
+// ছায়া টেস্ট (ফ্রেশ লগ qoppshadow, মূল qopp অক্ষত): ★সবুজ→লাল আলাদা হাইলাইট;
+// আগের ক্যান্ডেলে বেশিরভাগ সময়ের রঙ ≥40সে (5m: ≥200সে) হলে তার উল্টো দিকে;
+// <40সে তুলনার বালতি; পেয়ার/ঘণ্টা অনুযায়ী মূল সিগনালের ভাগ রিপোর্টে।
 // ভিত্তি: 100 ক্যান্ডেলের কালেক্টর ডাটায় উল্টো রঙ 60/97 (62%) —
 // এক পেয়ার এক সেশন, তাই ফ্রেশ 200 সিগনালে যাচাই দরকার।
 (()=>{try{
@@ -34,7 +37,7 @@ let sty=D.createElement('style');sty.textContent='@keyframes qopppulse{0%{transf
 D.head.appendChild(sty);D.body.appendChild(minB);
 
 let S=null,Y='',PF=0,MAN=0,TF=60,SYM='',NOW=0,LASTA=0,REALQ=0,K='';
-let L=[],DBS={},SESS={},CURC={60:null,300:null},LASTCOL={60:[],300:[]},DATA={},DATACAP=2000;
+let L=[],DBS={},SESS={},CURC={60:null,300:null},LASTCOL={60:[],300:[]},DATA={},DATACAP=2000,SHADOW={60:null,300:null};
 function colName(c){return c>0?'সবুজ':c<0?'লাল':'—'}
 function fmtP(v){return v==null||!isFinite(v)?'—':String(+v)}
 function fmtU(v){return (v>0?'+':'')+v.toFixed(2)}
@@ -56,6 +59,16 @@ function loadDB(m,tf){
   try{localStorage.setItem(key(m,tf),JSON.stringify(db))}catch(_){}}
  DBS[tf]=db;return db}
 function saveDB(m,tf){try{localStorage.setItem(key(m,tf),JSON.stringify(DBS[tf]))}catch(_){}}
+function shadowKey(tf){return 'qoppshadow:'+tf}
+function newShadow(){return{dur40:newCounter(),durLt40:newCounter(),byPair:{},byHour:{}}}
+function loadShadow(tf){
+ if(SHADOW[tf])return SHADOW[tf];
+ let sh;try{sh=JSON.parse(localStorage.getItem(shadowKey(tf)))}catch(_){}
+ if(!sh||!sh.dur40||!sh.durLt40)sh=newShadow();
+ if(!sh.byPair)sh.byPair={};if(!sh.byHour)sh.byHour={};
+ SHADOW[tf]=sh;return sh}
+function saveShadow(tf){try{localStorage.setItem(shadowKey(tf),JSON.stringify(SHADOW[tf]))}catch(_){}}
+function bucketC(obj,k){if(!obj[k])obj[k]=newCounter();return obj[k]}
 function dataKey(m){return 'q15data:'+m}
 function loadData(m){
  if(DATA[m])return DATA[m];
@@ -92,6 +105,12 @@ function candlesFrom(points,tf){let by={};
   let kk=F(t/tf)*tf,c=by[kk]||(by[kk]={time:kk,o:v,c:v,ot:t,ct2:t});
   if(t<c.ot){c.ot=t;c.o=v} if(t>=c.ct2){c.ct2=t;c.c=v}});
  return by}
+function durationOf(tf,cur){
+ if(!cur.full)return{majCol:0,majSec:null};
+ let g=0,r=0;for(let x of cur.sec||[]){if(x=='G')g++;else if(x=='R')r++}
+ if(!g&&!r)return{majCol:0,majSec:null};
+ let slot=tf/60;
+ return g>=r?{majCol:1,majSec:g*slot}:{majCol:-1,majSec:r*slot}}
 function finalizeCandle(m,tf,cur,by){
  let db=loadDB(m,tf);
  let c=by[cur.ct],close=c?c.c:cur.lastPrice,closeCol=sign(close-cur.open);
@@ -101,19 +120,28 @@ function finalizeCandle(m,tf,cur,by){
   addC(cur.prevCol>0?db.afterGreen:db.afterRed,r);
   db.last={ct:cur.ct,prevCol:cur.prevCol,dir:cur.signalDir,closeCol:closeCol};
   saveDB(m,tf);
+  let sh=loadShadow(tf);
+  addC(bucketC(sh.byPair,m),r);
+  addC(bucketC(sh.byHour,String(new Date(cur.ct*1000).getHours())),r);
+  if(cur.prevMajCol&&cur.prevDur!=null){
+   let sr=closeCol==0?0:(closeCol==-cur.prevMajCol?1:-1);
+   addC(cur.prevDur>=(tf==300?200:40)?sh.dur40:sh.durLt40,sr);
+  }
+  saveShadow(tf);
  }
  if(tf==60&&cur.full)collectorAdd(m,cur,close,closeCol);
  LASTCOL[tf].push(closeCol);if(LASTCOL[tf].length>4)LASTCOL[tf].shift();
- return closeCol}
+ let dur=durationOf(tf,cur);
+ return{col:closeCol,majCol:dur.majCol,majSec:dur.majSec}}
 function processTF(m,tf,estNow,price,points){
  let ct=F(estNow/tf)*tf,age=estNow-ct,db=loadDB(m,tf);
  let by=candlesFrom(points,tf);
  let cur=CURC[tf];
  if(!cur||cur.ct!=ct){
-  let prevCol=0;
+  let prevCol=0,prevMajCol=0,prevDur=null;
   if(cur&&cur.ct<ct){
    let cc=finalizeCandle(m,tf,cur,by);
-   if(cur.ct==ct-tf)prevCol=cc;
+   if(cur.ct==ct-tf){prevCol=cc.col;prevMajCol=cc.majCol;prevDur=cc.majSec}
   }
   if(!prevCol){
    let pc=by[ct-tf];
@@ -122,12 +150,12 @@ function processTF(m,tf,estNow,price,points){
   let c=by[ct],open=c?c.o:price;
   let full=ct>=(SESS[tf]||0)&&age<=tf*0.1;
   cur=CURC[tf]={ct:ct,open:open,full:full,prevCol:prevCol,
-   signalDir:prevCol?-prevCol:0,lastPrice:price,sec:Array(60).fill('')};
+   signalDir:prevCol?-prevCol:0,prevMajCol:prevMajCol,prevDur:prevDur,lastPrice:price,sec:Array(60).fill('')};
  }
  cur.lastPrice=price;
  let col=sign(price-cur.open);
- if(cur.full&&tf==60){
-  let idx=Z(59,A(0,F(age)));
+ if(cur.full){
+  let idx=Z(59,A(0,F(age/tf*60)));
   cur.sec[idx]=col>0?'G':col<0?'R':'D'}
  return{cur:cur,age:age,col:col,db:db};
 }
@@ -158,7 +186,7 @@ function G(){let r=D.querySelector('#graph');if(!r)return;
       if(v?.getState)return v}}}}}}
 function E(msg){BIG.textContent=msg;BIG.style.color='#f66';INFO.textContent='ডাটা পাওয়া যাচ্ছে না, Quotex চার্ট খোলা আছে কি না দেখো'}
 function render(m,tf,price,st){
- let db=st.db,cur=st.cur,mo=money1(db.main.seq);
+ let db=st.db,cur=st.cur,mo=money1(db.main.seq),sh=loadShadow(tf),gmo=money1(db.afterGreen.seq),dmo=money1(sh.dur40.seq);
  HEAD.textContent=m+' · উল্টো রঙ '+(tf==300?'5m':'1m');
  [BA,B1,B5].forEach((b,i)=>{let on=(i==0&&!MAN)||(i==1&&MAN==60)||(i==2&&MAN==300);
   b.style.background=on?'lime':'#222';b.style.color=on?'#000':'#fff'});
@@ -172,7 +200,9 @@ function render(m,tf,price,st){
   (cur.full?'':'<br>চালুর ক্যান্ডেল গোনা হচ্ছে না, পরেরটা থেকে');
  COUNT.innerHTML=
   '<b>জয় '+fc(db.main)+'</b> · লক্ষ্য ২০০'+
-  '<br>সবুজের পর DOWN '+fc(db.afterGreen)+' · লালের পর UP '+fc(db.afterRed)+
+  '<br><span style="background:#123d1a;padding:1px 5px;border-radius:4px">★ সবুজের পর DOWN '+fc(db.afterGreen)+' · ফ্ল্যাট '+fmtU(gmo.flat)+' · MTG '+fmtU(gmo.mtg)+'</span> · লালের পর UP '+fc(db.afterRed)+
+  '<br>ছায়া বেশিরভাগ রঙ ≥'+(tf==300?200:40)+'সে উল্টো '+fc(sh.dur40)+' · ফ্ল্যাট '+fmtU(dmo.flat)+' · MTG '+fmtU(dmo.mtg)+
+  '<br>ছায়া <'+(tf==300?200:40)+'সে উল্টো '+fc(sh.durLt40)+
   '<br>ক্রম ['+(db.main.seq.slice(-40)||'—')+']'+
   '<br>ফ্ল্যাট '+fmtU(mo.flat)+' · 1-step MTG '+fmtU(mo.mtg)+' ইউনিট @90%'+
   (mo.pending?' (শেষ হারে MTG বাকি)':'')+
@@ -203,7 +233,7 @@ function U(){try{
 }catch(e){E('ভুল: '+e.message)}}
 BA.onclick=()=>{MAN=0;U()};B1.onclick=()=>{MAN=60;TF=60;U()};B5.onclick=()=>{MAN=300;TF=300;U()};
 el('qreset').onclick=()=>{
- if(!confirm('এই পেয়ার ও timeframe-এর উল্টো রঙ হিসাব মুছে ফ্রেশ শুরু হবে। ডাটা কালেক্টর মুছবে না। নিশ্চিত?'))return;
+ if(!confirm('এই পেয়ার ও timeframe-এর মূল উল্টো রঙ হিসাব মুছে ফ্রেশ শুরু হবে। ছায়া টেস্ট ও ডাটা কালেক্টর মুছবে না। নিশ্চিত?'))return;
  DBS[TF]=newLog();saveDB(SYM,TF);
  if(CURC[TF])CURC[TF].full=0;
  U()};
@@ -213,7 +243,9 @@ function line(name,c,money){let s=name+' '+fc(c)+' ক্রম['+(c.seq||'—')
   (mo.pending?' (শেষ হারে MTG বাকি)':'')}
  return s+(c.excl?' · বাদ '+c.excl:'')}
 function report(){
- let tf=TF,db=loadDB(SYM,tf),cur=CURC[tf];
+ let tf=TF,db=loadDB(SYM,tf),cur=CURC[tf],sh=loadShadow(tf);
+ let pairLines=Object.keys(sh.byPair).sort().map(k=>line('  '+k,sh.byPair[k],1)).join('\n')||'  —';
+ let hourLines=Object.keys(sh.byHour).sort((a,b)=>a-b).map(k=>line('  '+String(k).padStart(2,'0')+':00',sh.byHour[k],1)).join('\n')||'  —';
  return 'qopp রিপোর্ট · '+new Date().toLocaleString()+
  '\nপেয়ার: '+SYM+' · timeframe: '+(tf==300?'5m':'1m')+
  '\nনিয়ম: আগের সম্পূর্ণ ক্যান্ডেল সবুজ শেষ হলে এই ক্যান্ডেলে DOWN, লাল শেষ হলে UP। জয়/হার এই ক্যান্ডেলের শেষ রঙে, doji বাদ। চালুর চলতি ক্যান্ডেল গোনা হয় না। শুধু সিগনাল, অটো ট্রেড নয়।'+
@@ -224,6 +256,12 @@ function report(){
  '\n'+line('মোট জয়',db.main,1)+
  '\n'+line('সবুজের পর DOWN',db.afterGreen,0)+
  '\n'+line('লালের পর UP',db.afterRed,0)+
+ '\n★ সবুজের পর DOWN আলাদা টাকা: '+line('সবুজ→লাল',db.afterGreen,1)+
+ '\nছায়া টেস্ট (ফ্রেশ qoppshadow লগ, মূল হিসাব বদলায় না; আগের ক্যান্ডেল পুরো দেখা হলেই গোনে):'+
+ '\n'+line('বেশিরভাগ রঙ ≥'+(tf==300?200:40)+'সে, উল্টো দিকে',sh.dur40,1)+
+ '\n'+line('বেশিরভাগ রঙ <'+(tf==300?200:40)+'সে, উল্টো দিকে',sh.durLt40,1)+
+ '\nপেয়ার অনুযায়ী মূল সিগনাল (ছায়া শুরুর পর থেকে):\n'+pairLines+
+ '\nঘণ্টা অনুযায়ী মূল সিগনাল (ফোনের সময়, ছায়া শুরুর পর থেকে):\n'+hourLines+
  '\nডাটা জমেছে '+loadData(SYM).length+' ক্যান্ডেল (কালেক্টর চলছে, CSV/JSON বোতামে কপি হয়)'+
  '\nলক্ষ্য ২০০ সিগনাল: 118+ জয় শক্ত ইঙ্গিত, 106–117 প্রমাণ নয়, 105 বা কম বাদ। ব্রেক-ইভেন 90% পেআউটে 52.6%। ডেমো টেস্ট, প্রমাণিত নয়।'}
 async function copyText(txt,btn,label){
@@ -260,7 +298,7 @@ makeDrag(minB,()=>{minB.style.display='none';d.style.display='block'});
 el('qmin').onclick=()=>{d.style.display='none';minB.style.display='flex'};
 window.__qopp={processQuote,report,money1,clampPanel,
  getData:m=>loadData(m),exportCSV,exportJSON,
- getDB:(m,tf)=>loadDB(m,tf),setTF:tf=>{TF=tf;MAN=tf},
+ getDB:(m,tf)=>loadDB(m,tf),getShadow:tf=>loadShadow(tf),setTF:tf=>{TF=tf;MAN=tf},
  getCur:tf=>CURC[tf]};
 U();setInterval(U,500);
 }catch(e){alert('qopp: '+e.message)}})();
