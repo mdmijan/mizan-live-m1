@@ -17,6 +17,9 @@
 // সংখ্যা, প্রথম/শেষ/চূড়ান্ত রঙ, পরের ক্যান্ডেলের চূড়ান্ত রঙ (পরে বসে)।
 // আলাদা লগ q15data:<pair>, সর্বোচ্চ ২০০০ ক্যান্ডেল, CSV/JSON কপি বোতাম।
 // পুরনো q15 লগ অক্ষত; রিসেট কালেক্টরের ডাটা মোছে না।
+// যোগ (2026-12-28): প্যানেলের উপরে বড় করে জমা ক্যান্ডেলের সংখ্যা ও
+// লক্ষ্য ১০০-এর অগ্রগতি (কতটা জমেছে, কত বাকি)। লগের key বদলায়নি,
+// পুরনো q15 ও কালেক্টর ডাটা দুটোই অক্ষত, রিসেট লাগবে না।
 (()=>{try{
 let D=document,F=Math.floor,A=Math.max,Z=Math.min;
 ['q15','q15min','qsh1','qsh1min','qsp','qtm','qspmin','qtmmin'].forEach(i=>D.getElementById(i)?.remove());
@@ -29,11 +32,12 @@ d.innerHTML=
 '<span><button id=qmin>—</button> <button id=qreset>রিসেট</button> <button id=qcopy>রিপোর্ট কপি</button></span>'+
 '<span><button id=qcsv>ডাটা CSV</button> <button id=qjson>ডাটা JSON</button></span></div>'+
 '<div id=qbig style="text-align:center;font-size:40px;font-weight:bold;line-height:1.15;margin:6px 0;color:#ffeb3b">অপেক্ষা…</div>'+
+'<div id=qprog style="text-align:center;font-size:19px;font-weight:bold;line-height:1.35;color:#ffeb3b;background:#222;border:1px solid #665;border-radius:8px;padding:5px 4px;margin:4px 0"></div>'+
 '<div id=qinfo style="text-align:center;font-size:15px;line-height:1.45"></div>'+
 '<div id=qcount style="font-size:14px;line-height:1.5;margin-top:6px;color:#cfc"></div>'+
 '<div style="text-align:center;font-size:12px;color:#aaa;margin-top:4px">শুধু মনিটর, অটো ট্রেড নয় · ডেমো টেস্ট · প্রমাণিত নয় · লক্ষ্য প্রতিটা ২০০</div>';
 D.body.appendChild(d);
-let el=id=>D.getElementById(id),HEAD=el('qhead'),BIG=el('qbig'),INFO=el('qinfo'),COUNT=el('qcount'),
+let el=id=>D.getElementById(id),HEAD=el('qhead'),BIG=el('qbig'),PROG=el('qprog'),INFO=el('qinfo'),COUNT=el('qcount'),
  BA=el('qba'),B1=el('qb1'),B5=el('qb5');
 [BA,B1,B5,el('qmin'),el('qreset'),el('qcopy'),el('qcsv'),el('qjson')].forEach(b=>{b.style.cssText='font-size:13px;padding:4px 7px;border-radius:6px;border:1px solid #888;background:#222;color:#fff'});
 let minB=D.createElement('div');minB.id='q15min';minB.textContent='•';
@@ -42,7 +46,7 @@ let sty=D.createElement('style');sty.textContent='@keyframes q15pulse{0%{transfo
 D.head.appendChild(sty);D.body.appendChild(minB);
 
 let S=null,Y='',PF=0,MAN=0,TF=60,SYM='',NOW=0,LASTA=0,LASTPRICE=0,REALQ=0,K='';
-let L=[],DBS={},SESS={},CURC={60:null,300:null},LASTCOL={60:[],300:[]},DATA={},DATACAP=2000;
+let L=[],DBS={},SESS={},CURC={60:null,300:null},LASTCOL={60:[],300:[]},DATA={},DATACAP=2000,DATATARGET=100;
 function snapT(tf){return tf/4}              // 15s / 75s
 function winA(tf){return tf*0.75}            // 45s / 225s
 function winB(tf){return tf*0.75+tf/12}      // 50s / 250s
@@ -117,10 +121,14 @@ function dataSummary(m){
    changes:avg('changes'),nextN:nx.length,
    nextSame:nx.length?nx.filter(x=>x.next==x.final).length/nx.length*100:null}});
  return out}
+function progressText(m){
+ let n=loadData(m).length,pct=Math.min(100,Math.round(n/DATATARGET*100));
+ return n>=DATATARGET?'ডাটা জমেছে '+n+'/'+DATATARGET+' ক্যান্ডেল ✓ লক্ষ্য পূর্ণ':
+  'ডাটা জমেছে '+n+'/'+DATATARGET+' ক্যান্ডেল ('+pct+'%) · আর '+(DATATARGET-n)+'টা বাকি'}
 function summaryText(m){
  let s=dataSummary(m),f=(name,x)=>x?name+' শেষ '+x.n+'টা · গড় সবুজ '+x.green.toFixed(1)+'সে লাল '+x.red.toFixed(1)+'সে বদল '+x.changes.toFixed(1)+
   (x.nextSame==null?'':' · পরের একই '+Math.round(x.nextSame)+'% ('+x.nextN+')'):name+' শেষ 0টা';
- return 'ডাটা কালেক্টর (টিক নয়, প্রতি সেকেন্ডে ওপেনের তুলনায় ক্যান্ডেলের রঙ) '+s.n+' ক্যান্ডেল (সর্বোচ্চ '+DATACAP+')\n'+
+ return progressText(m)+'\nডাটা কালেক্টর (টিক নয়, প্রতি সেকেন্ডে ওপেনের তুলনায় ক্যান্ডেলের রঙ) '+s.n+' ক্যান্ডেল (সর্বোচ্চ '+DATACAP+')\n'+
   f('সবুজ',s.green)+'\n'+f('লাল',s.red)+
   (s.last?'\nশেষ রেকর্ড: সবুজ '+s.last.green+'সে লাল '+s.last.red+'সে বদল '+s.last.changes+
    ' · প্রথম '+({green:'সবুজ',red:'লাল',doji:'সমান'})[s.last.first]+' শেষ '+({green:'সবুজ',red:'লাল',doji:'সমান'})[s.last.last]+' চূড়ান্ত '+({green:'সবুজ',red:'লাল',doji:'সমান'})[s.last.final]+
@@ -281,6 +289,8 @@ function render(m,tf,price,st){
  BIG.style.color=st.col>0?'#0f0':st.col<0?'#f44':'#ffeb3b';
  minB.textContent=st.col>0?'↑':st.col<0?'↓':'•';
  minB.style.background=st.col>0?'#063':st.col<0?'#600':'#333';
+ PROG.textContent=progressText(m);
+ PROG.style.color=loadData(m).length>=DATATARGET?'#0f0':'#ffeb3b';
  INFO.innerHTML='দাম '+fmtP(price)+' · বয়স '+F(st.age)+'সে · শেষ হতে '+Math.max(0,Math.ceil(tf-st.age))+'সে<br>'+
   (tf==300?'৭৫':'১৫')+'সে-র রঙ: <b>'+c15txt+'</b> · শুরুর রঙ '+colName(cur.init)+
   ' · উল্টেছে '+(cur.flipAge==null?'এখনো না':F(cur.flipAge)+'সে-তে')+
@@ -393,7 +403,7 @@ makeDrag(d,null);
 makeDrag(minB,()=>{minB.style.display='none';d.style.display='block'});
 el('qmin').onclick=()=>{d.style.display='none';minB.style.display='flex'};
 window.__q15={processQuote,report,bucketOf,money1,clampPanel,snapT,winA,winB,trade5A,trade5B,
- getData:m=>loadData(m),dataSummary,summaryText,exportCSV,exportJSON,collectorAdd,
+ getData:m=>loadData(m),dataSummary,summaryText,progressText,exportCSV,exportJSON,collectorAdd,
  getDB:(m,tf)=>loadDB(m,tf,NOW,F(NOW/tf)*tf),setTF:tf=>{TF=tf;MAN=tf},
  getCur:tf=>CURC[tf]};
 U();setInterval(U,500);
