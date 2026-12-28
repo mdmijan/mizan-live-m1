@@ -8,6 +8,9 @@
 // রঙ ও পরের ক্যান্ডেলের রঙ; পরের ক্যান্ডেলে ১৫সে-তে ও উল্টানোর সেকেন্ডে
 // একই রঙ থাকে কি না। ফ্রেশ লগ q15, পেয়ার/timeframe আলাদা। চালুর চলতি
 // ক্যান্ডেল গোনা হয় না। শুধু মনিটর, অটো ট্রেড নয়। ডেমো টেস্ট, প্রমাণিত নয়।
+// যোগ (2026-12-28): ৫সে ট্রেড পরীক্ষা — 45সে-তে এন্ট্রি, দিক 15সে-র রঙের
+// দিকে, 50সে-র দামে বিচার (5m: 225সে→230সে)। পুরনো q15 লগ অক্ষত,
+// এই কাউন্টার ফ্রেশ 0/0 থেকে। ক্রম ও ফ্ল্যাট/1-step MTG টাকা @90%।
 (()=>{try{
 let D=document,F=Math.floor,A=Math.max,Z=Math.min;
 ['q15','q15min','qsh1','qsh1min','qsp','qtm','qspmin','qtmmin'].forEach(i=>D.getElementById(i)?.remove());
@@ -36,6 +39,8 @@ let L=[],DBS={},SESS={},CURC={60:null,300:null},LASTCOL={60:[],300:[]};
 function snapT(tf){return tf/4}              // 15s / 75s
 function winA(tf){return tf*0.75}            // 45s / 225s
 function winB(tf){return tf*0.75+tf/12}      // 50s / 250s
+function trade5A(tf){return winA(tf)}        // entry 45s / 225s
+function trade5B(tf){return winA(tf)+5}      // outcome +5s: 50s / 230s
 function bucketOf(age,tf){if(age==null)return 3;
  let q=tf/4;return age<=q?0:age<=2*q?1:age<=3*q?2:3}
 function bucketName(b,tf){let q=tf/4;
@@ -56,7 +61,8 @@ function key(m,tf){return (tf==300?'q15-5m:':'q15:')+m}
 function newLog(a,cm,tf){let b=()=>({close:newCounter(),next:newCounter()});
  return{s:a,firstFull:cm+tf,pending:[],
   c15close:newCounter(),c15entry:newCounter(),c15next:newCounter(),c15nextEntry:newCounter(),
-  win:newCounter(),greenClose:newCounter(),redClose:newCounter(),
+  win:newCounter(),trade5:newCounter(),trade5Green:newCounter(),trade5Red:newCounter(),
+  greenClose:newCounter(),redClose:newCounter(),
   greenNext:newCounter(),redNext:newCounter(),
   next15:newCounter(),nextFlip:newCounter(),
   buckets:[b(),b(),b(),b()],last:null}}
@@ -64,6 +70,8 @@ function loadDB(m,tf,a,cm){
  if(DBS[tf])return DBS[tf];
  let db;try{db=JSON.parse(localStorage.getItem(key(m,tf)))}catch(_){}
  if(!db||!db.c15close||!db.buckets){db=newLog(a,cm,tf);
+  try{localStorage.setItem(key(m,tf),JSON.stringify(db))}catch(_){}}
+ else if(!db.trade5){db.trade5=newCounter();db.trade5Green=newCounter();db.trade5Red=newCounter();
   try{localStorage.setItem(key(m,tf),JSON.stringify(db))}catch(_){}}
  DBS[tf]=db;return db}
 function saveDB(m,tf){try{localStorage.setItem(key(m,tf),JSON.stringify(DBS[tf]))}catch(_){}}
@@ -74,7 +82,8 @@ function candlesFrom(points,tf){let by={};
   if(t<c.ot){c.ot=t;c.o=v} if(t>=c.ct2){c.ct2=t;c.c=v}});
  return by}
 function newCandle(ct,open,full){return{ct:ct,open:open,full:full,init:0,initAge:null,
- flipAge:null,color15:0,price15:null,snap15Done:0,winG:0,winR:0,winDone:0,lastPrice:open}}
+ flipAge:null,color15:0,price15:null,snap15Done:0,winG:0,winR:0,winDone:0,
+ entry45:null,entry45Age:null,trade5Done:0,lastPrice:open}}
 // pending record stages: close -> nextSnap -> nextClose
 function finalizeCandle(m,tf,cur,by){
  let db=loadDB(m,tf,NOW,cur.ct);
@@ -153,6 +162,17 @@ function processTF(m,tf,estNow,price,points){
   else if(col&&cur.init&&col!=cur.init&&cur.flipAge==null)cur.flipAge=age;
   if(!cur.snap15Done&&age>=snapT(tf)){
    cur.snap15Done=1;cur.color15=col;cur.price15=price}
+  if(cur.entry45==null&&age>=trade5A(tf)&&age<=trade5A(tf)+2){
+   cur.entry45=price;cur.entry45Age=age}
+  if(!cur.trade5Done&&age>=trade5B(tf)){
+   cur.trade5Done=1;
+   if(cur.color15&&cur.entry45!=null&&age<=trade5B(tf)+2){
+    let r=price==cur.entry45?0:((price>cur.entry45)==(cur.color15>0)?1:-1);
+    addC(db.trade5,r);
+    addC(cur.color15>0?db.trade5Green:db.trade5Red,r);
+   }else{db.trade5.excl++;
+    if(cur.color15)(cur.color15>0?db.trade5Green:db.trade5Red).excl++}
+   saveDB(m,tf)}
   if(age>=winA(tf)&&age<=winB(tf)&&col){if(col>0)cur.winG++;else cur.winR++}
   if(!cur.winDone&&age>winB(tf)){
    cur.winDone=1;
@@ -208,6 +228,8 @@ function render(m,tf,price,st){
  COUNT.innerHTML=
   'শেষ রঙ একই '+fc(db.c15close)+' · এন্ট্রি দামে '+fc(db.c15entry)+'<br>'+
   'পরের ক্যান্ডেল একই '+fc(db.c15next)+' · পরের শুরু-শেষ '+fc(db.c15nextEntry)+'<br>'+
+  '<b>৫সে ট্রেড ('+(tf==300?'২২৫→২৩০':'৪৫→৫০')+'সে) '+fc(db.trade5)+'</b>'+
+  ' · সবুজ '+fc(db.trade5Green)+' · লাল '+fc(db.trade5Red)+'<br>'+
   (tf==300?'২২৫–২৫০':'৪৫–৫০')+'সে জানালা একই '+fc(db.win)+
   ' · পরের '+(tf==300?'৭৫':'১৫')+'সে একই '+fc(db.next15)+'<br>'+
   'বালতি শেষ/পরের: '+db.buckets.map((b,i)=>bucketName(i,tf)+' '+fc(b.close)+'/'+fc(b.next)).join(' · ');
@@ -252,7 +274,7 @@ function report(){
  let tf=TF,db=loadDB(SYM,tf,NOW,F(NOW/tf)*tf),cur=CURC[tf];
  let s='q15 রিপোর্ট · '+new Date().toLocaleString()+
  '\nপেয়ার: '+SYM+' · timeframe: '+(tf==300?'5m':'1m')+
- '\nনিয়ম: '+(tf==300?'৭৫':'১৫')+'সে-তে ক্যান্ডেলের রঙ (দাম ওপেনের উপরে সবুজ, নিচে লাল)। শেষ রঙ/পরের রঙ রঙের বিচারে; এন্ট্রি দামে মানে '+(tf==300?'৭৫':'১৫')+'সে-র দাম থেকে শেষ দামে; পরের শুরু-শেষ মানে পরের ক্যান্ডেলের শুরুর দাম থেকে শেষ দামে, দিক '+(tf==300?'৭৫':'১৫')+'সে-র রঙের দিকে। জানালা '+(tf==300?'২২৫–২৫০':'৪৫–৫০')+'সে-তে বেশিরভাগ নমুনার রঙ। শুধু মনিটর, অটো ট্রেড নয়।'+
+ '\nনিয়ম: '+(tf==300?'৭৫':'১৫')+'সে-তে ক্যান্ডেলের রঙ (দাম ওপেনের উপরে সবুজ, নিচে লাল)। শেষ রঙ/পরের রঙ রঙের বিচারে; এন্ট্রি দামে মানে '+(tf==300?'৭৫':'১৫')+'সে-র দাম থেকে শেষ দামে; পরের শুরু-শেষ মানে পরের ক্যান্ডেলের শুরুর দাম থেকে শেষ দামে, দিক '+(tf==300?'৭৫':'১৫')+'সে-র রঙের দিকে। জানালা '+(tf==300?'২২৫–২৫০':'৪৫–৫০')+'সে-তে বেশিরভাগ নমুনার রঙ। ৫সে ট্রেড: '+(tf==300?'২২৫':'৪৫')+'সে-তে এন্ট্রি, দিক '+(tf==300?'৭৫':'১৫')+'সে-র রঙের দিকে, '+(tf==300?'২৩০':'৫০')+'সে-র দামে বিচার; সমান দাম বা দেরিতে নমুনা বাদ। শুধু মনিটর, অটো ট্রেড নয়।'+
  '\nএখন: বয়স '+(cur?F(NOW-cur.ct):'—')+'সে · '+(tf==300?'৭৫':'১৫')+'সে-র রঙ '+(cur&&cur.snap15Done?colName(cur.color15):'অপেক্ষা')+
  ' · শুরুর রঙ '+(cur?colName(cur.init):'—')+' · উল্টেছে '+(cur&&cur.flipAge!=null?F(cur.flipAge)+'সে-তে':'এখনো না')+
  '\nশেষ ক্যান্ডেলের রঙ: '+(LASTCOL[tf].map(colName).join(' · ')||'—')+
@@ -264,6 +286,9 @@ function report(){
  '\n'+line('লাল হলে শেষ একই',db.redClose,0)+
  '\n'+line('সবুজ হলে পরের একই',db.greenNext,0)+
  '\n'+line('লাল হলে পরের একই',db.redNext,0)+
+ '\n'+line('৫সে ট্রেড ('+(tf==300?'২২৫→২৩০':'৪৫→৫০')+'সে, দিক '+(tf==300?'৭৫':'১৫')+'সে-র রঙ)',db.trade5,1)+
+ '\n'+line('৫সে ট্রেড সবুজ হলে',db.trade5Green,0)+
+ '\n'+line('৫সে ট্রেড লাল হলে',db.trade5Red,0)+
  '\n'+line((tf==300?'২২৫–২৫০':'৪৫–৫০')+'সে জানালা একই',db.win,0)+
  '\n'+line('পরের ক্যান্ডেলে '+(tf==300?'৭৫':'১৫')+'সে-তে একই রঙ',db.next15,0)+
  '\n'+line('পরের ক্যান্ডেলে উল্টানোর সেকেন্ডে শুরুর রঙ',db.nextFlip,0);
@@ -302,7 +327,7 @@ function makeDrag(elm,onTap){
 makeDrag(d,null);
 makeDrag(minB,()=>{minB.style.display='none';d.style.display='block'});
 el('qmin').onclick=()=>{d.style.display='none';minB.style.display='flex'};
-window.__q15={processQuote,report,bucketOf,money1,clampPanel,snapT,winA,winB,
+window.__q15={processQuote,report,bucketOf,money1,clampPanel,snapT,winA,winB,trade5A,trade5B,
  getDB:(m,tf)=>loadDB(m,tf,NOW,F(NOW/tf)*tf),setTF:tf=>{TF=tf;MAN=tf},
  getCur:tf=>CURC[tf]};
 U();setInterval(U,500);
