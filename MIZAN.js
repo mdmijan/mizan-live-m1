@@ -6,7 +6,7 @@
 // চালুর চলতি ক্যান্ডেল সিগনাল দেখালেও গোনা হয় না; পরের পুরো
 // ক্যান্ডেল থেকে গণনা। ক্রম (W/L) ও ফ্ল্যাট/1-step MTG টাকা @90% পেআউট।
 // ডাটা কালেক্টর আগের মতোই চলবে (q15data:<pair>, CSV/JSON কপি)।
-// শুধু সিগনাল দেখায়, অটো ট্রেড নয়। ডেমো টেস্ট, প্রমাণিত নয়।
+// শুধু সিগনাল দেখায়, অটো ট্রেড নয়, ভাইব্রেশন নেই। ডেমো টেস্ট, প্রমাণিত নয়।
 // ভিত্তি: 100 ক্যান্ডেলের কালেক্টর ডাটায় উল্টো রঙ 60/97 (62%) —
 // এক পেয়ার এক সেশন, তাই ফ্রেশ 200 সিগনালে যাচাই দরকার।
 (()=>{try{
@@ -123,7 +123,6 @@ function processTF(m,tf,estNow,price,points){
   let full=ct>=(SESS[tf]||0)&&age<=tf*0.1;
   cur=CURC[tf]={ct:ct,open:open,full:full,prevCol:prevCol,
    signalDir:prevCol?-prevCol:0,lastPrice:price,sec:Array(60).fill('')};
-  if(full&&cur.signalDir&&tf==TF){try{navigator.vibrate&&navigator.vibrate(120)}catch(_){}}
  }
  cur.lastPrice=price;
  let col=sign(price-cur.open);
