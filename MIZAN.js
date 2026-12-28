@@ -11,6 +11,15 @@
 // জয়, হার (লসের সংখ্যা), ক্রম (W/L), ফ্ল্যাট ও 1-step MTG টাকা @90%।
 // সমান দাম বাদ; মেয়াদের ৩ সেকেন্ডের বেশি দেরিতে দাম এলে বাদ।
 // ফ্রেশ লগ qrej (5m: qrej-5m), পেয়ার/timeframe আলাদা, রিসেট লাগবে না।
+// যোগ (2026-12-28): চলতি ক্যান্ডেলের নিজের সাপোর্ট/রেজিস্ট্যান্স ব্রেক টেস্ট।
+// রেজিস্ট্যান্স = ক্যান্ডেলের হাই অন্তত ৫ সেকেন্ড না বদলে থাকা, তারপর দাম
+// হাইয়ের উপরে উঠলে ব্রেক, দিক UP। সাপোর্ট = লো অন্তত ৫ সেকেন্ড না বদলে
+// থাকা, তারপর দাম লো-র নিচে নামলে ব্রেক, দিক DOWN। ৫ সেকেন্ড পূর্ণ হওয়ার
+// আগেই নতুন হাই/লো হলে ঘড়ি আবার শুরু, এন্ট্রি নয়। এক ক্যান্ডেলে নতুন
+// লেভেল আবার ৫ সেকেন্ড তৈরি হলে আবার ব্রেক গুনতে পারে।
+// এন্ট্রি ব্রেকের দামে, বিচার ৫ সেকেন্ড পরের দামে: ব্রেকের দিকে ও উল্টো
+// দিকে দুই হিসাব, রেজিস্ট্যান্স/সাপোর্ট আলাদা, জয়-হার-ক্রম-টাকা @90%।
+// ফ্রেশ লগ qrejsr (5m: qrejsr-5m); রিজেকশনের qrej হিসাব অক্ষত।
 // চালুর চলতি ক্যান্ডেলে এন্ট্রি নয় (আংশিক উইক দেখা), পরের পুরো ক্যান্ডেল থেকে।
 // ডাটা কালেক্টর আগের মতোই চলবে (q15data:<pair>, CSV/JSON কপি)।
 // শুধু সিগনাল/হিসাব, অটো ট্রেড নয়, ভাইব্রেশন নেই। ডেমো টেস্ট, প্রমাণিত নয়।
@@ -21,11 +30,11 @@ let d=D.createElement('div');d.id='qrej';
 d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:2px solid #f0c040;border-radius:10px;font:14px Arial;touch-action:none;width:94vw;max-width:440px;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none';
 d.innerHTML=
 '<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap">'+
-'<b id=qhead style="font-size:15px">বড় রিজেকশন ৫সে</b>'+
+'<b id=qhead style="font-size:15px">রিজেকশন + S/R ব্রেক ৫সে</b>'+
 '<span><button id=qba>অটো</button> <button id=qb1>1m</button> <button id=qb5>5m</button></span>'+
 '<span><button id=qmin>—</button> <button id=qreset>রিসেট</button> <button id=qcopy>রিপোর্ট কপি</button></span>'+
 '<span><button id=qcsv>ডাটা CSV</button> <button id=qjson>ডাটা JSON</button></span></div>'+
-'<div id=qbig style="text-align:center;font-size:44px;font-weight:bold;line-height:1.15;margin:6px 0;color:#ffeb3b">রিজেকশন নেই</div>'+
+'<div id=qbig style="text-align:center;font-size:44px;font-weight:bold;line-height:1.15;margin:6px 0;color:#ffeb3b">রিজেকশন / ব্রেক নেই</div>'+
 '<div id=qinfo style="text-align:center;font-size:15px;line-height:1.45"></div>'+
 '<div id=qcount style="font-size:15px;line-height:1.55;margin-top:6px;color:#cfc"></div>'+
 '<div style="text-align:center;font-size:12px;color:#aaa;margin-top:4px">শুধু সিগনাল, অটো ট্রেড নয় · ডেমো টেস্ট · প্রমাণিত নয় · লক্ষ্য ২০০ এন্ট্রি</div>';
@@ -39,7 +48,7 @@ let sty=D.createElement('style');sty.textContent='@keyframes qrejpulse{0%{transf
 D.head.appendChild(sty);D.body.appendChild(minB);
 
 let S=null,Y='',PF=0,MAN=0,TF=60,SYM='',NOW=0,LASTA=0,REALQ=0,K='';
-let L=[],DBS={},SESS={},CURC={60:null,300:null},PEND={60:[],300:[]},LASTCOL={60:[],300:[]},DATA={},DATACAP=2000;
+let L=[],DBS={},DBSR={},SESS={},CURC={60:null,300:null},PEND={60:[],300:[]},PENDSR={60:[],300:[]},LASTCOL={60:[],300:[]},DATA={},DATACAP=2000;
 function colName(c){return c>0?'সবুজ':c<0?'লাল':'—'}
 function dirName(v){return v>0?'UP ↑':v<0?'DOWN ↓':'—'}
 function fmtP(v){return v==null||!isFinite(v)?'—':String(+v)}
@@ -62,6 +71,15 @@ function loadDB(m,tf){
   try{localStorage.setItem(key(m,tf),JSON.stringify(db))}catch(_){}}
  DBS[tf]=db;return db}
 function saveDB(m,tf){try{localStorage.setItem(key(m,tf),JSON.stringify(DBS[tf]))}catch(_){}}
+function srKey(m,tf){return (tf==300?'qrejsr-5m:':'qrejsr:')+m}
+function newSRLog(){return{brk:newCounter(),opp:newCounter(),res:newCounter(),sup:newCounter(),entries:0,last:null}}
+function loadSR(m,tf){
+ if(DBSR[tf])return DBSR[tf];
+ let db;try{db=JSON.parse(localStorage.getItem(srKey(m,tf)))}catch(_){}
+ if(!db||!db.brk||!db.opp||!db.res||!db.sup){db=newSRLog();
+  try{localStorage.setItem(srKey(m,tf),JSON.stringify(db))}catch(_){}}
+ DBSR[tf]=db;return db}
+function saveSR(m,tf){try{localStorage.setItem(srKey(m,tf),JSON.stringify(DBSR[tf]))}catch(_){}}
 function dataKey(m){return 'q15data:'+m}
 function loadData(m){
  if(DATA[m])return DATA[m];
@@ -130,10 +148,24 @@ function settlePending(m,tf,now,price){
   db.last={ct:p.ct,dir:p.dir,entry:p.entry,exit:price,age:p.age,result:r};
   changed=1;return false});
  if(changed)saveDB(m,tf)}
+function settleSR(m,tf,now,price){
+ let db=loadSR(m,tf),changed=0;
+ PENDSR[tf]=PENDSR[tf].filter(p=>{
+  if(now<p.expiry)return true;
+  let late=now-p.expiry;
+  let move=sign(price-p.entry);
+  let r=(late>3||move==0)?0:(move==p.dir?1:-1);
+  addC(db.brk,r);
+  addC(db.opp,r==0?0:-r);
+  addC(p.type=='res'?db.res:db.sup,r);
+  db.last={ct:p.ct,type:p.type,dir:p.dir,level:p.level,entry:p.entry,exit:price,age:p.age,result:r};
+  changed=1;return false});
+ if(changed)saveSR(m,tf)}
 function processTF(m,tf,estNow,price,points){
- let ct=F(estNow/tf)*tf,age=estNow-ct,db=loadDB(m,tf);
+ let ct=F(estNow/tf)*tf,age=estNow-ct,db=loadDB(m,tf),sr=loadSR(m,tf);
  let by=candlesFrom(points,tf);
  settlePending(m,tf,estNow,price);
+ settleSR(m,tf,estNow,price);
  let cur=CURC[tf];
  if(!cur||cur.ct!=ct){
   if(cur&&cur.ct<ct){
@@ -144,11 +176,26 @@ function processTF(m,tf,estNow,price,points){
   let c=by[ct],open=c?c.o:price;
   let full=ct>=(SESS[tf]||0)&&age<=tf*0.1;
   cur=CURC[tf]={ct:ct,open:open,high:A(open,price),low:Z(open,price),
+   highSince:estNow,lowSince:estNow,srLast:null,srCount:0,
    full:full,rejDir:0,entryPrice:null,entryAge:null,lastPrice:price,sec:Array(60).fill('')};
  }
  cur.lastPrice=price;
- if(price>cur.high)cur.high=price;
- if(price<cur.low)cur.low=price;
+ if(cur.full){
+  let brk=null;
+  if(price>cur.high&&estNow-cur.highSince>=5)
+   brk={type:'res',dir:1,level:cur.high,formed:estNow-cur.highSince};
+  else if(price<cur.low&&estNow-cur.lowSince>=5)
+   brk={type:'sup',dir:-1,level:cur.low,formed:estNow-cur.lowSince};
+  if(brk){
+   brk.entry=price;brk.age=F(age);brk.ct=ct;
+   cur.srLast=brk;cur.srCount++;
+   sr.entries++;saveSR(m,tf);
+   PENDSR[tf].push({ct:ct,type:brk.type,dir:brk.dir,level:brk.level,
+    entry:price,expiry:estNow+5,age:F(age)});
+  }
+ }
+ if(price>cur.high){cur.high=price;cur.highSince=estNow}
+ if(price<cur.low){cur.low=price;cur.lowSince=estNow}
  let col=sign(price-cur.open);
  if(cur.full){
   let idx=Z(59,A(0,F(age/tf*60)));
@@ -162,7 +209,7 @@ function processTF(m,tf,estNow,price,points){
    }
   }
  }
- return{cur:cur,age:age,col:col,db:db};
+ return{cur:cur,age:age,col:col,db:db,sr:sr,now:estNow};
 }
 function parseTF(v){if(v==null)return 0;
  if(typeof v=='number'){if(v==60||v==1)return 60;if(v==300||v==5)return 300;return 0}
@@ -191,22 +238,28 @@ function G(){let r=D.querySelector('#graph');if(!r)return;
       if(v?.getState)return v}}}}}}
 function E(msg){BIG.textContent=msg;BIG.style.color='#f66';INFO.textContent='ডাটা পাওয়া যাচ্ছে না, Quotex চার্ট খোলা আছে কি না দেখো'}
 function render(m,tf,price,st){
- let db=st.db,cur=st.cur,rmo=money1(db.rej.seq),omo=money1(db.opp.seq);
- HEAD.textContent=m+' · বড় রিজেকশন ৫সে '+(tf==300?'5m':'1m');
+ let db=st.db,sr=st.sr,cur=st.cur,rmo=money1(db.rej.seq),omo=money1(db.opp.seq),bmo=money1(sr.brk.seq),somo=money1(sr.opp.seq);
+ HEAD.textContent=m+' · রিজেকশন + S/R ব্রেক ৫সে '+(tf==300?'5m':'1m');
  [BA,B1,B5].forEach((b,i)=>{let on=(i==0&&!MAN)||(i==1&&MAN==60)||(i==2&&MAN==300);
   b.style.background=on?'lime':'#222';b.style.color=on?'#000':'#fff'});
  if(cur.rejDir){
   BIG.textContent='রিজেকশন '+dirName(cur.rejDir);
   BIG.style.color=cur.rejDir>0?'#0f0':'#f44';
- }else{BIG.textContent='রিজেকশন নেই';BIG.style.color='#ffeb3b'}
- minB.textContent=cur.rejDir>0?'↑':cur.rejDir<0?'↓':'•';
- minB.style.background=cur.rejDir>0?'#063':cur.rejDir<0?'#600':'#333';
+ }else if(cur.srLast){
+  BIG.textContent=(cur.srLast.type=='res'?'রেজিস্ট্যান্স ব্রেক ':'সাপোর্ট ব্রেক ')+dirName(cur.srLast.dir);
+  BIG.style.color=cur.srLast.dir>0?'#0f0':'#f44';
+ }else{BIG.textContent='রিজেকশন / ব্রেক নেই';BIG.style.color='#ffeb3b'}
+ let mdir=cur.rejDir||(cur.srLast?cur.srLast.dir:0);
+ minB.textContent=mdir>0?'↑':mdir<0?'↓':'•';
+ minB.style.background=mdir>0?'#063':mdir<0?'#600':'#333';
  let range=cur.high-cur.low,body=Math.abs(price-cur.open),
   upper=cur.high-A(cur.open,price),lower=Z(cur.open,price)-cur.low;
  INFO.innerHTML='এই ক্যান্ডেল এখন '+colName(st.col)+' · বয়স '+F(st.age)+'সে · শেষ হতে '+Math.max(0,Math.ceil(tf-st.age))+'সে'+
   '<br>দাম '+fmtP(price)+' · উপরের উইক '+fmtP(+upper.toFixed(6))+' · নিচের উইক '+fmtP(+lower.toFixed(6))+
   '<br>বডি '+fmtP(+body.toFixed(6))+' · রেঞ্জ '+fmtP(+range.toFixed(6))+
-  (cur.rejDir?'<br>এন্ট্রি '+cur.entryAge+'সে-তে দাম '+fmtP(cur.entryPrice)+' · বিচার ৫ সেকেন্ড পরে':'')+
+  (cur.rejDir?'<br>রিজেকশন এন্ট্রি '+cur.entryAge+'সে-তে দাম '+fmtP(cur.entryPrice)+' · বিচার ৫ সেকেন্ড পরে':'')+
+  '<br>হাই '+fmtP(cur.high)+' ('+F(st.now-cur.highSince)+'সে স্থির) · লো '+fmtP(cur.low)+' ('+F(st.now-cur.lowSince)+'সে স্থির)'+
+  (cur.srLast?'<br>'+(cur.srLast.type=='res'?'রেজিস্ট্যান্স':'সাপোর্ট')+' ব্রেক '+cur.srLast.age+'সে-তে · লেভেল '+fmtP(cur.srLast.level)+' · এন্ট্রি '+fmtP(cur.srLast.entry)+' · বিচার ৫ সেকেন্ড পরে':'')+
   (cur.full?'':'<br>চালুর ক্যান্ডেলে এন্ট্রি নয়, পরের পুরো ক্যান্ডেল থেকে');
  COUNT.innerHTML=
   '<b>রিজেকশনের দিকে: '+fc(db.rej)+'</b>'+
@@ -214,11 +267,17 @@ function render(m,tf,price,st){
   '<br><b>রিজেকশনের উল্টো দিকে: '+fc(db.opp)+'</b>'+
   '<br>ক্রম ['+(db.opp.seq.slice(-40)||'—')+'] · ফ্ল্যাট '+fmtU(omo.flat)+' · MTG '+fmtU(omo.mtg)+(omo.pending?' (MTG বাকি)':'')+
   '<br>উপরের উইক→DOWN '+fc(db.upper)+' · নিচের উইক→UP '+fc(db.lower)+
-  '<br>মোট এন্ট্রি '+db.entries+' · লক্ষ্য ২০০ · ডাটা জমেছে '+loadData(m).length+' ক্যান্ডেল';
+  '<br>মোট রিজেকশন এন্ট্রি '+db.entries+
+  '<br><b>ব্রেকের দিকে: '+fc(sr.brk)+'</b>'+
+  '<br>ক্রম ['+(sr.brk.seq.slice(-40)||'—')+'] · ফ্ল্যাট '+fmtU(bmo.flat)+' · MTG '+fmtU(bmo.mtg)+(bmo.pending?' (MTG বাকি)':'')+
+  '<br><b>ব্রেকের উল্টো দিকে: '+fc(sr.opp)+'</b>'+
+  '<br>ক্রম ['+(sr.opp.seq.slice(-40)||'—')+'] · ফ্ল্যাট '+fmtU(somo.flat)+' · MTG '+fmtU(somo.mtg)+(somo.pending?' (MTG বাকি)':'')+
+  '<br>রেজিস্ট্যান্স ব্রেক→UP '+fc(sr.res)+' · সাপোর্ট ব্রেক→DOWN '+fc(sr.sup)+
+  '<br>মোট ব্রেক এন্ট্রি '+sr.entries+' · লক্ষ্য ২০০ · ডাটা জমেছে '+loadData(m).length+' ক্যান্ডেল';
 }
 function processQuote(m,a,price,history){
  NOW=a;
- if(SYM!=m){SYM=m;L=[];K='';LASTA=0;DBS={};SESS={};CURC={60:null,300:null};PEND={60:[],300:[]};LASTCOL={60:[],300:[]}}
+ if(SYM!=m){SYM=m;L=[];K='';LASTA=0;DBS={};DBSR={};SESS={};CURC={60:null,300:null};PEND={60:[],300:[]};PENDSR={60:[],300:[]};LASTCOL={60:[],300:[]}}
  if(!SESS[60]){SESS[60]=F(a/60)*60+60;SESS[300]=F(a/300)*300+300}
  let k=a+'_'+price;
  if(k!=K&&a>=LASTA){K=k;LASTA=a;REALQ=Date.now()/1000;
@@ -241,8 +300,9 @@ function U(){try{
 }catch(e){E('ভুল: '+e.message)}}
 BA.onclick=()=>{MAN=0;U()};B1.onclick=()=>{MAN=60;TF=60;U()};B5.onclick=()=>{MAN=300;TF=300;U()};
 el('qreset').onclick=()=>{
- if(!confirm('এই পেয়ার ও timeframe-এর রিজেকশন হিসাব মুছে ফ্রেশ শুরু হবে। ডাটা কালেক্টর মুছবে না। নিশ্চিত?'))return;
+ if(!confirm('এই পেয়ার ও timeframe-এর রিজেকশন ও S/R ব্রেক হিসাব মুছে ফ্রেশ শুরু হবে। ডাটা কালেক্টর মুছবে না। নিশ্চিত?'))return;
  DBS[TF]=newLog();saveDB(SYM,TF);PEND[TF]=[];
+ DBSR[TF]=newSRLog();saveSR(SYM,TF);PENDSR[TF]=[];
  if(CURC[TF])CURC[TF].full=0;
  U()};
 function line(name,c){let mo=money1(c.seq);
@@ -250,11 +310,13 @@ function line(name,c){let mo=money1(c.seq);
  ' · 1-step MTG '+fmtU(mo.mtg)+' ইউনিট @90%'+(mo.pending?' (শেষ হারে MTG বাকি)':'')+
  (c.excl?' · বাদ '+c.excl:'')}
 function report(){
- let tf=TF,db=loadDB(SYM,tf),cur=CURC[tf];
+ let tf=TF,db=loadDB(SYM,tf),sr=loadSR(SYM,tf),cur=CURC[tf];
  return 'qrej রিপোর্ট · '+new Date().toLocaleString()+
  '\nপেয়ার: '+SYM+' · timeframe: '+(tf==300?'5m':'1m')+
  '\nনিয়ম: একই চলতি ক্যান্ডেলে বড় রিজেকশন হলেই তখনই ৫ সেকেন্ডের এন্ট্রি, রিজেকশন না হলে এন্ট্রি নেই। বড় রিজেকশন মানে উইক >= বডি এবং উইক >= রেঞ্জের 40%, রেঞ্জ আগের 14 ক্যান্ডেলের মাঝারি রেঞ্জের অন্তত 30%। ক্যান্ডেলে একবারই, প্রথমটা। উপরের উইক রিজেকশন DOWN, নিচের উইক UP। এন্ট্রি ধরা পড়ার দামে, বিচার ৫ সেকেন্ড পরের দামে, সমান বা ৩ সেকেন্ডের বেশি দেরি বাদ। চালুর ক্যান্ডেলে এন্ট্রি নয়। শুধু সিগনাল, অটো ট্রেড নয়।'+
+ '\nS/R নিয়ম: চলতি ক্যান্ডেলের হাই অন্তত ৫ সেকেন্ড না বদলে থাকলে রেজিস্ট্যান্স, দাম হাইয়ের উপরে উঠলে ব্রেক UP; লো অন্তত ৫ সেকেন্ড না বদলে থাকলে সাপোর্ট, দাম লো-র নিচে নামলে ব্রেক DOWN। ৫ সেকেন্ডের আগেই নতুন হাই/লো হলে ঘড়ি আবার শুরু, এন্ট্রি নয়। এন্ট্রি ব্রেকের দামে, বিচার ৫ সেকেন্ড পরের দামে, সমান বা ৩ সেকেন্ডের বেশি দেরি বাদ। এক ক্যান্ডেলে নতুন লেভেল আবার তৈরি হলে আবার গুনতে পারে।'+
  '\nএখন: '+(cur&&cur.rejDir?'রিজেকশন '+dirName(cur.rejDir)+' · এন্ট্রি '+cur.entryAge+'সে-তে '+fmtP(cur.entryPrice):'রিজেকশন নেই')+
+ (cur&&cur.srLast?' · '+(cur.srLast.type=='res'?'রেজিস্ট্যান্স':'সাপোর্ট')+' ব্রেক '+dirName(cur.srLast.dir)+' '+cur.srLast.age+'সে-তে লেভেল '+fmtP(cur.srLast.level)+' এন্ট্রি '+fmtP(cur.srLast.entry):' · ব্রেক নেই')+
  ' · বয়স '+(cur?F(NOW-cur.ct):'—')+'সে'+
  '\nশেষ ক্যান্ডেলের রঙ: '+(LASTCOL[tf].map(colName).join(' · ')||'—')+
  '\nমোট এন্ট্রি '+db.entries+
@@ -262,6 +324,11 @@ function report(){
  '\n'+line('রিজেকশনের উল্টো দিকে',db.opp)+
  '\n'+line('উপরের উইক→DOWN (রিজেকশনের দিকে)',db.upper)+
  '\n'+line('নিচের উইক→UP (রিজেকশনের দিকে)',db.lower)+
+ '\nমোট ব্রেক এন্ট্রি '+sr.entries+
+ '\n'+line('ব্রেকের দিকে',sr.brk)+
+ '\n'+line('ব্রেকের উল্টো দিকে',sr.opp)+
+ '\n'+line('রেজিস্ট্যান্স ব্রেক→UP (ব্রেকের দিকে)',sr.res)+
+ '\n'+line('সাপোর্ট ব্রেক→DOWN (ব্রেকের দিকে)',sr.sup)+
  '\nডাটা জমেছে '+loadData(SYM).length+' ক্যান্ডেল (কালেক্টর চলছে, CSV/JSON বোতামে কপি হয়)'+
  '\nলক্ষ্য ২০০ এন্ট্রি: 118+ জয় শক্ত ইঙ্গিত, 106–117 প্রমাণ নয়, 105 বা কম বাদ। ব্রেক-ইভেন 90% পেআউটে 52.6%। ডেমো টেস্ট, প্রমাণিত নয়।'}
 async function copyText(txt,btn,label){
@@ -298,7 +365,7 @@ makeDrag(minB,()=>{minB.style.display='none';d.style.display='block'});
 el('qmin').onclick=()=>{d.style.display='none';minB.style.display='flex'};
 window.__qrej={processQuote,report,money1,clampPanel,detectRejection,
  getData:m=>loadData(m),exportCSV,exportJSON,
- getDB:(m,tf)=>loadDB(m,tf),setTF:tf=>{TF=tf;MAN=tf},
+ getDB:(m,tf)=>loadDB(m,tf),getSR:(m,tf)=>loadSR(m,tf),getPendSR:tf=>PENDSR[tf],setTF:tf=>{TF=tf;MAN=tf},
  getCur:tf=>CURC[tf],getPend:tf=>PEND[tf]};
 U();setInterval(U,500);
 }catch(e){alert('qrej: '+e.message)}})();
