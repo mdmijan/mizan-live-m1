@@ -1,13 +1,16 @@
-// CYCLE.js — Awesome Oscillator সিগনাল জেনারেটর (2026-12-29)
-// RSI বাদ। প্রত্যেক ক্যান্ডেলের ভেতরে AO শূন্য থেকে রিসেট; প্রতি সেকেন্ডের
-// দামকে median price-এর কাছাকাছি ধরে শুধু ওই ক্যান্ডেলের নমুনায়
-// AO = SMA(5) - SMA(34)। ক্যান্ডেল শেষে AO zero line-এর উপরে না নিচে
-// ক্লোজ হলো ক্যানভাসে ক্যান্ডেলের গায়ে প্রিন্ট (▲ উপরে / ▼ নিচে)।
-// সিগনাল: উপরে ক্লোজ → পরের UP, নিচে ক্লোজ → পরের DOWN; উল্টো দিকের
-// হিসাবও আলাদা কাউন্টারে। জয়/হার/ক্রম/ফ্ল্যাট ও 1-step MTG @90%।
-// ফ্রেশ লগ qcycle-ao:<pair> (5m আলাদা), পেয়ার অনুযায়ী সংরক্ষিত;
-// পেয়ার বদলে ফিরে এলে আগের হিসাব থেকেই শুরু। কালেক্টর q15data চলবে।
-// ভাইব্রেশন নেই, অটো ট্রেড নয়। ডেমো টেস্ট, প্রমাণিত নয়, লক্ষ্য ২০০।
+// CYCLE.js — Bollinger Bands %B সিগনাল জেনারেটর (2026-12-29)
+// AO বাদ। প্রত্যেক ক্যান্ডেলের ভেতরে Bollinger শূন্য থেকে রিসেট; প্রতি
+// সেকেন্ডের দামকে close ধরে শুধু ওই ক্যান্ডেলের শেষ ২০ নমুনায়
+// period 20, deviation 2: মাঝখান SMA(20), উপরে/নিচে ±2×SD,
+// %B = (দাম - নিচের ব্যান্ড) / (উপরের - নিচের ব্যান্ড)।
+// ক্যান্ডেল শেষে চূড়ান্ত %B মান ক্যানভাসে ক্যান্ডেলের গায়ে প্রিন্ট:
+// %B>1 উপরের ব্যান্ডের বাইরে (লাল), %B<0 নিচের ব্যান্ডের বাইরে (সবুজ)।
+// সিগনাল শুধু চরমে: রিভার্সাল (%B>1→পরের DOWN, %B<0→পরের UP) আর
+// কন্টিনিউয়েশন (%B>1→UP, %B<0→DOWN) আলাদা কাউন্টারে।
+// জয়/হার/ক্রম/ফ্ল্যাট ও 1-step MTG @90%। ফ্রেশ লগ qcycle-bb:<pair>
+// (5m আলাদা), পেয়ার অনুযায়ী সংরক্ষিত; পেয়ার বদলে ফিরে এলে আগের
+// হিসাব থেকেই শুরু। কালেক্টর q15data চলবে। ভাইব্রেশন নেই, অটো ট্রেড
+// নয়। ডেমো টেস্ট, প্রমাণিত নয়, লক্ষ্য প্রতি কাউন্টারে ২০০ সিগনাল।
 (()=>{try{
 let D=document,F=Math.floor,A=Math.max,Z=Math.min;
 ['qcycle','qcyclemin','qrsi','qrsimin','qrej','qrejmin','qopp','qoppmin','q15','q15min','qsh1','qsh1min','qsp','qtm','qspmin','qtmmin'].forEach(i=>D.getElementById(i)?.remove());
@@ -15,11 +18,11 @@ let d=D.createElement('div');d.id='qcycle';
 d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:2px solid #4fc3f7;border-radius:10px;font:14px Arial;touch-action:none;width:94vw;max-width:440px;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none';
 d.innerHTML=
 '<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap">'+
-'<b id=qhead style="font-size:15px">CYCLE · AO সিগনাল</b>'+
+'<b id=qhead style="font-size:15px">CYCLE · Bollinger %B</b>'+
 '<span><button id=qba>অটো</button> <button id=qb1>1m</button> <button id=qb5>5m</button></span>'+
 '<span><button id=qmin>—</button> <button id=qreset>রিসেট</button> <button id=qcopy>রিপোর্ট কপি</button></span>'+
 '<span><button id=qcsv>ডাটা CSV</button> <button id=qjson>ডাটা JSON</button></span></div>'+
-'<div id=qbig style="text-align:center;font-size:52px;font-weight:bold;line-height:1.15;margin:6px 0;color:#4fc3f7">AO —</div>'+
+'<div id=qbig style="text-align:center;font-size:52px;font-weight:bold;line-height:1.15;margin:6px 0;color:#4fc3f7">%B —</div>'+
 '<canvas id=qcanvas width=760 height=340 style="width:100%;height:170px;background:#000;display:block"></canvas>'+
 '<div id=qinfo style="text-align:center;font-size:15px;line-height:1.45">চালু হচ্ছে…</div>'+
 '<div id=qcount style="font-size:15px;line-height:1.55;margin-top:6px;color:#cfc"></div>'+
@@ -47,16 +50,16 @@ function money1(seq){let flat=0,mtg=0,stake=1;
   else if(ch=='L'){flat-=1;mtg-=stake;stake=stake==1?2:1}}
  return{flat:flat,mtg:mtg,pending:!!seq&&seq.endsWith('L')}}
 function fc(c){return 'জয় '+c.w+' · হার '+(c.t-c.w)+' · মোট '+c.t+(c.t?' ('+Math.round(c.w/c.t*100)+'%)':'')}
-function key(m,tf){return (tf==300?'qcycle-ao-5m:':'qcycle-ao:')+m}
-function sideOf(ao){return ao>0?1:ao<0?-1:0}
-function sideName(ao){return ao>0?'zero line-এর উপরে ▲':ao<0?'zero line-এর নিচে ▼':'zero line-এ'}
-function fmtAO(v){return v==null||!isFinite(v)?'—':(v>0?'+':'')+v.toPrecision(3)}
-function newLog(){return{dir:newCounter(),opp:newCounter(),above:newCounter(),below:newCounter(),signals:0,pending:null,last:null,values:[],skipped:0}}
+function key(m,tf){return (tf==300?'qcycle-bb-5m:':'qcycle-bb:')+m}
+function zoneOf(pb){return pb>1?1:pb<0?-1:0}
+function zoneName(pb){return pb>1?'উপরের ব্যান্ডের বাইরে (%B>1)':pb<0?'নিচের ব্যান্ডের বাইরে (%B<0)':pb>=0.8?'উপরের ব্যান্ডের কাছে':pb<=0.2?'নিচের ব্যান্ডের কাছে':'মাঝখানে'}
+function fmtPB(v){return v==null||!isFinite(v)?'—':v.toFixed(2)}
+function newLog(){return{rev:newCounter(),cont:newCounter(),above:newCounter(),below:newCounter(),signals:0,pending:null,last:null,values:[],skipped:0}}
 function loadDB(m,tf){
  let ck=tf+':'+m;
  if(DBS[ck])return DBS[ck];
  let db;try{db=JSON.parse(localStorage.getItem(key(m,tf)))}catch(_){}
- if(!db||!db.dir||!db.opp){db=newLog();
+ if(!db||!db.rev||!db.cont){db=newLog();
   try{localStorage.setItem(key(m,tf),JSON.stringify(db))}catch(_){}}
  if(!Array.isArray(db.values))db.values=[];
  if(db.skipped==null)db.skipped=0;
@@ -99,20 +102,24 @@ function candlesFrom(points,tf){let by={};
   if(t<c.ot){c.ot=t;c.o=v} if(t>=c.ct2){c.ct2=t;c.c=v}
   if(v>c.h)c.h=v; if(v<c.l)c.l=v});
  return by}
-// Awesome Oscillator: AO = SMA(5, median) - SMA(34, median)।
-// ক্যান্ডেলের ভেতরে প্রতি সেকেন্ডের দামকে median price-এর কাছাকাছি ধরা হয়।
-function smaLast(a,n){if(a.length<n)return null;
- let t=0;for(let i=a.length-n;i<a.length;i++)t+=a[i];return t/n}
-function aoValue(medians){
- if(!medians||medians.length<34)return null;
- let f=smaLast(medians,5),sl=smaLast(medians,34);
- return f==null||sl==null?null:f-sl}
+// Bollinger Bands: period 20, deviation 2। ক্যান্ডেলের ভেতরে প্রতি
+// সেকেন্ডের দামকে close ধরা হয়; শেষ ২০ নমুনার SMA(20) মাঝখান,
+// SD (population) দিয়ে উপরে/নিচে ±2×SD, %B বের হয়। প্রতি ক্যান্ডেলে
+// রিসেট, আগের ক্যান্ডেলের নমুনা মেশে না।
+function bbValue(closes){
+ if(!closes||closes.length<20)return null;
+ let a=closes.slice(-20),mean=0;
+ for(let v of a)mean+=v;mean/=20;
+ let va=0;for(let v of a)va+=(v-mean)*(v-mean);va/=20;
+ let sd=Math.sqrt(va),upper=mean+2*sd,lower=mean-2*sd,price=a[a.length-1];
+ let pb=sd>0?(price-lower)/(upper-lower):0.5;
+ if(!isFinite(pb))return null;
+ return{pb:pb,mean:mean,upper:upper,lower:lower,sd:sd,price:price}}
 function sampleList(samples){return (samples||[]).filter(v=>v!=null&&isFinite(v))}
-function intraAO(samples){
- let med=sampleList(samples);
- if(med.length<34)return null;
- let v=aoValue(med);
- return v!=null&&isFinite(v)?v:null}
+function intraBB(samples){
+ let a=sampleList(samples);
+ if(a.length<20)return null;
+ return bbValue(a)}
 function sortedCandles(by,uptoCt){
  return Object.values(by).filter(c=>c.time<uptoCt).sort((a,b)=>a.time-b.time)}
 function processTF(m,tf,estNow,price,points){
@@ -126,26 +133,26 @@ function processTF(m,tf,estNow,price,points){
    LASTCOL[tf].push(closeCol);if(LASTCOL[tf].length>4)LASTCOL[tf].shift();
    // আগের সিগনালের বিচার: এই শেষ হওয়া ক্যান্ডেলটাই ছিল "পরের ক্যান্ডেল"
    if(db.pending&&db.pending.ct==cur.ct-tf){
-    let p=db.pending,dir=p.side; // উপরে=UP(1), নিচে=DOWN(-1)
+    let p=db.pending,dir=-p.side; // রিভার্সাল দিক: উপরে বাইরে=DOWN(-1), নিচে বাইরে=UP(1)
     let r=closeCol==0?0:(closeCol==dir?1:-1);
-    addC(db.dir,r);addC(db.opp,r==0?0:-r);
-    addC(dir>0?db.above:db.below,r);
-    db.last={ct:p.ct,ao:p.ao,side:p.side,nextCol:closeCol};
+    addC(db.rev,r);addC(db.cont,r==0?0:-r);
+    addC(p.side>0?db.above:db.below,r);
+    db.last={ct:p.ct,pb:p.pb,side:p.side,nextCol:closeCol};
     let ve=db.values.find(x=>x.ct==p.ct);if(ve)ve.nextCol=closeCol;
     db.pending=null;saveDB(m,tf);
    }else if(db.pending&&db.pending.ct<cur.ct-tf){
     db.pending=null;saveDB(m,tf); // ফাঁক পড়েছে, বাতিল
    }
-   // এই শেষ হওয়া ক্যান্ডেল নতুন সিগনাল: চূড়ান্ত AO শুধু এই
-   // ক্যান্ডেলের সেকেন্ড-নমুনা দিয়ে, zero-এর উপরে না নিচে।
+   // এই শেষ হওয়া ক্যান্ডেল নতুন সিগনাল: চূড়ান্ত %B শুধু এই
+   // ক্যান্ডেলের সেকেন্ড-নমুনা দিয়ে; চরম (%B>1 বা %B<0) হলেই সিগনাল।
    if(cur.full){
-    let n=sampleList(cur.samples).length,ao=intraAO(cur.samples);
-    if(ao!=null&&n>=Math.ceil(tf*0.8)){
-     let side=sideOf(ao);
-     db.values.push({ct:cur.ct,ao:ao,side:side,
+    let n=sampleList(cur.samples).length,bb=intraBB(cur.samples);
+    if(bb!=null&&n>=Math.ceil(tf*0.8)){
+     let side=zoneOf(bb.pb);
+     db.values.push({ct:cur.ct,pb:bb.pb,side:side,
       col:closeCol,nextCol:null,samples:n,o:cur.open,c:close,h:cur.hi,l:cur.lo});
      if(db.values.length>200)db.values=db.values.slice(-200);
-     if(side!=0){db.pending={ct:cur.ct,ao:ao,side:side,samples:n};db.signals++}
+     if(side!=0){db.pending={ct:cur.ct,pb:bb.pb,side:side,samples:n};db.signals++}
      saveDB(m,tf);
     }else{db.skipped++;saveDB(m,tf)}
    }
@@ -162,12 +169,12 @@ function processTF(m,tf,estNow,price,points){
   // প্রতি সেকেন্ডে একটা নমুনা: ওই সেকেন্ডে শেষ দেখা দামটাই থাকে
   cur.samples[Z(tf-1,A(0,F(age)))]=price;
  }
- // লাইভ AO: শুধু চলতি ক্যান্ডেলের নমুনা, প্রতি ক্যান্ডেলে রিসেট
- let liveAO=cur.full?intraAO(cur.samples):null;
+ // লাইভ %B: শুধু চলতি ক্যান্ডেলের নমুনা, প্রতি ক্যান্ডেলে রিসেট
+ let liveBB=cur.full?intraBB(cur.samples):null;
  let sampleCount=sampleList(cur.samples).length;
- let lastAOs=db.values.slice(-10).reverse();
- return{cur:cur,age:age,col:col,db:db,now:estNow,liveAO:liveAO,price:price,
-  lastAOs:lastAOs,sampleCount:sampleCount};
+ let lastPBs=db.values.slice(-10).reverse();
+ return{cur:cur,age:age,col:col,db:db,now:estNow,liveBB:liveBB,price:price,
+  lastPBs:lastPBs,sampleCount:sampleCount};
 }
 function parseTF(v){if(v==null)return 0;
  if(typeof v=='number'){if(v==60||v==1)return 60;if(v==300||v==5)return 300;return 0}
@@ -199,8 +206,8 @@ function drawCandles(st){
  let cv=el('qcanvas');if(!cv||!cv.getContext)return;
  let x=cv.getContext('2d'),W=cv.width,H=cv.height;
  x.fillStyle='#000';x.fillRect(0,0,W,H);
- let vals=st.db.values.slice(-11).map(v=>({o:v.o,c:v.c,h:v.h,l:v.l,ao:v.ao,side:v.side}));
- vals.push({o:st.cur.open,c:st.price,h:st.cur.hi,l:st.cur.lo,ao:st.liveAO,side:st.liveAO==null?0:sideOf(st.liveAO),live:1});
+ let vals=st.db.values.slice(-11).map(v=>({o:v.o,c:v.c,h:v.h,l:v.l,pb:v.pb,side:v.side}));
+ vals.push({o:st.cur.open,c:st.price,h:st.cur.hi,l:st.cur.lo,pb:st.liveBB?st.liveBB.pb:null,side:st.liveBB?zoneOf(st.liveBB.pb):0,live:1});
  vals=vals.filter(v=>isFinite(v.o)&&isFinite(v.c));
  if(!vals.length)return;
  let hi=Math.max(...vals.map(v=>v.h??Math.max(v.o,v.c))),lo=Math.min(...vals.map(v=>v.l??Math.min(v.o,v.c)));
@@ -214,45 +221,45 @@ function drawCandles(st){
   x.moveTo(cx,Y(v.h??Math.max(v.o,v.c)));x.lineTo(cx,Y(v.l??Math.min(v.o,v.c)));x.stroke();
   let y1=Y(Math.max(v.o,v.c)),y2=Y(Math.min(v.o,v.c));
   x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(5,y2-y1));
-  if(v.ao!=null&&isFinite(v.ao)){
-   x.fillStyle=v.side>0?'#0f0':v.side<0?'#f66':'#ffeb3b';
+  if(v.pb!=null&&isFinite(v.pb)){
+   x.fillStyle=v.side>0?'#f66':v.side<0?'#0f0':'#ffeb3b';
    let ty=up?Math.min(H-6,y2+26):Math.max(24,y1-10);
-   x.fillText(v.side>0?'▲':v.side<0?'▼':'—',cx,ty);
+   x.fillText(fmtPB(v.pb),cx,ty);
   }
   if(v.live){x.fillStyle='#4fc3f7';x.fillText('LIVE',cx,24)}
  });
 }
 function render(m,tf,price,st){
- let db=st.db,cur=st.cur,ao=st.liveAO;
- HEAD.textContent=m+' · CYCLE AO '+(tf==300?'5m':'1m');
+ let db=st.db,cur=st.cur,bb=st.liveBB;
+ HEAD.textContent=m+' · CYCLE Bollinger %B '+(tf==300?'5m':'1m');
  [BA,B1,B5].forEach((b,i)=>{let on=(i==0&&!MAN)||(i==1&&MAN==60)||(i==2&&MAN==300);
   b.style.background=on?'lime':'#222';b.style.color=on?'#000':'#fff'});
  if(db.pending){
-  let up=db.pending.side>0;
+  let up=db.pending.side<0; // রিভার্সাল: নিচের বাইরে→UP, উপরের বাইরে→DOWN
   BIG.textContent=up?'UP ↑':'DOWN ↓';BIG.style.color=up?'#0f0':'#f44';
-  minB.textContent=up?'↑':'↓';minB.style.background=up?'#063':'#600';
+  minB.textContent=up?'↑':'↓';minB.style.fontSize='20px';minB.style.background=up?'#063':'#600';
  }else{
   BIG.textContent='WAIT';BIG.style.color='#ffeb3b';
-  minB.textContent=ao!=null&&isFinite(ao)?(ao>0?'▲':ao<0?'▼':'—'):'•';
+  minB.textContent=bb?fmtPB(bb.pb):'•';minB.style.fontSize=bb?'15px':'20px';
   minB.style.background='#333';
  }
  drawCandles(st);
- let lastTxt=st.lastAOs.map(x=>
-  (x.col>0?'🟩':x.col<0?'🟥':'⬜')+(x.side>0?'▲':x.side<0?'▼':'—')+
+ let lastTxt=st.lastPBs.map(x=>
+  (x.col>0?'🟩':x.col<0?'🟥':'⬜')+fmtPB(x.pb)+
   (x.nextCol==null?'→…':x.nextCol>0?'→🟩':x.nextCol<0?'→🟥':'→⬜')).join('  ');
  INFO.innerHTML='এই ক্যান্ডেল এখন '+colName(st.col)+' · বয়স '+F(st.age)+'সে · শেষ হতে '+Math.max(0,Math.ceil(tf-st.age))+'সে'+
   '<br>দাম '+fmtP(price)+' · এই ক্যান্ডেলের নমুনা '+st.sampleCount+'/'+tf+'সে'+
-  (ao!=null&&isFinite(ao)?' · AO '+fmtAO(ao)+' · '+sideName(ao):' · AO শুরু হতে এই ক্যান্ডেলের 34টা সেকেন্ড-নমুনা লাগবে')+
-  '<br>শেষ AO ক্লোজ (▲ উপরে/▼ নিচে) → পরের ক্যান্ডেল: '+(lastTxt||'—')+
-  (db.pending?'<br>চলতি সিগনাল: আগের ক্যান্ডেল AO '+sideName(db.pending.ao)+' ক্লোজ, এই ক্যান্ডেল শেষে বিচার':'')+
+  (bb?' · %B '+fmtPB(bb.pb)+' · '+zoneName(bb.pb):' · %B শুরু হতে এই ক্যান্ডেলের 20টা সেকেন্ড-নমুনা লাগবে')+
+  '<br>শেষ %B ক্লোজ → পরের ক্যান্ডেল: '+(lastTxt||'—')+
+  (db.pending?'<br>চলতি সিগনাল (রিভার্সাল): আগের ক্যান্ডেল %B '+fmtPB(db.pending.pb)+' '+zoneName(db.pending.pb)+' ক্লোজ, এই ক্যান্ডেল শেষে বিচার':'')+
   (cur.full?'':'<br>চালুর ক্যান্ডেল সিগনাল নয়, পরের পুরো ক্যান্ডেল থেকে');
- let dmo=money1(db.dir.seq),omo=money1(db.opp.seq);
+ let dmo=money1(db.rev.seq),omo=money1(db.cont.seq);
  COUNT.innerHTML=
-  '<b>১) AO-এর দিকে (▲→UP, ▼→DOWN): '+fc(db.dir)+'</b>'+
-  '<br>ক্রম ['+(db.dir.seq.slice(-40)||'—')+'] · ফ্ল্যাট '+fmtU(dmo.flat)+' · MTG '+fmtU(dmo.mtg)+(dmo.pending?' (MTG বাকি)':'')+
-  '<br>▲ উপরে→UP: '+fc(db.above)+' · ▼ নিচে→DOWN: '+fc(db.below)+
-  '<br><b>২) উল্টো দিকে (▲→DOWN, ▼→UP): '+fc(db.opp)+'</b>'+
-  '<br>ক্রম ['+(db.opp.seq.slice(-40)||'—')+'] · ফ্ল্যাট '+fmtU(omo.flat)+' · MTG '+fmtU(omo.mtg)+(omo.pending?' (MTG বাকি)':'')+
+  '<b>১) রিভার্সাল (%B&gt;1→DOWN, %B&lt;0→UP): '+fc(db.rev)+'</b>'+
+  '<br>ক্রম ['+(db.rev.seq.slice(-40)||'—')+'] · ফ্ল্যাট '+fmtU(dmo.flat)+' · MTG '+fmtU(dmo.mtg)+(dmo.pending?' (MTG বাকি)':'')+
+  '<br>%B&gt;1→DOWN: '+fc(db.above)+' · %B&lt;0→UP: '+fc(db.below)+
+  '<br><b>২) কন্টিনিউয়েশন (%B&gt;1→UP, %B&lt;0→DOWN): '+fc(db.cont)+'</b>'+
+  '<br>ক্রম ['+(db.cont.seq.slice(-40)||'—')+'] · ফ্ল্যাট '+fmtU(omo.flat)+' · MTG '+fmtU(omo.mtg)+(omo.pending?' (MTG বাকি)':'')+
   '<br>মোট সিগনাল '+db.signals+(db.skipped?' · নমুনা কমে বাদ '+db.skipped:'')+' · লক্ষ্য ২০০ · ডাটা জমেছে '+loadData(m).length+' ক্যান্ডেল';
 }
 function processQuote(m,a,price,history){
@@ -280,7 +287,7 @@ function U(){try{
 }catch(e){E('ভুল: '+e.message)}}
 BA.onclick=()=>{MAN=0;U()};B1.onclick=()=>{MAN=60;TF=60;U()};B5.onclick=()=>{MAN=300;TF=300;U()};
 el('qreset').onclick=()=>{
- if(!confirm('এই পেয়ার ও timeframe-এর AO হিসাব মুছে ফ্রেশ শুরু হবে। ডাটা কালেক্টর মুছবে না। নিশ্চিত?'))return;
+ if(!confirm('এই পেয়ার ও timeframe-এর Bollinger %B হিসাব মুছে ফ্রেশ শুরু হবে। ডাটা কালেক্টর মুছবে না। নিশ্চিত?'))return;
  DBS[TF+':'+SYM]=newLog();saveDB(SYM,TF);
  if(CURC[TF])CURC[TF].full=0;
  U()};
@@ -292,16 +299,16 @@ function report(){
  let tf=TF,db=loadDB(SYM,tf),cur=CURC[tf];
  return 'CYCLE রিপোর্ট · '+new Date().toLocaleString()+
  '\nপেয়ার: '+SYM+' · timeframe: '+(tf==300?'5m':'1m')+
- '\nনিয়ম: প্রত্যেক ক্যান্ডেলের ভেতরে Awesome Oscillator শূন্য থেকে রিসেট, প্রতি সেকেন্ডের দামকে median price-এর কাছাকাছি ধরে শুধু ওই ক্যান্ডেলের নমুনায় AO=SMA(5)-SMA(34); ক্যান্ডেল শেষে AO zero line-এর উপরে (▲) না নিচে (▼) ক্লোজ হলো ক্যানভাসে ক্যান্ডেলের গায়ে প্রিন্ট। দুই হিসাব আলাদা কাউন্টারে: ১) AO-এর দিকে (▲→পরের UP, ▼→পরের DOWN) ২) উল্টো দিকে। জয়/হার পরের ক্যান্ডেলের রঙে, doji বাদ। সিগনাল ক্যান্ডেল পুরো দেখা ও অন্তত 80% নমুনা থাকলেই গোনে। শুধু সিগনাল, অটো ট্রেড নয়।'+
+ '\nনিয়ম: প্রত্যেক ক্যান্ডেলের ভেতরে Bollinger Bands শূন্য থেকে রিসেট, প্রতি সেকেন্ডের দামকে close ধরে শুধু ওই ক্যান্ডেলের শেষ ২০ নমুনায় period 20 deviation 2 (মাঝখান SMA(20), ব্যান্ড ±2×SD), %B=(দাম-নিচের ব্যান্ড)/(উপরের-নিচের ব্যান্ড); ক্যান্ডেল শেষে চূড়ান্ত %B মান ক্যানভাসে ক্যান্ডেলের গায়ে প্রিন্ট। সিগনাল শুধু চরমে, দুই হিসাব আলাদা কাউন্টারে: ১) রিভার্সাল (%B>1→পরের DOWN, %B<0→পরের UP) ২) কন্টিনিউয়েশন (%B>1→UP, %B<0→DOWN)। জয়/হার পরের ক্যান্ডেলের রঙে, doji বাদ। সিগনাল ক্যান্ডেল পুরো দেখা ও অন্তত 80% নমুনা থাকলেই গোনে। শুধু সিগনাল, অটো ট্রেড নয়।'+
  '\nএখন: বয়স '+(cur?F(NOW-cur.ct):'—')+'সে'+
- (db.pending?' · সিগনাল '+(db.pending.side>0?'UP ↑':'DOWN ↓')+' আগের AO '+sideName(db.pending.ao):' · সিগনাল নেই (WAIT)')+
+ (db.pending?' · সিগনাল (রিভার্সাল) '+(db.pending.side<0?'UP ↑':'DOWN ↓')+' আগের %B '+fmtPB(db.pending.pb)+' '+zoneName(db.pending.pb):' · সিগনাল নেই (WAIT)')+
  '\nশেষ ক্যান্ডেলের রঙ: '+(LASTCOL[tf].map(colName).join(' · ')||'—')+
  '\nমোট সিগনাল '+db.signals+(db.skipped?' · নমুনা কমে বাদ '+db.skipped:'')+
- '\nশেষ AO ক্লোজ → পরের ক্যান্ডেল: '+(db.values.slice(-10).map(x=>(x.side>0?'▲ উপরে':x.side<0?'▼ নিচে':'—')+'→'+(x.nextCol==null?'বাকি':colName(x.nextCol))).join(' · ')||'—')+
- '\n'+line('১) AO-এর দিকে (▲→UP, ▼→DOWN)',db.dir)+
- '\n'+line('▲ উপরে→UP',db.above)+
- '\n'+line('▼ নিচে→DOWN',db.below)+
- '\n'+line('২) উল্টো দিকে (▲→DOWN, ▼→UP)',db.opp)+
+ '\nশেষ %B ক্লোজ → পরের ক্যান্ডেল: '+(db.values.slice(-10).map(x=>fmtPB(x.pb)+'→'+(x.nextCol==null?'বাকি':colName(x.nextCol))).join(' · ')||'—')+
+ '\n'+line('১) রিভার্সাল (%B>1→DOWN, %B<0→UP)',db.rev)+
+ '\n'+line('%B>1→DOWN (রিভার্সাল)',db.above)+
+ '\n'+line('%B<0→UP (রিভার্সাল)',db.below)+
+ '\n'+line('২) কন্টিনিউয়েশন (%B>1→UP, %B<0→DOWN)',db.cont)+
  '\nডাটা জমেছে '+loadData(SYM).length+' ক্যান্ডেল (এই পেয়ারের কালেক্টর; পেয়ার বদলে ফিরে এলে আগের হিসাব থেকেই শুরু)'+
  '\nলক্ষ্য প্রতি কাউন্টারে ২০০ সিগনাল: 118+ জয় শক্ত ইঙ্গিত, 106–117 প্রমাণ নয়, 105 বা কম বাদ। ব্রেক-ইভেন 90% পেআউটে 52.6%। ডেমো টেস্ট, প্রমাণিত নয়।'}
 async function copyText(txt,btn,label){
@@ -336,7 +343,7 @@ function makeDrag(elm,onTap){
 makeDrag(d,null);
 makeDrag(minB,()=>{minB.style.display='none';d.style.display='block'});
 el('qmin').onclick=()=>{d.style.display='none';minB.style.display='flex'};
-window.__qcycle={processQuote,report,money1,clampPanel,aoValue,intraAO,sideOf,sampleList,
+window.__qcycle={processQuote,report,money1,clampPanel,bbValue,intraBB,zoneOf,zoneName,fmtPB,sampleList,
  getData:m=>loadData(m),exportCSV,exportJSON,
  getDB:(m,tf)=>loadDB(m,tf),setTF:tf=>{TF=tf;MAN=tf},
  getCur:tf=>CURC[tf]};
