@@ -1,4 +1,4 @@
-// CYCLE.js — Moving Average (SMA20) মিসম্যাচ সিগনাল, আগের বড় ড্যাশবোর্ড (2026-12-31)
+// CYCLE.js — Moving Average (SMA20) মিসম্যাচ সিগনাল, বড় ড্যাশবোর্ডে ক্যান্ডেল-প্রধান (2026-12-31)
 // প্রত্যেক ক্যান্ডেলের ভেতরে Moving Average শূন্য থেকে রিসেট; প্রতি
 // সেকেন্ডের দামকে close ধরে শুধু ওই ক্যান্ডেলের শেষ ২০ নমুনায়
 // ডিফল্ট SMA(20)। লেখার লজিক আগের মতোই: ক্লোজ MA-এর উপরে হলে
@@ -17,17 +17,17 @@
 let D=document,F=Math.floor,A=Math.max,Z=Math.min;
 ['qcycle','qcyclemin','qrsi','qrsimin','qrej','qrejmin','qopp','qoppmin','q15','q15min','qsh1','qsh1min','qsp','qtm','qspmin','qtmmin'].forEach(i=>D.getElementById(i)?.remove());
 let d=D.createElement('div');d.id='qcycle';
-d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:2px solid #4fc3f7;border-radius:10px;font:15px Arial;touch-action:none;width:94vw;max-width:440px;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none';
+d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:2px solid #4fc3f7;border-radius:10px;font:15px Arial;touch-action:none;width:96vw;max-width:460px;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none';
 d.innerHTML=
 '<div style="display:flex;justify-content:space-between;align-items:center;gap:3px">'+
 '<b id=qhead style="font-size:16px;white-space:nowrap;overflow:hidden">CYCLE · MA</b>'+
 '<span style="white-space:nowrap"><button id=qba>অটো</button> <button id=qb1>1m</button> <button id=qb5>5m</button> <button id=qmin>—</button></span></div>'+
 '<div style="display:flex;align-items:center;gap:5px;margin:4px 0">'+
-'<div id=qbig style="flex:1;text-align:center;font-size:54px;font-weight:bold;line-height:1.15;color:#4fc3f7">MA —</div>'+
-'<div id=qtimer style="min-width:96px;text-align:center;font-size:30px;font-weight:bold;line-height:1.1;color:#ffeb3b;border:2px solid #ffeb3b;border-radius:10px;padding:6px 4px">⏱ --</div></div>'+
-'<canvas id=qcanvas width=760 height=380 style="width:100%;height:190px;background:#000;display:block"></canvas>'+
+'<div id=qbig style="flex:1;text-align:center;font-size:46px;font-weight:bold;line-height:1.1;color:#4fc3f7">MA —</div>'+
+'<div id=qtimer style="min-width:92px;text-align:center;font-size:28px;font-weight:bold;line-height:1.1;color:#ffeb3b;border:2px solid #ffeb3b;border-radius:10px;padding:5px 4px">⏱ --</div></div>'+
+'<canvas id=qcanvas width=760 height=680 style="width:100%;height:340px;background:#000;display:block"></canvas>'+
 '<div id=qinfo style="display:none"></div>'+
-'<div id=qcount style="font-size:16px;line-height:1.55;margin-top:6px;color:#cfc;white-space:nowrap"></div>'+
+'<div id=qcount style="font-size:17px;line-height:1.5;margin-top:6px;color:#cfc;white-space:nowrap"></div>'+
 '<div style="display:flex;gap:3px;margin-top:4px;align-items:center"><button id=qreset>রিসেট</button><span style="flex:1"></span><button id=qcopy>রিপোর্ট কপি</button><button id=qcsv>CSV</button><button id=qjson>JSON</button></div>';
 D.body.appendChild(d);
 let el=id=>D.getElementById(id),HEAD=el('qhead'),BIG=el('qbig'),TIMER=el('qtimer'),INFO=el('qinfo'),COUNT=el('qcount'),
@@ -78,7 +78,8 @@ function fmtDist(v){if(v==null||!isFinite(v))return '—';
  return (r>0?'+':'')+r.toFixed(3)+'%'}
  // ক্যানভাসের লেখা: তীরই দিক বোঝায়, মান ৪ দশমিকে যাতে
  // ছোট দূরত্ব 0.000% হয়ে না যায় (যেমন ▲0.0012%)।
-function fmtCanvasDist(v){return v==null||!isFinite(v)?'—':Math.abs(v).toFixed(4)+'%'}
+function fmtCanvasDist(v){if(v==null||!isFinite(v))return '—';
+ let a=Math.abs(v);return a.toFixed(a>=0.00095?3:4)+'%'}
 function fmtMA(v){return v==null||!isFinite(v)?'—':String(+v.toFixed(6))}
 function newLog(){return{total:newCounter(),greenDown:newCounter(),redUp:newCounter(),signals:0,mtg:0,pending:null,last:null,values:[],skipped:0}}
 function loadDB(m,tf){
@@ -255,33 +256,33 @@ function drawCandles(st){
  let cv=el('qcanvas');if(!cv||!cv.getContext)return;
  let x=cv.getContext('2d'),W=cv.width,H=cv.height;
  x.fillStyle='#000';x.fillRect(0,0,W,H);
- // মাত্র ৪টা শেষ + LIVE: বড় বডি, ফাঁক বেশি, লেখা পড়া যায়।
- let vals=st.db.values.slice(-4).map(v=>({o:v.o,c:v.c,h:v.h,l:v.l,distPct:v.distPct,side:v.side}));
+ // ৫টা শেষ + LIVE: ব্রোকারের মতো বড় বডি/উইক, ফাঁক বেশি।
+ let vals=st.db.values.slice(-5).map(v=>({o:v.o,c:v.c,h:v.h,l:v.l,distPct:v.distPct,side:v.side}));
  vals.push({o:st.cur.open,c:st.price,h:st.cur.hi,l:st.cur.lo,distPct:st.liveMA?st.liveMA.distPct:null,side:st.liveMA?sideOf(st.liveMA):0,live:1});
  vals=vals.filter(v=>isFinite(v.o)&&isFinite(v.c));
  if(!vals.length)return;
  let hi=Math.max(...vals.map(v=>v.h??Math.max(v.o,v.c))),lo=Math.min(...vals.map(v=>v.l??Math.min(v.o,v.c)));
- let pad=(hi-lo)*0.12||hi*0.001||1;hi+=pad;lo-=pad;
+ let pad=(hi-lo)*0.08||hi*0.001||1;hi+=pad;lo-=pad;
  // উপরে-নিচে লেখার জায়গা রেখে ক্যান্ডেল আঁকা, যাতে লেখা
  // ক্যান্ডেলের গায়ে বা ক্যানভাসের বাইরে না যায়।
- let cw=W/5,bw=cw*0.46,top=72,bot=H-72;
+ let cw=W/6,bw=cw*0.52,top=84,bot=H-84;
  let Y=v=>top+(hi-v)/(hi-lo)*(bot-top);
  x.textAlign='center';
  vals.forEach((v,i)=>{
   let cx=cw*i+cw/2,up=v.c>=v.o,col=up?'#00c853':'#ff1744';
   let vh=v.h??Math.max(v.o,v.c),vl=v.l??Math.min(v.o,v.c);
-  x.strokeStyle=col;x.lineWidth=5;x.beginPath();
+  x.strokeStyle=col;x.lineWidth=6;x.beginPath();
   x.moveTo(cx,Y(vh));x.lineTo(cx,Y(vl));x.stroke();
   let y1=Y(Math.max(v.o,v.c)),y2=Y(Math.min(v.o,v.c));
-  x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(14,y2-y1));
+  x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(20,y2-y1));
   if(v.distPct!=null&&isFinite(v.distPct)){
    let txt=(v.side>0?'▲':v.side<0?'▼':'=')+fmtCanvasDist(v.distPct);
-   x.font='bold 30px Arial';
+   x.font='bold 32px Arial';
    // লেখা ওই ক্যান্ডেলের ঠিক গায়ে: ▲ হলে ক্যান্ডেলের মাথার
    // ঠিক উপরে, ▼ হলে পায়ের ঠিক নিচে — সারি ধরে নয়, যাতে
    // কোন মান কোন ক্যান্ডেলের বোঝা যায়।
-   let ty=v.side>0?Y(vh)-14:v.side<0?Y(vl)+38:(up?Y(vl)+38:Y(vh)-14);
-   ty=Math.max(34,Math.min(H-12,ty));
+   let ty=v.side>0?Y(vh)-16:v.side<0?Y(vl)+42:(up?Y(vl)+42:Y(vh)-16);
+   ty=Math.max(36,Math.min(H-14,ty));
    let half=(x.measureText?x.measureText(txt).width:120)/2+4;
    let lx=Math.max(half,Math.min(W-half,cx));
    x.strokeStyle='#000';x.lineWidth=6;x.strokeText(txt,lx,ty);
@@ -289,9 +290,9 @@ function drawCandles(st){
    x.fillText(txt,lx,ty);
   }
  });
- x.fillStyle='#4fc3f7';x.font='bold 26px Arial';x.textAlign='right';
- x.strokeStyle='#000';x.lineWidth=5;x.strokeText('LIVE',W-6,30);
- x.fillText('LIVE',W-6,30);x.textAlign='center';
+ x.fillStyle='#4fc3f7';x.font='bold 28px Arial';x.textAlign='right';
+ x.strokeStyle='#000';x.lineWidth=5;x.strokeText('LIVE',W-6,34);
+ x.fillText('LIVE',W-6,34);x.textAlign='center';
 }
 function render(m,tf,price,st){
  let db=st.db,cur=st.cur,ma=st.liveMA;
@@ -301,11 +302,11 @@ function render(m,tf,price,st){
  if(db.pending){
   let up=db.pending.dir>0;
   BIG.textContent=(db.pending.step==2?'MTG ':'')+(up?'UP ↑':'DOWN ↓');
-  BIG.style.fontSize=db.pending.step==2?'42px':'54px';
+  BIG.style.fontSize=db.pending.step==2?'38px':'46px';
   BIG.style.color=up?'#0f0':'#f44';
   minB.textContent=up?'↑':'↓';minB.style.fontSize='20px';minB.style.background=up?'#063':'#600';
  }else{
-  BIG.textContent='WAIT';BIG.style.fontSize='54px';BIG.style.color='#ffeb3b';
+  BIG.textContent='WAIT';BIG.style.fontSize='46px';BIG.style.color='#ffeb3b';
   minB.textContent=ma?(sideOf(ma)>0?'▲':sideOf(ma)<0?'▼':'='):'•';minB.style.fontSize='20px';
   minB.style.background='#333';
  }
