@@ -17,7 +17,7 @@
 let D=document,F=Math.floor,A=Math.max,Z=Math.min;
 ['qcycle','qcyclemin','qrsi','qrsimin','qrej','qrejmin','qopp','qoppmin','q15','q15min','qsh1','qsh1min','qsp','qtm','qspmin','qtmmin'].forEach(i=>D.getElementById(i)?.remove());
 let d=D.createElement('div');d.id='qcycle';
-d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:2px solid #4fc3f7;border-radius:10px;font:15px Arial;touch-action:none;width:96vw;max-width:460px;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none';
+d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:2px solid #4fc3f7;border-radius:10px;font:15px Arial;touch-action:none;width:98vw;max-width:480px;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none';
 d.innerHTML=
 '<div style="display:flex;justify-content:space-between;align-items:center;gap:3px">'+
 '<b id=qhead style="font-size:16px;white-space:nowrap;overflow:hidden">CYCLE · MA</b>'+
@@ -25,7 +25,7 @@ d.innerHTML=
 '<div style="display:flex;align-items:center;gap:5px;margin:4px 0">'+
 '<div id=qbig style="flex:1;text-align:center;font-size:54px;font-weight:bold;line-height:1.1;color:#4fc3f7">MA —</div>'+
 '<div id=qtimer style="min-width:92px;text-align:center;font-size:28px;font-weight:bold;line-height:1.1;color:#ffeb3b;border:2px solid #ffeb3b;border-radius:10px;padding:5px 4px">⏱ --</div></div>'+
-'<canvas id=qcanvas width=920 height=420 style="width:100%;height:210px;background:#000;display:block"></canvas>'+
+'<canvas id=qcanvas width=1013 height=340 style="width:100%;height:225px;background:#000;display:block"></canvas>'+
 '<div id=qinfo style="display:none"></div>'+
 '<div id=qcount style="font-size:17px;line-height:1.5;margin-top:6px;color:#cfc;white-space:nowrap"></div>'+
 '<div style="display:flex;gap:3px;margin-top:4px;align-items:center"><button id=qreset>রিসেট</button><span style="flex:1"></span><button id=qcopy>রিপোর্ট কপি</button><button id=qcsv>CSV</button><button id=qjson>JSON</button></div>';
@@ -256,43 +256,31 @@ function drawCandles(st){
  let cv=el('qcanvas');if(!cv||!cv.getContext)return;
  let x=cv.getContext('2d'),W=cv.width,H=cv.height;
  x.fillStyle='#000';x.fillRect(0,0,W,H);
- // স্ক্রিনশটের মতো মাপ: ১৫টা শেষ + LIVE, চওড়া বডি, পাতলা
- // উইক, মান ক্যান্ডেলের ঠিক গায়ে (▲ মাথার উপরে, ▼ পায়ের নিচে)।
+ // পুরনো কোডের আঁকার ধরন হুবহু, শুধু ১৫টা শেষ + LIVE (১৬ ঘর)।
  let vals=st.db.values.slice(-15).map(v=>({o:v.o,c:v.c,h:v.h,l:v.l,distPct:v.distPct,side:v.side}));
  vals.push({o:st.cur.open,c:st.price,h:st.cur.hi,l:st.cur.lo,distPct:st.liveMA?st.liveMA.distPct:null,side:st.liveMA?sideOf(st.liveMA):0,live:1});
  vals=vals.filter(v=>isFinite(v.o)&&isFinite(v.c));
  if(!vals.length)return;
  let hi=Math.max(...vals.map(v=>v.h??Math.max(v.o,v.c))),lo=Math.min(...vals.map(v=>v.l??Math.min(v.o,v.c)));
- let pad=(hi-lo)*0.10||hi*0.001||1;hi+=pad;lo-=pad;
- let cw=W/16,bw=cw*0.72,top=64,bot=H-64;
+ let pad=(hi-lo)*0.15||hi*0.001||1;hi+=pad;lo-=pad;
+ let cw=W/16,bw=cw*0.55,top=34,bot=H-34;
  let Y=v=>top+(hi-v)/(hi-lo)*(bot-top);
- x.textAlign='center';
+ x.font='bold 21px Arial';x.textAlign='center';
  vals.forEach((v,i)=>{
-  let cx=W-cw*(vals.length-i)+cw/2,up=v.c>=v.o,col=up?'#00c853':'#ff1744';
-  let vh=v.h??Math.max(v.o,v.c),vl=v.l??Math.min(v.o,v.c);
+  let cx=W-cw*(vals.length-i)+cw/2,up=v.c>=v.o,col=up?'#0c6':'#e33';
   x.strokeStyle=col;x.lineWidth=3;x.beginPath();
-  x.moveTo(cx,Y(vh));x.lineTo(cx,Y(vl));x.stroke();
+  x.moveTo(cx,Y(v.h??Math.max(v.o,v.c)));x.lineTo(cx,Y(v.l??Math.min(v.o,v.c)));x.stroke();
   let y1=Y(Math.max(v.o,v.c)),y2=Y(Math.min(v.o,v.c));
-  x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(10,y2-y1));
+  x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(5,y2-y1));
   if(v.distPct!=null&&isFinite(v.distPct)){
-   let txt=(v.side>0?'▲+':v.side<0?'▼-':'=')+fmtCanvasDist(v.distPct);
-   x.font='bold 30px Arial';
-   // লেবেল নিজের ক্যান্ডেলের গায়ে; পাশেরটার সঙ্গে না লাগতে
-   // একটা ছেড়ে একটা একটু বেশি দূরে (দুই ধাপ)।
-   let above=v.side>0||(v.side==0&&!up),step=(i%2)*36;
-   let ty=above?Y(vh)-12-step:Y(vl)+38+step;
-   ty=Math.max(32,Math.min(H-8,ty));
-   let half=(x.measureText?x.measureText(txt).width:150)/2+4,lx=cx;
-   x.textAlign=cx<half?'left':cx>W-half?'right':'center';
-   if(cx<half)lx=2;else if(cx>W-half)lx=W-2;
-   x.strokeStyle='#000';x.lineWidth=6;x.strokeText(txt,lx,ty);
-   x.fillStyle=v.side>0?'#00e676':v.side<0?'#ff5252':'#ffeb3b';
-   x.fillText(txt,lx,ty);x.textAlign='center';
+   x.fillStyle=v.side>0?'#0f0':v.side<0?'#f66':'#ffeb3b';
+   x.font='bold 17px Arial';
+   let ty=up?Math.min(H-6,y2+26):Math.max(24,y1-10);
+   x.fillText((v.side>0?'▲':v.side<0?'▼':'=')+fmtDist(v.distPct),cx,ty);
+   x.font='bold 21px Arial';
   }
+  if(v.live){x.fillStyle='#4fc3f7';x.fillText('LIVE',cx,24)}
  });
- x.fillStyle='#4fc3f7';x.font='bold 26px Arial';x.textAlign='right';
- x.strokeStyle='#000';x.lineWidth=5;x.strokeText('LIVE',W-6,30);
- x.fillText('LIVE',W-6,30);x.textAlign='center';
 }
 function render(m,tf,price,st){
  let db=st.db,cur=st.cur,ma=st.liveMA;
