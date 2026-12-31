@@ -17,7 +17,7 @@
 let D=document,F=Math.floor,A=Math.max,Z=Math.min;
 ['qcycle','qcyclemin','qrsi','qrsimin','qrej','qrejmin','qopp','qoppmin','q15','q15min','qsh1','qsh1min','qsp','qtm','qspmin','qtmmin'].forEach(i=>D.getElementById(i)?.remove());
 let d=D.createElement('div');d.id='qcycle';
-d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:2px solid #4fc3f7;border-radius:10px;font:13px Arial;touch-action:none;width:76vw;max-width:320px;padding:6px;box-sizing:border-box;user-select:none;-webkit-user-select:none';
+d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:2px solid #4fc3f7;border-radius:10px;font:13px Arial;touch-action:none;width:92vw;max-width:360px;padding:6px;box-sizing:border-box;user-select:none;-webkit-user-select:none';
 d.innerHTML=
 '<div style="display:flex;justify-content:space-between;align-items:center;gap:3px">'+
 '<b id=qhead style="font-size:13px;white-space:nowrap;overflow:hidden">CYCLE · MA</b>'+
@@ -25,7 +25,7 @@ d.innerHTML=
 '<div style="display:flex;align-items:center;gap:5px;margin:4px 0">'+
 '<div id=qbig style="flex:1;text-align:center;font-size:38px;font-weight:bold;line-height:1.1;color:#4fc3f7">MA —</div>'+
 '<div id=qtimer style="min-width:70px;text-align:center;font-size:22px;font-weight:bold;line-height:1.1;color:#ffeb3b;border:2px solid #ffeb3b;border-radius:8px;padding:4px 2px">⏱ --</div></div>'+
-'<canvas id=qcanvas width=640 height=220 style="width:100%;height:105px;background:#000;display:block"></canvas>'+
+'<canvas id=qcanvas width=680 height=360 style="width:100%;height:180px;background:#000;display:block"></canvas>'+
 '<div id=qinfo style="text-align:center;font-size:11px;line-height:1.3;color:#aaa">চালু হচ্ছে…</div>'+
 '<div id=qcount style="font-size:14px;line-height:1.5;margin-top:3px;color:#cfc;white-space:nowrap"></div>'+
 '<div style="display:flex;gap:3px;margin-top:4px;align-items:center"><button id=qreset>রিসেট</button><span style="flex:1"></span><button id=qcopy>রিপোর্ট কপি</button><button id=qcsv>CSV</button><button id=qjson>JSON</button></div>';
@@ -250,30 +250,32 @@ function drawCandles(st){
  let cv=el('qcanvas');if(!cv||!cv.getContext)return;
  let x=cv.getContext('2d'),W=cv.width,H=cv.height;
  x.fillStyle='#000';x.fillRect(0,0,W,H);
- let vals=st.db.values.slice(-7).map(v=>({o:v.o,c:v.c,h:v.h,l:v.l,distPct:v.distPct,side:v.side}));
+ // মাত্র ৫টা শেষ + LIVE: বড় বডি, ফাঁক বেশি, লেখা পড়া যায়।
+ let vals=st.db.values.slice(-5).map(v=>({o:v.o,c:v.c,h:v.h,l:v.l,distPct:v.distPct,side:v.side}));
  vals.push({o:st.cur.open,c:st.price,h:st.cur.hi,l:st.cur.lo,distPct:st.liveMA?st.liveMA.distPct:null,side:st.liveMA?sideOf(st.liveMA):0,live:1});
  vals=vals.filter(v=>isFinite(v.o)&&isFinite(v.c));
  if(!vals.length)return;
  let hi=Math.max(...vals.map(v=>v.h??Math.max(v.o,v.c))),lo=Math.min(...vals.map(v=>v.l??Math.min(v.o,v.c)));
- let pad=(hi-lo)*0.15||hi*0.001||1;hi+=pad;lo-=pad;
- let cw=W/8,bw=cw*0.5,top=30,bot=H-30;
+ let pad=(hi-lo)*0.12||hi*0.001||1;hi+=pad;lo-=pad;
+ let cw=W/6,bw=cw*0.52,top=52,bot=H-52;
  let Y=v=>top+(hi-v)/(hi-lo)*(bot-top);
- x.font='bold 19px Arial';x.textAlign='center';
+ x.textAlign='center';
  vals.forEach((v,i)=>{
-  let cx=cw*i+cw/2,up=v.c>=v.o,col=up?'#0c6':'#e33';
-  x.strokeStyle=col;x.lineWidth=3;x.beginPath();
+  let cx=cw*i+cw/2,up=v.c>=v.o,col=up?'#00c853':'#ff1744';
+  x.strokeStyle=col;x.lineWidth=5;x.beginPath();
   x.moveTo(cx,Y(v.h??Math.max(v.o,v.c)));x.lineTo(cx,Y(v.l??Math.min(v.o,v.c)));x.stroke();
   let y1=Y(Math.max(v.o,v.c)),y2=Y(Math.min(v.o,v.c));
-  x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(5,y2-y1));
+  x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(14,y2-y1));
   if(v.distPct!=null&&isFinite(v.distPct)){
-   x.fillStyle=v.side>0?'#0f0':v.side<0?'#f66':'#ffeb3b';
-   x.font='bold 17px Arial';
-   let ty=up?Math.min(H-5,y2+23):Math.max(20,y1-8);
-   x.fillText((v.side>0?'▲':v.side<0?'▼':'=')+fmtDist(v.distPct),cx,ty);
-   x.font='bold 19px Arial';
+   x.fillStyle=v.side>0?'#00e676':v.side<0?'#ff5252':'#ffeb3b';
+   x.font='bold 30px Arial';
+   // ▲ সবসময় উপরের সারিতে, ▼ নিচের সারিতে — গায়ে গায়ে লাগে না।
+   let ty=v.side>0?36:v.side<0?H-14:(up?H-14:36);
+   let lx=Math.max(58,Math.min(W-58,cx));
+   x.fillText((v.side>0?'▲':v.side<0?'▼':'=')+fmtDist(v.distPct),lx,ty);
   }
-  if(v.live){x.fillStyle='#4fc3f7';x.fillText('LIVE',cx,24)}
  });
+ x.fillStyle='#4fc3f7';x.font='bold 24px Arial';x.textAlign='right';x.fillText('LIVE',W-6,64);x.textAlign='center';
 }
 function render(m,tf,price,st){
  let db=st.db,cur=st.cur,ma=st.liveMA;
