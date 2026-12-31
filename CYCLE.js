@@ -25,7 +25,7 @@ d.innerHTML=
 '<div style="display:flex;align-items:center;gap:5px;margin:4px 0">'+
 '<div id=qbig style="flex:1;text-align:center;font-size:46px;font-weight:bold;line-height:1.1;color:#4fc3f7">MA —</div>'+
 '<div id=qtimer style="min-width:92px;text-align:center;font-size:28px;font-weight:bold;line-height:1.1;color:#ffeb3b;border:2px solid #ffeb3b;border-radius:10px;padding:5px 4px">⏱ --</div></div>'+
-'<canvas id=qcanvas width=760 height=680 style="width:100%;height:340px;background:#000;display:block"></canvas>'+
+'<canvas id=qcanvas width=760 height=600 style="width:100%;height:300px;background:#000;display:block"></canvas>'+
 '<div id=qinfo style="display:none"></div>'+
 '<div id=qcount style="font-size:17px;line-height:1.5;margin-top:6px;color:#cfc;white-space:nowrap"></div>'+
 '<div style="display:flex;gap:3px;margin-top:4px;align-items:center"><button id=qreset>রিসেট</button><span style="flex:1"></span><button id=qcopy>রিপোর্ট কপি</button><button id=qcsv>CSV</button><button id=qjson>JSON</button></div>';
@@ -265,7 +265,7 @@ function drawCandles(st){
  let pad=(hi-lo)*0.08||hi*0.001||1;hi+=pad;lo-=pad;
  // উপরে-নিচে লেখার জায়গা রেখে ক্যান্ডেল আঁকা, যাতে লেখা
  // ক্যান্ডেলের গায়ে বা ক্যানভাসের বাইরে না যায়।
- let cw=W/16,bw=cw*0.58,top=124,bot=H-124,nA=0,nB=0;
+ let cw=W/16,bw=cw*0.76,top=118,bot=H-118,nA=0,nB=0;
  let Y=v=>top+(hi-v)/(hi-lo)*(bot-top);
  x.textAlign='center';
  vals.forEach((v,i)=>{
@@ -282,7 +282,7 @@ function drawCandles(st){
    // ▼ নিচের ব্যান্ডে তিন সারিতে; পাতলা লাইনে নিজের ক্যান্ডেলের
    // সঙ্গে জোড়া, তাই কোন মান কোন ক্যান্ডেলের বোঝা যায়।
    let above=v.side>0||(v.side==0&&!up),lv=above?(nA++%3):(nB++%3);
-   let ty=above?34+lv*34:H-96+lv*34;
+   let ty=above?32+lv*32:H-88+lv*32;
    x.strokeStyle=v.side>0?'#00e676':v.side<0?'#ff5252':'#ffeb3b';
    x.lineWidth=2;x.beginPath();x.moveTo(cx,above?Y(vh)-4:Y(vl)+4);
    x.lineTo(cx,above?ty+8:ty-26);x.stroke()
