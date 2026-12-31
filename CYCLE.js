@@ -76,10 +76,10 @@ function sideName(side){return side>0?'MA-এর উপরে ▲':side<0?'MA-�
 function fmtDist(v){if(v==null||!isFinite(v))return '—';
  let r=Math.round(v*1000)/1000; // -0.000% দেখানো যাবে না
  return (r>0?'+':'')+r.toFixed(3)+'%'}
- // ক্যানভাসের লেখা: তীরই দিক বোঝায়, মান ৪ দশমিকে যাতে
- // ছোট দূরত্ব 0.000% হয়ে না যায় (যেমন ▲0.0012%)।
+ // ক্যানভাসের লেখা ছোট সংখ্যায়: হাজারের ঘরে পূর্ণসংখ্যা,
+ // যেমন +0.013% → ▲13, -0.022% → ▼22। তীরই দিক বোঝায়।
 function fmtCanvasDist(v){if(v==null||!isFinite(v))return '—';
- let a=Math.abs(v);return a.toFixed(a>=0.00095?3:4)+'%'}
+ return String(Math.round(Math.abs(v)*1000))}
 function fmtMA(v){return v==null||!isFinite(v)?'—':String(+v.toFixed(6))}
 function newLog(){return{total:newCounter(),greenDown:newCounter(),redUp:newCounter(),signals:0,mtg:0,pending:null,last:null,values:[],skipped:0}}
 function loadDB(m,tf){
@@ -274,10 +274,10 @@ function drawCandles(st){
   x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(5,y2-y1));
   if(v.distPct!=null&&isFinite(v.distPct)){
    x.fillStyle=v.side>0?'#0f0':v.side<0?'#f66':'#ffeb3b';
-   x.font='900 17px Arial';
-   let ty=up?Math.min(H-6,y2+26):Math.max(24,y1-10);
-   let label=(v.side>0?'▲':v.side<0?'▼':'=')+fmtDist(v.distPct);
-   x.strokeStyle=x.fillStyle;x.lineWidth=1.2;x.strokeText(label,cx,ty);
+   x.font='900 25px Arial';
+   let ty=up?Math.min(H-6,y2+34):Math.max(28,y1-12);
+   let label=(v.side>0?'▲':v.side<0?'▼':'=')+fmtCanvasDist(v.distPct);
+   x.strokeStyle='#000';x.lineWidth=4;x.strokeText(label,cx,ty);
    x.fillText(label,cx,ty);
    x.font='bold 21px Arial';
   }
