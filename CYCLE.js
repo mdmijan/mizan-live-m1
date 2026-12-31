@@ -25,7 +25,7 @@ d.innerHTML=
 '<div style="display:flex;align-items:center;gap:5px;margin:4px 0">'+
 '<div id=qbig style="flex:1;text-align:center;font-size:54px;font-weight:bold;line-height:1.1;color:#4fc3f7">MA —</div>'+
 '<div id=qtimer style="min-width:92px;text-align:center;font-size:28px;font-weight:bold;line-height:1.1;color:#ffeb3b;border:2px solid #ffeb3b;border-radius:10px;padding:5px 4px">⏱ --</div></div>'+
-'<canvas id=qcanvas width=920 height=540 style="width:100%;height:270px;background:#000;display:block"></canvas>'+
+'<canvas id=qcanvas width=1013 height=340 style="width:100%;height:225px;background:#000;display:block"></canvas>'+
 '<div id=qinfo style="display:none"></div>'+
 '<div id=qcount style="font-size:17px;line-height:1.5;margin-top:6px;color:#cfc;white-space:nowrap"></div>'+
 '<div style="display:flex;gap:3px;margin-top:4px;align-items:center"><button id=qreset>রিসেট</button><span style="flex:1"></span><button id=qcopy>রিপোর্ট কপি</button><button id=qcsv>CSV</button><button id=qjson>JSON</button></div>';
@@ -86,12 +86,8 @@ function loadDB(m,tf){
  let ck=tf+':'+m;
  if(DBS[ck])return DBS[ck];
  let db;try{db=JSON.parse(localStorage.getItem(key(m,tf)))}catch(_){}
- if(!db||typeof db!='object')db=newLog();
- ['total','greenDown','redUp'].forEach(k=>{
-  if(!db[k]||typeof db[k]!='object')db[k]=newCounter();
-  let c=db[k],d=newCounter();
-  for(let f in d)if(typeof c[f]!=typeof d[f])c[f]=d[f]});
- if(typeof db.signals!='number')db.signals=0;
+ if(!db||!db.total||!db.greenDown||!db.redUp){db=newLog();
+  try{localStorage.setItem(key(m,tf),JSON.stringify(db))}catch(_){}}
  if(!Array.isArray(db.values))db.values=[];
  if(db.skipped==null)db.skipped=0;
  if(db.mtg==null)db.mtg=0;
@@ -260,44 +256,30 @@ function drawCandles(st){
  let cv=el('qcanvas');if(!cv||!cv.getContext)return;
  let x=cv.getContext('2d'),W=cv.width,H=cv.height;
  x.fillStyle='#000';x.fillRect(0,0,W,H);
- // ১৫টা শেষ + LIVE। ক্যান্ডেল ছোট স্কেলে, মানের সংখ্যা বড়
- // bold হরফে ক্যান্ডেলের ঠিক গায়ে: ▲ মাথার ঠিক উপরে,
- // ▼ পায়ের ঠিক নিচে। পাশের লেখায় না লাগতে একটা ছেড়ে
- // একটা মাত্র সামান্য (এক লাইন) দূরে, দূরের ব্যান্ডে নয়।
+ // পুরনো কোডের আঁকার ধরন হুবহু, শুধু ১৫টা শেষ + LIVE (১৬ ঘর)।
  let vals=st.db.values.slice(-15).map(v=>({o:v.o,c:v.c,h:v.h,l:v.l,distPct:v.distPct,side:v.side}));
  vals.push({o:st.cur.open,c:st.price,h:st.cur.hi,l:st.cur.lo,distPct:st.liveMA?st.liveMA.distPct:null,side:st.liveMA?sideOf(st.liveMA):0,live:1});
  vals=vals.filter(v=>isFinite(v.o)&&isFinite(v.c));
  if(!vals.length)return;
  let hi=Math.max(...vals.map(v=>v.h??Math.max(v.o,v.c))),lo=Math.min(...vals.map(v=>v.l??Math.min(v.o,v.c)));
- let pad=(hi-lo)*0.38||hi*0.001||1;hi+=pad;lo-=pad;
- let cw=W/16,bw=cw*0.48,top=118,bot=H-118;
+ let pad=(hi-lo)*0.15||hi*0.001||1;hi+=pad;lo-=pad;
+ let cw=W/16,bw=cw*0.55,top=34,bot=H-34;
  let Y=v=>top+(hi-v)/(hi-lo)*(bot-top);
- x.textAlign='center';
- let rowUp=0,rowDn=0;
+ x.font='bold 21px Arial';x.textAlign='center';
  vals.forEach((v,i)=>{
   let cx=W-cw*(vals.length-i)+cw/2,up=v.c>=v.o,col=up?'#0c6':'#e33';
-  let yh=Y(v.h??Math.max(v.o,v.c)),yl=Y(v.l??Math.min(v.o,v.c));
   x.strokeStyle=col;x.lineWidth=3;x.beginPath();
-  x.moveTo(cx,yh);x.lineTo(cx,yl);x.stroke();
+  x.moveTo(cx,Y(v.h??Math.max(v.o,v.c)));x.lineTo(cx,Y(v.l??Math.min(v.o,v.c)));x.stroke();
   let y1=Y(Math.max(v.o,v.c)),y2=Y(Math.min(v.o,v.c));
-  x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(4,y2-y1));
+  x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(5,y2-y1));
   if(v.distPct!=null&&isFinite(v.distPct)){
-   let above=v.side>0;
-   // গায়ে লাগানো: ▲ মাথার (high) ঠিক উপরে, ▼ পায়ের (low)
-   // ঠিক নিচে। একই দিকে পাশাপাশি লেখা লাগলে একটা ছেড়ে
-   // একটা মাত্র ৩৬px (এক লাইন) সরবে, তার বেশি দূরে নয়।
-   let row=above?(rowUp++%2):(rowDn++%2);
-   let ty=above?yh-14-row*36:yl+42+row*36;
-   ty=Math.max(36,Math.min(H-14,ty));
    x.fillStyle=v.side>0?'#0f0':v.side<0?'#f66':'#ffeb3b';
-   x.font='bold 34px Arial';
-   x.lineWidth=6;x.strokeStyle='#000';
-   let txt=(v.side>0?'▲':v.side<0?'▼':'=')+fmtCanvasDist(v.distPct);
-   let tx=Math.max(70,Math.min(W-70,cx));
-   x.strokeText(txt,tx,ty);x.fillText(txt,tx,ty);
+   x.font='bold 17px Arial';
+   let ty=up?Math.min(H-6,y2+26):Math.max(24,y1-10);
+   x.fillText((v.side>0?'▲':v.side<0?'▼':'=')+fmtDist(v.distPct),cx,ty);
+   x.font='bold 21px Arial';
   }
-  if(v.live){x.fillStyle='#4fc3f7';x.font='bold 26px Arial';
-   x.fillText('LIVE',Math.min(W-44,cx),30)}
+  if(v.live){x.fillStyle='#4fc3f7';x.fillText('LIVE',cx,24)}
  });
 }
 function render(m,tf,price,st){
