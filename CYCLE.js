@@ -260,17 +260,17 @@ function drawCandles(st){
  let cv=el('qcanvas');if(!cv||!cv.getContext)return;
  let x=cv.getContext('2d'),W=cv.width,H=cv.height;
  x.fillStyle='#000';x.fillRect(0,0,W,H);
- // ১৫টা শেষ + LIVE। ক্যান্ডেল ছোট স্কেলে (মাঝের অংশে, বেশি
- // ফাঁকসহ), মানের সংখ্যা বড় bold হরফে তিন সারিতে ভাগ করে,
- // পাতলা লাইনে নিজের ক্যান্ডেলের সঙ্গে জোড়া, যাতে পড়া যায়
- // আর পাশের লেখায় না লাগে।
+ // ১৫টা শেষ + LIVE। ক্যান্ডেল ছোট স্কেলে, মানের সংখ্যা বড়
+ // bold হরফে ক্যান্ডেলের ঠিক গায়ে: ▲ মাথার ঠিক উপরে,
+ // ▼ পায়ের ঠিক নিচে। পাশের লেখায় না লাগতে একটা ছেড়ে
+ // একটা মাত্র সামান্য (এক লাইন) দূরে, দূরের ব্যান্ডে নয়।
  let vals=st.db.values.slice(-15).map(v=>({o:v.o,c:v.c,h:v.h,l:v.l,distPct:v.distPct,side:v.side}));
  vals.push({o:st.cur.open,c:st.price,h:st.cur.hi,l:st.cur.lo,distPct:st.liveMA?st.liveMA.distPct:null,side:st.liveMA?sideOf(st.liveMA):0,live:1});
  vals=vals.filter(v=>isFinite(v.o)&&isFinite(v.c));
  if(!vals.length)return;
  let hi=Math.max(...vals.map(v=>v.h??Math.max(v.o,v.c))),lo=Math.min(...vals.map(v=>v.l??Math.min(v.o,v.c)));
- let pad=(hi-lo)*0.45||hi*0.001||1;hi+=pad;lo-=pad;
- let cw=W/16,bw=cw*0.48,top=150,bot=H-150;
+ let pad=(hi-lo)*0.38||hi*0.001||1;hi+=pad;lo-=pad;
+ let cw=W/16,bw=cw*0.48,top=118,bot=H-118;
  let Y=v=>top+(hi-v)/(hi-lo)*(bot-top);
  x.textAlign='center';
  let rowUp=0,rowDn=0;
@@ -283,21 +283,21 @@ function drawCandles(st){
   x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(4,y2-y1));
   if(v.distPct!=null&&isFinite(v.distPct)){
    let above=v.side>0;
-   let row=above?(rowUp++%3):(rowDn++%3);
-   let ty=above?44+row*40:H-92+row*40;
-   let anchorY=above?yh:yl;
-   x.strokeStyle=above?'rgba(0,255,0,.45)':'rgba(255,102,102,.45)';
-   x.lineWidth=1.5;x.beginPath();
-   x.moveTo(cx,anchorY);x.lineTo(cx,above?ty+8:ty-30);x.stroke();
+   // গায়ে লাগানো: ▲ মাথার (high) ঠিক উপরে, ▼ পায়ের (low)
+   // ঠিক নিচে। একই দিকে পাশাপাশি লেখা লাগলে একটা ছেড়ে
+   // একটা মাত্র ৩৬px (এক লাইন) সরবে, তার বেশি দূরে নয়।
+   let row=above?(rowUp++%2):(rowDn++%2);
+   let ty=above?yh-14-row*36:yl+42+row*36;
+   ty=Math.max(36,Math.min(H-14,ty));
    x.fillStyle=v.side>0?'#0f0':v.side<0?'#f66':'#ffeb3b';
    x.font='bold 34px Arial';
    x.lineWidth=6;x.strokeStyle='#000';
    let txt=(v.side>0?'▲':v.side<0?'▼':'=')+fmtCanvasDist(v.distPct);
-   let tx=Math.max(66,Math.min(W-66,cx));
+   let tx=Math.max(70,Math.min(W-70,cx));
    x.strokeText(txt,tx,ty);x.fillText(txt,tx,ty);
   }
   if(v.live){x.fillStyle='#4fc3f7';x.font='bold 26px Arial';
-   x.fillText('LIVE',Math.min(W-44,cx),H-8)}
+   x.fillText('LIVE',Math.min(W-44,cx),30)}
  });
 }
 function render(m,tf,price,st){
