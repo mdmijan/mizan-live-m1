@@ -274,9 +274,11 @@ function drawCandles(st){
   x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(5,y2-y1));
   if(v.distPct!=null&&isFinite(v.distPct)){
    x.fillStyle=v.side>0?'#0f0':v.side<0?'#f66':'#ffeb3b';
-   x.font='bold 17px Arial';
+   x.font='900 17px Arial';
    let ty=up?Math.min(H-6,y2+26):Math.max(24,y1-10);
-   x.fillText((v.side>0?'▲':v.side<0?'▼':'=')+fmtDist(v.distPct),cx,ty);
+   let label=(v.side>0?'▲':v.side<0?'▼':'=')+fmtDist(v.distPct);
+   x.strokeStyle=x.fillStyle;x.lineWidth=1.2;x.strokeText(label,cx,ty);
+   x.fillText(label,cx,ty);
    x.font='bold 21px Arial';
   }
   if(v.live){x.fillStyle='#4fc3f7';x.fillText('LIVE',cx,24)}
