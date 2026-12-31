@@ -23,9 +23,9 @@ d.innerHTML=
 '<b id=qhead style="font-size:16px;white-space:nowrap;overflow:hidden">CYCLE · MA</b>'+
 '<span style="white-space:nowrap"><button id=qba>অটো</button> <button id=qb1>1m</button> <button id=qb5>5m</button> <button id=qmin>—</button></span></div>'+
 '<div style="display:flex;align-items:center;gap:5px;margin:4px 0">'+
-'<div id=qbig style="flex:1;text-align:center;font-size:46px;font-weight:bold;line-height:1.1;color:#4fc3f7">MA —</div>'+
+'<div id=qbig style="flex:1;text-align:center;font-size:54px;font-weight:bold;line-height:1.1;color:#4fc3f7">MA —</div>'+
 '<div id=qtimer style="min-width:92px;text-align:center;font-size:28px;font-weight:bold;line-height:1.1;color:#ffeb3b;border:2px solid #ffeb3b;border-radius:10px;padding:5px 4px">⏱ --</div></div>'+
-'<canvas id=qcanvas width=760 height=600 style="width:100%;height:300px;background:#000;display:block"></canvas>'+
+'<canvas id=qcanvas width=920 height=420 style="width:100%;height:210px;background:#000;display:block"></canvas>'+
 '<div id=qinfo style="display:none"></div>'+
 '<div id=qcount style="font-size:17px;line-height:1.5;margin-top:6px;color:#cfc;white-space:nowrap"></div>'+
 '<div style="display:flex;gap:3px;margin-top:4px;align-items:center"><button id=qreset>রিসেট</button><span style="flex:1"></span><button id=qcopy>রিপোর্ট কপি</button><button id=qcsv>CSV</button><button id=qjson>JSON</button></div>';
@@ -256,39 +256,33 @@ function drawCandles(st){
  let cv=el('qcanvas');if(!cv||!cv.getContext)return;
  let x=cv.getContext('2d'),W=cv.width,H=cv.height;
  x.fillStyle='#000';x.fillRect(0,0,W,H);
- // ১৫টা শেষ + LIVE: ব্রোকারের মতো বডি/উইক, পরিষ্কার ফাঁক।
+ // স্ক্রিনশটের মতো মাপ: ১৫টা শেষ + LIVE, চওড়া বডি, পাতলা
+ // উইক, মান ক্যান্ডেলের ঠিক গায়ে (▲ মাথার উপরে, ▼ পায়ের নিচে)।
  let vals=st.db.values.slice(-15).map(v=>({o:v.o,c:v.c,h:v.h,l:v.l,distPct:v.distPct,side:v.side}));
  vals.push({o:st.cur.open,c:st.price,h:st.cur.hi,l:st.cur.lo,distPct:st.liveMA?st.liveMA.distPct:null,side:st.liveMA?sideOf(st.liveMA):0,live:1});
  vals=vals.filter(v=>isFinite(v.o)&&isFinite(v.c));
  if(!vals.length)return;
  let hi=Math.max(...vals.map(v=>v.h??Math.max(v.o,v.c))),lo=Math.min(...vals.map(v=>v.l??Math.min(v.o,v.c)));
- let pad=(hi-lo)*0.08||hi*0.001||1;hi+=pad;lo-=pad;
- // উপরে-নিচে লেখার জায়গা রেখে ক্যান্ডেল আঁকা, যাতে লেখা
- // ক্যান্ডেলের গায়ে বা ক্যানভাসের বাইরে না যায়।
- let cw=W/16,bw=cw*0.76,top=118,bot=H-118,nA=0,nB=0;
+ let pad=(hi-lo)*0.10||hi*0.001||1;hi+=pad;lo-=pad;
+ let cw=W/16,bw=cw*0.72,top=64,bot=H-64;
  let Y=v=>top+(hi-v)/(hi-lo)*(bot-top);
  x.textAlign='center';
  vals.forEach((v,i)=>{
   let cx=W-cw*(vals.length-i)+cw/2,up=v.c>=v.o,col=up?'#00c853':'#ff1744';
   let vh=v.h??Math.max(v.o,v.c),vl=v.l??Math.min(v.o,v.c);
-  x.strokeStyle=col;x.lineWidth=4;x.beginPath();
+  x.strokeStyle=col;x.lineWidth=3;x.beginPath();
   x.moveTo(cx,Y(vh));x.lineTo(cx,Y(vl));x.stroke();
   let y1=Y(Math.max(v.o,v.c)),y2=Y(Math.min(v.o,v.c));
-  x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(14,y2-y1));
+  x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(10,y2-y1));
   if(v.distPct!=null&&isFinite(v.distPct)){
-   let txt=(v.side>0?'▲':v.side<0?'▼':'=')+fmtCanvasDist(v.distPct);
-   x.font='bold 26px Arial';
-   // ১৫টা ক্যান্ডেলে লেখা গায়ে না লাগতে ▲ উপরের ব্যান্ডে,
-   // ▼ নিচের ব্যান্ডে তিন সারিতে; পাতলা লাইনে নিজের ক্যান্ডেলের
-   // সঙ্গে জোড়া, তাই কোন মান কোন ক্যান্ডেলের বোঝা যায়।
-   let above=v.side>0||(v.side==0&&!up),lv=above?(nA++%3):(nB++%3);
-   let ty=above?32+lv*32:H-88+lv*32;
-   x.strokeStyle=v.side>0?'#00e676':v.side<0?'#ff5252':'#ffeb3b';
-   x.lineWidth=2;x.beginPath();x.moveTo(cx,above?Y(vh)-4:Y(vl)+4);
-   x.lineTo(cx,above?ty+8:ty-26);x.stroke()
-   // ধারের লেখা কেন্দ্র সরিয়ে নয়, বাম/ডান ঘেঁষে বসে,
-   // যাতে পাশের লেখার গায়ে না লাগে।
-   let half=(x.measureText?x.measureText(txt).width:120)/2+4,lx=cx;
+   let txt=(v.side>0?'▲+':v.side<0?'▼-':'=')+fmtCanvasDist(v.distPct);
+   x.font='bold 30px Arial';
+   // লেবেল নিজের ক্যান্ডেলের গায়ে; পাশেরটার সঙ্গে না লাগতে
+   // একটা ছেড়ে একটা একটু বেশি দূরে (দুই ধাপ)।
+   let above=v.side>0||(v.side==0&&!up),step=(i%2)*36;
+   let ty=above?Y(vh)-12-step:Y(vl)+38+step;
+   ty=Math.max(32,Math.min(H-8,ty));
+   let half=(x.measureText?x.measureText(txt).width:150)/2+4,lx=cx;
    x.textAlign=cx<half?'left':cx>W-half?'right':'center';
    if(cx<half)lx=2;else if(cx>W-half)lx=W-2;
    x.strokeStyle='#000';x.lineWidth=6;x.strokeText(txt,lx,ty);
@@ -296,9 +290,9 @@ function drawCandles(st){
    x.fillText(txt,lx,ty);x.textAlign='center';
   }
  });
- x.fillStyle='#4fc3f7';x.font='bold 28px Arial';x.textAlign='right';
- x.strokeStyle='#000';x.lineWidth=5;x.strokeText('LIVE',W-6,34);
- x.fillText('LIVE',W-6,34);x.textAlign='center';
+ x.fillStyle='#4fc3f7';x.font='bold 26px Arial';x.textAlign='right';
+ x.strokeStyle='#000';x.lineWidth=5;x.strokeText('LIVE',W-6,30);
+ x.fillText('LIVE',W-6,30);x.textAlign='center';
 }
 function render(m,tf,price,st){
  let db=st.db,cur=st.cur,ma=st.liveMA;
@@ -308,11 +302,11 @@ function render(m,tf,price,st){
  if(db.pending){
   let up=db.pending.dir>0;
   BIG.textContent=(db.pending.step==2?'MTG ':'')+(up?'UP ↑':'DOWN ↓');
-  BIG.style.fontSize=db.pending.step==2?'38px':'46px';
+  BIG.style.fontSize=db.pending.step==2?'42px':'54px';
   BIG.style.color=up?'#0f0':'#f44';
   minB.textContent=up?'↑':'↓';minB.style.fontSize='20px';minB.style.background=up?'#063':'#600';
  }else{
-  BIG.textContent='WAIT';BIG.style.fontSize='46px';BIG.style.color='#ffeb3b';
+  BIG.textContent='WAIT';BIG.style.fontSize='54px';BIG.style.color='#ffeb3b';
   minB.textContent=ma?(sideOf(ma)>0?'▲':sideOf(ma)<0?'▼':'='):'•';minB.style.fontSize='20px';
   minB.style.background='#333';
  }
