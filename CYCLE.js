@@ -1,4 +1,4 @@
-// CYCLE.js — Moving Average (SMA20) মিসম্যাচ সিগনাল, ছোট ড্যাশবোর্ড (2026-12-31)
+// CYCLE.js — Moving Average (SMA20) মিসম্যাচ সিগনাল, আগের বড় ড্যাশবোর্ড (2026-12-31)
 // প্রত্যেক ক্যান্ডেলের ভেতরে Moving Average শূন্য থেকে রিসেট; প্রতি
 // সেকেন্ডের দামকে close ধরে শুধু ওই ক্যান্ডেলের শেষ ২০ নমুনায়
 // ডিফল্ট SMA(20)। লেখার লজিক আগের মতোই: ক্লোজ MA-এর উপরে হলে
@@ -17,22 +17,22 @@
 let D=document,F=Math.floor,A=Math.max,Z=Math.min;
 ['qcycle','qcyclemin','qrsi','qrsimin','qrej','qrejmin','qopp','qoppmin','q15','q15min','qsh1','qsh1min','qsp','qtm','qspmin','qtmmin'].forEach(i=>D.getElementById(i)?.remove());
 let d=D.createElement('div');d.id='qcycle';
-d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:2px solid #4fc3f7;border-radius:10px;font:13px Arial;touch-action:none;width:92vw;max-width:360px;padding:6px;box-sizing:border-box;user-select:none;-webkit-user-select:none';
+d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:2px solid #4fc3f7;border-radius:10px;font:15px Arial;touch-action:none;width:94vw;max-width:440px;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none';
 d.innerHTML=
 '<div style="display:flex;justify-content:space-between;align-items:center;gap:3px">'+
-'<b id=qhead style="font-size:13px;white-space:nowrap;overflow:hidden">CYCLE · MA</b>'+
+'<b id=qhead style="font-size:16px;white-space:nowrap;overflow:hidden">CYCLE · MA</b>'+
 '<span style="white-space:nowrap"><button id=qba>অটো</button> <button id=qb1>1m</button> <button id=qb5>5m</button> <button id=qmin>—</button></span></div>'+
 '<div style="display:flex;align-items:center;gap:5px;margin:4px 0">'+
-'<div id=qbig style="flex:1;text-align:center;font-size:38px;font-weight:bold;line-height:1.1;color:#4fc3f7">MA —</div>'+
-'<div id=qtimer style="min-width:70px;text-align:center;font-size:22px;font-weight:bold;line-height:1.1;color:#ffeb3b;border:2px solid #ffeb3b;border-radius:8px;padding:4px 2px">⏱ --</div></div>'+
-'<canvas id=qcanvas width=680 height=400 style="width:100%;height:200px;background:#000;display:block"></canvas>'+
-'<div id=qinfo style="text-align:center;font-size:11px;line-height:1.3;color:#aaa">চালু হচ্ছে…</div>'+
-'<div id=qcount style="font-size:14px;line-height:1.5;margin-top:3px;color:#cfc;white-space:nowrap"></div>'+
+'<div id=qbig style="flex:1;text-align:center;font-size:54px;font-weight:bold;line-height:1.15;color:#4fc3f7">MA —</div>'+
+'<div id=qtimer style="min-width:96px;text-align:center;font-size:30px;font-weight:bold;line-height:1.1;color:#ffeb3b;border:2px solid #ffeb3b;border-radius:10px;padding:6px 4px">⏱ --</div></div>'+
+'<canvas id=qcanvas width=760 height=380 style="width:100%;height:190px;background:#000;display:block"></canvas>'+
+'<div id=qinfo style="display:none"></div>'+
+'<div id=qcount style="font-size:16px;line-height:1.55;margin-top:6px;color:#cfc;white-space:nowrap"></div>'+
 '<div style="display:flex;gap:3px;margin-top:4px;align-items:center"><button id=qreset>রিসেট</button><span style="flex:1"></span><button id=qcopy>রিপোর্ট কপি</button><button id=qcsv>CSV</button><button id=qjson>JSON</button></div>';
 D.body.appendChild(d);
 let el=id=>D.getElementById(id),HEAD=el('qhead'),BIG=el('qbig'),TIMER=el('qtimer'),INFO=el('qinfo'),COUNT=el('qcount'),
  BA=el('qba'),B1=el('qb1'),B5=el('qb5');
-[BA,B1,B5,el('qmin'),el('qreset'),el('qcopy'),el('qcsv'),el('qjson')].forEach(b=>{b.style.cssText='font-size:11px;padding:3px 5px;border-radius:6px;border:1px solid #888;background:#222;color:#fff'});
+[BA,B1,B5,el('qmin'),el('qreset'),el('qcopy'),el('qcsv'),el('qjson')].forEach(b=>{b.style.cssText='font-size:14px;padding:5px 8px;border-radius:6px;border:1px solid #888;background:#222;color:#fff'});
 let minB=D.createElement('div');minB.id='qcyclemin';minB.textContent='•';
 minB.style.cssText='position:fixed;top:8px;right:8px;z-index:99999;width:54px;height:54px;border-radius:50%;background:#333;color:#fff;font:bold 20px Arial;display:none;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 0 14px #4fc3f7;animation:qcyclepulse 1.2s infinite';
 let sty=D.createElement('style');sty.textContent='@keyframes qcyclepulse{0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)}}';
@@ -276,7 +276,7 @@ function drawCandles(st){
   x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(14,y2-y1));
   if(v.distPct!=null&&isFinite(v.distPct)){
    let txt=(v.side>0?'▲':v.side<0?'▼':'=')+fmtCanvasDist(v.distPct);
-   x.font='bold 25px Arial';
+   x.font='bold 30px Arial';
    // লেখা ওই ক্যান্ডেলের ঠিক গায়ে: ▲ হলে ক্যান্ডেলের মাথার
    // ঠিক উপরে, ▼ হলে পায়ের ঠিক নিচে — সারি ধরে নয়, যাতে
    // কোন মান কোন ক্যান্ডেলের বোঝা যায়।
@@ -289,7 +289,7 @@ function drawCandles(st){
    x.fillText(txt,lx,ty);
   }
  });
- x.fillStyle='#4fc3f7';x.font='bold 22px Arial';x.textAlign='right';
+ x.fillStyle='#4fc3f7';x.font='bold 26px Arial';x.textAlign='right';
  x.strokeStyle='#000';x.lineWidth=5;x.strokeText('LIVE',W-6,30);
  x.fillText('LIVE',W-6,30);x.textAlign='center';
 }
@@ -301,11 +301,11 @@ function render(m,tf,price,st){
  if(db.pending){
   let up=db.pending.dir>0;
   BIG.textContent=(db.pending.step==2?'MTG ':'')+(up?'UP ↑':'DOWN ↓');
-  BIG.style.fontSize=db.pending.step==2?'32px':'38px';
+  BIG.style.fontSize=db.pending.step==2?'42px':'54px';
   BIG.style.color=up?'#0f0':'#f44';
   minB.textContent=up?'↑':'↓';minB.style.fontSize='20px';minB.style.background=up?'#063':'#600';
  }else{
-  BIG.textContent='WAIT';BIG.style.fontSize='38px';BIG.style.color='#ffeb3b';
+  BIG.textContent='WAIT';BIG.style.fontSize='54px';BIG.style.color='#ffeb3b';
   minB.textContent=ma?(sideOf(ma)>0?'▲':sideOf(ma)<0?'▼':'='):'•';minB.style.fontSize='20px';
   minB.style.background='#333';
  }
@@ -315,7 +315,7 @@ function render(m,tf,price,st){
  TIMER.style.color=remain<=5?'#f44':'#ffeb3b';
  TIMER.style.borderColor=remain<=5?'#f44':'#ffeb3b';
  drawCandles(st);
- // ছোট ড্যাশবোর্ড: শুধু সিগনাল, টাইমার, ক্যানভাস আর সংখ্যায়
+ // আগের বড় ড্যাশবোর্ড: শুধু সিগনাল, টাইমার, ক্যানভাস আর সংখ্যায়
  // কাউন্টার/MTG টাকা। ক্রম ও ইতিহাস প্যানেলে নয়, রিপোর্টে পুরো।
  INFO.textContent=cur.full?'':'পরের পুরো ক্যান্ডেল থেকে গণনা';
  let pct=c=>c.t?Math.round(c.w/c.t*100)+'%':'—';
