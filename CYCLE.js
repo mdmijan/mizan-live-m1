@@ -256,8 +256,8 @@ function drawCandles(st){
  let cv=el('qcanvas');if(!cv||!cv.getContext)return;
  let x=cv.getContext('2d'),W=cv.width,H=cv.height;
  x.fillStyle='#000';x.fillRect(0,0,W,H);
- // ৫টা শেষ + LIVE: ব্রোকারের মতো বড় বডি/উইক, ফাঁক বেশি।
- let vals=st.db.values.slice(-5).map(v=>({o:v.o,c:v.c,h:v.h,l:v.l,distPct:v.distPct,side:v.side}));
+ // ১৫টা শেষ + LIVE: ব্রোকারের মতো বডি/উইক, পরিষ্কার ফাঁক।
+ let vals=st.db.values.slice(-15).map(v=>({o:v.o,c:v.c,h:v.h,l:v.l,distPct:v.distPct,side:v.side}));
  vals.push({o:st.cur.open,c:st.price,h:st.cur.hi,l:st.cur.lo,distPct:st.liveMA?st.liveMA.distPct:null,side:st.liveMA?sideOf(st.liveMA):0,live:1});
  vals=vals.filter(v=>isFinite(v.o)&&isFinite(v.c));
  if(!vals.length)return;
@@ -265,29 +265,35 @@ function drawCandles(st){
  let pad=(hi-lo)*0.08||hi*0.001||1;hi+=pad;lo-=pad;
  // উপরে-নিচে লেখার জায়গা রেখে ক্যান্ডেল আঁকা, যাতে লেখা
  // ক্যান্ডেলের গায়ে বা ক্যানভাসের বাইরে না যায়।
- let cw=W/6,bw=cw*0.52,top=84,bot=H-84;
+ let cw=W/16,bw=cw*0.58,top=124,bot=H-124,nA=0,nB=0;
  let Y=v=>top+(hi-v)/(hi-lo)*(bot-top);
  x.textAlign='center';
  vals.forEach((v,i)=>{
-  let cx=cw*i+cw/2,up=v.c>=v.o,col=up?'#00c853':'#ff1744';
+  let cx=W-cw*(vals.length-i)+cw/2,up=v.c>=v.o,col=up?'#00c853':'#ff1744';
   let vh=v.h??Math.max(v.o,v.c),vl=v.l??Math.min(v.o,v.c);
-  x.strokeStyle=col;x.lineWidth=6;x.beginPath();
+  x.strokeStyle=col;x.lineWidth=4;x.beginPath();
   x.moveTo(cx,Y(vh));x.lineTo(cx,Y(vl));x.stroke();
   let y1=Y(Math.max(v.o,v.c)),y2=Y(Math.min(v.o,v.c));
-  x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(20,y2-y1));
+  x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(14,y2-y1));
   if(v.distPct!=null&&isFinite(v.distPct)){
    let txt=(v.side>0?'▲':v.side<0?'▼':'=')+fmtCanvasDist(v.distPct);
-   x.font='bold 32px Arial';
-   // লেখা ওই ক্যান্ডেলের ঠিক গায়ে: ▲ হলে ক্যান্ডেলের মাথার
-   // ঠিক উপরে, ▼ হলে পায়ের ঠিক নিচে — সারি ধরে নয়, যাতে
-   // কোন মান কোন ক্যান্ডেলের বোঝা যায়।
-   let ty=v.side>0?Y(vh)-16:v.side<0?Y(vl)+42:(up?Y(vl)+42:Y(vh)-16);
-   ty=Math.max(36,Math.min(H-14,ty));
-   let half=(x.measureText?x.measureText(txt).width:120)/2+4;
-   let lx=Math.max(half,Math.min(W-half,cx));
+   x.font='bold 26px Arial';
+   // ১৫টা ক্যান্ডেলে লেখা গায়ে না লাগতে ▲ উপরের ব্যান্ডে,
+   // ▼ নিচের ব্যান্ডে তিন সারিতে; পাতলা লাইনে নিজের ক্যান্ডেলের
+   // সঙ্গে জোড়া, তাই কোন মান কোন ক্যান্ডেলের বোঝা যায়।
+   let above=v.side>0||(v.side==0&&!up),lv=above?(nA++%3):(nB++%3);
+   let ty=above?34+lv*34:H-96+lv*34;
+   x.strokeStyle=v.side>0?'#00e676':v.side<0?'#ff5252':'#ffeb3b';
+   x.lineWidth=2;x.beginPath();x.moveTo(cx,above?Y(vh)-4:Y(vl)+4);
+   x.lineTo(cx,above?ty+8:ty-26);x.stroke()
+   // ধারের লেখা কেন্দ্র সরিয়ে নয়, বাম/ডান ঘেঁষে বসে,
+   // যাতে পাশের লেখার গায়ে না লাগে।
+   let half=(x.measureText?x.measureText(txt).width:120)/2+4,lx=cx;
+   x.textAlign=cx<half?'left':cx>W-half?'right':'center';
+   if(cx<half)lx=2;else if(cx>W-half)lx=W-2;
    x.strokeStyle='#000';x.lineWidth=6;x.strokeText(txt,lx,ty);
    x.fillStyle=v.side>0?'#00e676':v.side<0?'#ff5252':'#ffeb3b';
-   x.fillText(txt,lx,ty);
+   x.fillText(txt,lx,ty);x.textAlign='center';
   }
  });
  x.fillStyle='#4fc3f7';x.font='bold 28px Arial';x.textAlign='right';
