@@ -1,6 +1,6 @@
 // MIZAN.js — Epic স্টাইল পাওয়ার প্যানেল (2027-01-01)
 // ছবির মতো: প্রত্যেক ক্যান্ডেলে টিক সংখ্যা x10000 লেখা —
-// সবুজ ক্যান্ডেলে উপরে সবুজ (49 টিক = 490000.00), লাল
+// সবুজ ক্যান্ডেলে উপরে সবুজ (49 টিক = 490K, 117 টিক = 1.17M), লাল
 // ক্যান্ডেলে নিচে লাল। লাইভ দেখা ক্যান্ডেলের টিক আসল গোনা
 // (প্রতি আলাদা quote আপডেট ১ টিক, আধা সেকেন্ড যাচাইয়ে মাঝের
 // টিক মিস হতে পারে); আগের ইতিহাসের ক্যান্ডেলে sampled পয়েন্ট
@@ -30,7 +30,7 @@ d.innerHTML=
 '<div style="display:flex;align-items:center;gap:5px;margin:4px 0">'+
 '<div id=qepbig style="flex:1;text-align:center;font-size:54px;font-weight:bold;line-height:1.1;color:#4fc3f7">WAIT</div>'+
 '<div id=qeptimer style="min-width:92px;text-align:center;font-size:28px;font-weight:bold;line-height:1.1;color:#ffeb3b;border:2px solid #ffeb3b;border-radius:10px;padding:5px 4px">⏱ --</div></div>'+
-'<canvas id=qepcanvas width=1013 height=400 style="width:100%;height:260px;background:#000;display:block"></canvas>'+
+'<canvas id=qepcanvas width=1013 height=520 style="width:100%;height:300px;background:#000;display:block"></canvas>'+
 '<div id=qepicnfo style="display:none"></div>'+
 '<div id=qepcount style="font-size:17px;line-height:1.5;margin-top:6px;color:#cfc;white-space:nowrap"></div>'+
 '<div style="display:flex;gap:3px;margin-top:4px;align-items:center"><button id=qepreset>রিসেট</button><span style="flex:1"></span><button id=qepcopy>রিপোর্ট কপি</button><button id=qepcsv>CSV</button><button id=qepjson>JSON</button></div>';
@@ -81,7 +81,10 @@ function sideName(side){return side>0?'রিবনের উপরে ▲':side
 function fmtDMA(v){if(v==null||!isFinite(v))return '—';let r=Math.round(v*1000)/1000;return (r>0?'+':'')+r.toFixed(3)+'%'}
  // ক্যানভাসের লেখা: সংখ্যা নয়, শুধু ক্রস হয়েছে কি না আর
  // কোন দিকে ক্রস হয়েছে।
-function fmtTicks(t){return t==null?'':(t*10000).toFixed(2)}
+function fmtTicks(t){if(t==null)return '';let v=t*10000;
+ if(v>=1000000)return (v/1000000).toFixed(2).replace(/\.?0+$/,'')+'M';
+ if(v>=1000)return Math.round(v/1000)+'K';
+ return String(v)}
 function newLog(){return{total:newCounter(),greenDown:newCounter(),redUp:newCounter(),signals:0,mtg:0,pending:null,last:null,values:[],skipped:0}}
 function loadDB(m,tf){
  let ck=tf+':'+m;
@@ -260,17 +263,17 @@ function drawCandles(st){
  if(!vals.length)return;
  let hi=Math.max(...vals.map(v=>v.h??Math.max(v.o,v.c))),lo=Math.min(...vals.map(v=>v.l??Math.min(v.o,v.c)));
  let pad=(hi-lo)*0.18||hi*0.001||1;hi+=pad;lo-=pad;
- let cw=W/16,bw=cw*0.55,top=44,bot=H-44;
+ let cw=W/16,bw=cw*0.55,top=82,bot=H-82;
  let Y=v=>top+(hi-v)/(hi-lo)*(bot-top);
  let cxOf=i=>W-cw*(vals.length-i)+cw/2;
  // সাপোর্ট / রেজিস্ট্যান্স: শেষ ১৫ ক্যান্ডেলের সর্বোচ্চ হাই ও সর্বনিম্ন লো
  if(disp.length){
   let res=Math.max(...disp.map(c=>c.h)),sup=Math.min(...disp.map(c=>c.l));
-  x.lineWidth=3;x.textAlign='left';x.font='bold 19px Arial';
+  x.lineWidth=3;x.textAlign='left';x.font='bold 24px Arial';
   x.strokeStyle='#e33';x.beginPath();x.moveTo(0,Y(res));x.lineTo(W,Y(res));x.stroke();
-  x.fillStyle='#f66';x.fillText('রেজিস্ট্যান্স '+fmtP(res),8,Math.max(22,Y(res)-8));
+  x.fillStyle='#f66';x.fillText('রেজিস্ট্যান্স '+fmtP(res),8,Math.max(28,Y(res)-10));
   x.strokeStyle='#0c6';x.beginPath();x.moveTo(0,Y(sup));x.lineTo(W,Y(sup));x.stroke();
-  x.fillStyle='#0f0';x.fillText('সাপোর্ট '+fmtP(sup),8,Math.min(H-8,Y(sup)+26));
+  x.fillStyle='#0f0';x.fillText('সাপোর্ট '+fmtP(sup),8,Math.min(H-10,Y(sup)+32));
  }
  // MA রিবন: SMA 5,8,11,14,17,20 ক্যান্ডেল ক্লোজে
  let closes=hist.map(c=>c.c).concat([st.price]);
@@ -293,14 +296,20 @@ function drawCandles(st){
   let y1=Y(Math.max(v.o,v.c)),y2=Y(Math.min(v.o,v.c));
   x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(5,y2-y1));
   if(v.ticks!=null){
-   x.font='900 17px Arial';
-   x.fillStyle=v.sampled?'#8a8':col;
-   let ty=up?Math.max(24,Y(v.h??v.c)-10):Math.min(H-8,Y(v.l??v.c)+30);
-   let label=fmtTicks(v.ticks);
-   x.strokeStyle='#000';x.lineWidth=4;x.strokeText(label,cx,ty);
+   // মানের সংখ্যা বড় ও extra-bold, পেছনে কালো ছায়া-বাক্স;
+   // পাশাপাশি ক্যান্ডেলের লেখা যাতে গায়ে না লাগে, একটা করে
+   // বাদ দিয়ে লেখা এক ধাপ উপরে/নিচে সরানো (stagger)।
+   x.font='900 40px "Arial Narrow",Arial,sans-serif';
+   let label=fmtTicks(v.ticks),off=(i%2)*46;
+   let ty=up?Math.max(42,Y(v.h??v.c)-18-off):Math.min(H-12,Y(v.l??v.c)+52+off);
+   let tw=x.measureText(label).width;
+   x.fillStyle='rgba(0,0,0,0.78)';
+   x.fillRect(cx-tw/2-5,ty-37,tw+10,46);
+   x.fillStyle=v.sampled?'#9c9':col;
+   x.strokeStyle='#000';x.lineWidth=7;x.strokeText(label,cx,ty);
    x.fillText(label,cx,ty);
   }
-  if(v.live){x.fillStyle='#4fc3f7';x.font='bold 21px Arial';x.fillText('LIVE',cx,24)}
+  if(v.live){x.fillStyle='#4fc3f7';x.font='bold 26px Arial';x.fillText('LIVE',cx,32)}
  });
 }
 function render(m,tf,price,st){
@@ -389,7 +398,7 @@ function report(){
  let tf=TF,db=loadDB(SYM,tf),cur=CURC[tf];
  return 'Epic পাওয়ার রিপোর্ট · '+new Date().toLocaleString()+
  '\nপেয়ার: '+SYM+' · timeframe: '+(tf==300?'5m':'1m')+
- '\nনিয়ম: প্রত্যেক ক্যান্ডেলে টিক সংখ্যা x10000 (49 টিক = 490000.00), সবুজে উপরে সবুজ, লালে নিচে লাল; লাইভ দেখা ক্যান্ডেলের টিক আসল গোনা, আগের ইতিহাসের ক্যান্ডেলে sampled পয়েন্ট সংখ্যা ধূসর রঙে, আসল টিক নয়, আসল লট/ভলিউম নয়। MA রিবন SMA 5,8,11,14,17,20; সাপোর্ট/রেজিস্ট্যান্স শেষ ১৫ ক্যান্ডেলের সর্বনিম্ন লো/সর্বোচ্চ হাই। সিগনাল মিসম্যাচে: সবুজ ক্যান্ডেল SMA20 রিবনের নিচে বন্ধ ▼ → পরের UP; লাল ক্যান্ডেল রিবনের উপরে বন্ধ ▲ → পরের DOWN; মিলে গেলে WAIT। হারলে 1-step MTG (স্টেক ২), MTG চলাকালে উল্টো সিগনাল নয়। জয়/হার ট্রেডের ক্যান্ডেলের রঙে, doji বাদ। শুধু সিগনাল, অটো ট্রেড নয়।'+
+ '\nনিয়ম: প্রত্যেক ক্যান্ডেলে টিক সংখ্যা x10000 ছোট ফরম্যাটে (49 টিক = 490K, 117 টিক = 1.17M), সবুজে উপরে সবুজ, লালে নিচে লাল; লাইভ দেখা ক্যান্ডেলের টিক আসল গোনা, আগের ইতিহাসের ক্যান্ডেলে sampled পয়েন্ট সংখ্যা ধূসর রঙে, আসল টিক নয়, আসল লট/ভলিউম নয়। MA রিবন SMA 5,8,11,14,17,20; সাপোর্ট/রেজিস্ট্যান্স শেষ ১৫ ক্যান্ডেলের সর্বনিম্ন লো/সর্বোচ্চ হাই। সিগনাল মিসম্যাচে: সবুজ ক্যান্ডেল SMA20 রিবনের নিচে বন্ধ ▼ → পরের UP; লাল ক্যান্ডেল রিবনের উপরে বন্ধ ▲ → পরের DOWN; মিলে গেলে WAIT। হারলে 1-step MTG (স্টেক ২), MTG চলাকালে উল্টো সিগনাল নয়। জয়/হার ট্রেডের ক্যান্ডেলের রঙে, doji বাদ। শুধু সিগনাল, অটো ট্রেড নয়।'+
  '\nএখন: বয়স '+(cur?F(NOW-cur.ct):'—')+'সে · শেষ হতে '+(cur?Math.max(0,Math.ceil(tf-(NOW-cur.ct))):'—')+'সে'+
  (db.pending?' · সিগনাল '+(db.pending.step==2?'MTG ':'')+(db.pending.dir>0?'UP ↑':'DOWN ↓')+' ধাপ '+db.pending.step+'/2 আগের ক্যান্ডেল '+colName(db.pending.col)+' '+sideName(db.pending.side):' · সিগনাল নেই (WAIT)')+
  '\nশেষ ক্যান্ডেলের রঙ: '+(LASTCOL[tf].map(colName).join(' · ')||'—')+
