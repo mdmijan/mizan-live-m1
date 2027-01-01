@@ -1,45 +1,47 @@
-// MIZAN.js — CCI (20) রিসেট মিসম্যাচ সিগনাল, বড় ড্যাশবোর্ডে ক্যান্ডেল-প্রধান (2027-01-01)
-// প্রত্যেক ক্যান্ডেলের ভেতরে CCI শূন্য থেকে রিসেট; আগের ক্যান্ডেলের
+// MIZAN.js — MACD Histogram (12,26,9) রিসেট মিসম্যাচ সিগনাল, বড় ড্যাশবোর্ডে ক্যান্ডেল-প্রধান (2027-01-01)
+// প্রত্যেক ক্যান্ডেলের ভেতরে MACD শূন্য থেকে রিসেট; আগের ক্যান্ডেলের
 // নমুনা মেশে না। প্রতি সেকেন্ডের দামকে নমুনা ধরে শুধু ওই ক্যান্ডেলের
-// শেষ ২০ নমুনায় SMA(20) ও গড় বিচ্যুতি (mean deviation):
-// CCI = (শেষ দাম − SMA20) ÷ (0.015 × গড় বিচ্যুতি)।
-// CCI ধনাত্মক হলে ▲ সবুজ, ঋণাত্মক হলে ▼ লাল, শূন্য হলে = নিরপেক্ষ।
-// মান ক্যান্ডেলের গায়ে বড় করে যেমন ▲145 মানে CCI +145,
-// ▼132 মানে CCI -132। সিগনাল শুধু মিসম্যাচে: সবুজ ক্যান্ডেলে ▼
-// লাল লেখা → পরের ক্যান্ডেল UP; লাল ক্যান্ডেলে ▲ সবুজ লেখা →
-// পরের ক্যান্ডেল DOWN। মিলে গেলে বা = হলে WAIT।
+// নমুনায় EMA(12) ও EMA(26) (ক্যান্ডেলের প্রথম নমুনা থেকে শুরু);
+// MACD লাইন = EMA12 − EMA26, সিগনাল লাইন = MACD লাইনের EMA(9),
+// হিস্টোগ্রাম = MACD লাইন − সিগনাল লাইন। অন্তত ৩৫ নমুনা লাগবে।
+// হিস্টোগ্রাম ধনাত্মক হলে ▲ সবুজ, ঋণাত্মক হলে ▼ লাল, শূন্য হলে
+// = নিরপেক্ষ। মান ছোট সংখ্যায়: হিস্টোগ্রাম ÷ দাম × ১০,০০,০০০,
+// যেমন ▲65 মানে হিস্টোগ্রাম দামের +0.0065%, ▼40 মানে -0.0040%।
+// সিগনাল শুধু মিসম্যাচে: সবুজ ক্যান্ডেলে ▼ লাল লেখা → পরের
+// ক্যান্ডেল UP; লাল ক্যান্ডেলে ▲ সবুজ লেখা → পরের ক্যান্ডেল
+// DOWN। মিলে গেলে বা = হলে WAIT।
 // হারলে পরের ক্যান্ডেলে একই দিকে 1-step MTG (স্টেক ২), MTG
 // চলাকালে উল্টো নতুন সিগনাল নয়। দুই ধরন আলাদা কাউন্টারে, সঙ্গে
 // মোট; প্রথম চেষ্টা, ধাপে জয়, ক্রম, ফ্ল্যাট ও MTG টাকা @90%।
-// ফ্রেশ লগ qcci-mismatch:<pair> (5m আলাদা), পেয়ার অনুযায়ী
+// ফ্রেশ লগ qmacd-mismatch:<pair> (5m আলাদা), পেয়ার অনুযায়ী
 // সংরক্ষিত। এইটা MIZAN.js-এ বসালে CCI প্যানেল বদলে যাবে
-// (তার কাউন্ট নিজের লগে থাকবে, install-bodywick.html থেকে ফেরত
+// (তার কাউন্ট নিজের লগে থাকবে, install-cci.html থেকে ফেরত
 // বসানো যাবে); CYCLE.js-এর MA প্যানেল আলাদা থাকবে। কালেক্টর
 // q15data চলবে। ভাইব্রেশন নেই, অটো ট্রেড নয়। ডেমো টেস্ট,
 // প্রমাণিত নয়, লক্ষ্য প্রতি কাউন্টারে ২০০ সিগনাল।
 (()=>{try{
 let D=document,F=Math.floor,A=Math.max,Z=Math.min;
-['qcci','qccimin'].forEach(i=>D.getElementById(i)?.remove());
-let d=D.createElement('div');d.id='qcci';
+['qmacd','qmacdmin'].forEach(i=>D.getElementById(i)?.remove());
+let d=D.createElement('div');d.id='qmacd';
 d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:2px solid #4fc3f7;border-radius:10px;font:15px Arial;touch-action:none;width:98vw;max-width:480px;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none';
 d.innerHTML=
 '<div style="display:flex;justify-content:space-between;align-items:center;gap:3px">'+
-'<b id=qcchead style="font-size:16px;white-space:nowrap;overflow:hidden">MIZAN · CCI</b>'+
-'<span style="white-space:nowrap"><button id=qccba>অটো</button> <button id=qccb1>1m</button> <button id=qccb5>5m</button> <button id=qccmin>—</button></span></div>'+
+'<b id=qmchead style="font-size:16px;white-space:nowrap;overflow:hidden">MIZAN · MACD</b>'+
+'<span style="white-space:nowrap"><button id=qmcba>অটো</button> <button id=qmcb1>1m</button> <button id=qmcb5>5m</button> <button id=qmcmin>—</button></span></div>'+
 '<div style="display:flex;align-items:center;gap:5px;margin:4px 0">'+
-'<div id=qccbig style="flex:1;text-align:center;font-size:54px;font-weight:bold;line-height:1.1;color:#4fc3f7">CCI —</div>'+
-'<div id=qcctimer style="min-width:92px;text-align:center;font-size:28px;font-weight:bold;line-height:1.1;color:#ffeb3b;border:2px solid #ffeb3b;border-radius:10px;padding:5px 4px">⏱ --</div></div>'+
-'<canvas id=qcccanvas width=1013 height=340 style="width:100%;height:225px;background:#000;display:block"></canvas>'+
-'<div id=qccinfo style="display:none"></div>'+
-'<div id=qcccount style="font-size:17px;line-height:1.5;margin-top:6px;color:#cfc;white-space:nowrap"></div>'+
-'<div style="display:flex;gap:3px;margin-top:4px;align-items:center"><button id=qccreset>রিসেট</button><span style="flex:1"></span><button id=qcccopy>রিপোর্ট কপি</button><button id=qcccsv>CSV</button><button id=qccjson>JSON</button></div>';
+'<div id=qmcbig style="flex:1;text-align:center;font-size:54px;font-weight:bold;line-height:1.1;color:#4fc3f7">MACD —</div>'+
+'<div id=qmctimer style="min-width:92px;text-align:center;font-size:28px;font-weight:bold;line-height:1.1;color:#ffeb3b;border:2px solid #ffeb3b;border-radius:10px;padding:5px 4px">⏱ --</div></div>'+
+'<canvas id=qmccanvas width=1013 height=340 style="width:100%;height:225px;background:#000;display:block"></canvas>'+
+'<div id=qmacdnfo style="display:none"></div>'+
+'<div id=qmccount style="font-size:17px;line-height:1.5;margin-top:6px;color:#cfc;white-space:nowrap"></div>'+
+'<div style="display:flex;gap:3px;margin-top:4px;align-items:center"><button id=qmcreset>রিসেট</button><span style="flex:1"></span><button id=qmccopy>রিপোর্ট কপি</button><button id=qmccsv>CSV</button><button id=qmcjson>JSON</button></div>';
 D.body.appendChild(d);
-let el=id=>D.getElementById(id),HEAD=el('qcchead'),BIG=el('qccbig'),TIMER=el('qcctimer'),INFO=el('qccinfo'),COUNT=el('qcccount'),
- BA=el('qccba'),B1=el('qccb1'),B5=el('qccb5');
-[BA,B1,B5,el('qccmin'),el('qccreset'),el('qcccopy'),el('qcccsv'),el('qccjson')].forEach(b=>{b.style.cssText='font-size:14px;padding:5px 8px;border-radius:6px;border:1px solid #888;background:#222;color:#fff'});
-let minB=D.createElement('div');minB.id='qccimin';minB.textContent='•';
-minB.style.cssText='position:fixed;top:8px;right:8px;z-index:99999;width:54px;height:54px;border-radius:50%;background:#333;color:#fff;font:bold 20px Arial;display:none;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 0 14px #4fc3f7;animation:qccipulse 1.2s infinite';
-let sty=D.createElement('style');sty.textContent='@keyframes qccipulse{0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)}}';
+let el=id=>D.getElementById(id),HEAD=el('qmchead'),BIG=el('qmcbig'),TIMER=el('qmctimer'),INFO=el('qmacdnfo'),COUNT=el('qmccount'),
+ BA=el('qmcba'),B1=el('qmcb1'),B5=el('qmcb5');
+[BA,B1,B5,el('qmcmin'),el('qmcreset'),el('qmccopy'),el('qmccsv'),el('qmcjson')].forEach(b=>{b.style.cssText='font-size:14px;padding:5px 8px;border-radius:6px;border:1px solid #888;background:#222;color:#fff'});
+let minB=D.createElement('div');minB.id='qmacdmin';minB.textContent='•';
+minB.style.cssText='position:fixed;top:8px;right:8px;z-index:99999;width:54px;height:54px;border-radius:50%;background:#333;color:#fff;font:bold 20px Arial;display:none;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 0 14px #4fc3f7;animation:qmacdpulse 1.2s infinite';
+let sty=D.createElement('style');sty.textContent='@keyframes qmacdpulse{0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)}}';
 D.head.appendChild(sty);D.body.appendChild(minB);
 
 let S=null,Y='',PF=0,MAN=0,TF=60,SYM='',NOW=0,LASTA=0,REALQ=0,K='';
@@ -74,13 +76,13 @@ function fmtTimer(sec){sec=Math.max(0,Math.ceil(sec));
  if(sec>=60)return '⏱ '+F(sec/60)+':'+String(sec%60).padStart(2,'0');
  return '⏱ '+sec+'সে'}
 function fc(c){return 'জয় '+c.w+' · হার '+(c.t-c.w)+' · মোট '+c.t+(c.t?' ('+Math.round(c.w/c.t*100)+'%)':'')}
-function key(m,tf){return (tf==300?'qcci-mismatch-5m:':'qcci-mismatch:')+m}
+function key(m,tf){return (tf==300?'qmacd-mismatch-5m:':'qmacd-mismatch:')+m}
 function sideOf(ind){return ind?ind.side:0}
-function sideName(side){return side>0?'CCI ধনাত্মক ▲':side<0?'CCI ঋণাত্মক ▼':'CCI শূন্য ='}
-function fmtCCI(v){return v==null||!isFinite(v)?'—':(v>0?'+':'')+Math.round(v)}
- // ক্যানভাসের লেখা: তীরই চিহ্ন বোঝায়, সংখ্যা CCI-এর পরম মান,
- // যেমন ▲145 মানে +145, ▼132 মানে -132, শূন্য হলে =0।
-function fmtCanvasCCI(v){return v==null||!isFinite(v)?'—':String(Math.abs(Math.round(v)))}
+function sideName(side){return side>0?'MACD হিস্টোগ্রাম ধনাত্মক ▲':side<0?'MACD হিস্টোগ্রাম ঋণাত্মক ▼':'MACD হিস্টোগ্রাম শূন্য ='}
+function fmtMACD(v){return v==null||!isFinite(v)?'—':(v>0?'+':'')+Math.round(v)}
+ // ক্যানভাসের লেখা: তীরই চিহ্ন বোঝায়, সংখ্যা হিস্টোগ্রামের পরম মান,
+ // যেমন ▲65 মানে +0.0065%, ▼40 মানে -0.0040%, শূন্য হলে =0।
+function fmtCanvasMACD(v){return v==null||!isFinite(v)?'—':String(Math.abs(Math.round(v)))}
 function newLog(){return{total:newCounter(),greenDown:newCounter(),redUp:newCounter(),signals:0,mtg:0,pending:null,last:null,values:[],skipped:0}}
 function loadDB(m,tf){
  let ck=tf+':'+m;
@@ -130,26 +132,30 @@ function candlesFrom(points,tf){let by={};
   if(t<c.ot){c.ot=t;c.o=v} if(t>=c.ct2){c.ct2=t;c.c=v}
   if(v>c.h)c.h=v; if(v<c.l)c.l=v});
  return by}
-// CCI(20) রিসেট: শুধু ওই ক্যান্ডেলের প্রতি সেকেন্ডের দাম-নমুনা।
-// শেষ ২০ নমুনার SMA ও গড় বিচ্যুতি দিয়ে
-// CCI=(শেষ দাম-SMA)/(0.015*গড় বিচ্যুতি)। গড় বিচ্যুতি শূন্য
-// (দাম একদম স্থির) হলে CCI 0, তীর =। অন্তত ২০ নমুনা লাগবে।
-function cciValue(samples,close){
+// MACD Histogram (12,26,9) রিসেট: শুধু ওই ক্যান্ডেলের প্রতি
+// সেকেন্ডের দাম-নমুনা। EMA ক্যান্ডেলের প্রথম নমুনা থেকে শুরু;
+// MACD লাইন=EMA12-EMA26, সিগনাল=MACD লাইনের EMA9,
+// হিস্টোগ্রাম=MACD-সিগনাল। মান=হিস্টোগ্রাম/দাম*1000000, যেমন
+// ▲65 মানে +0.0065%, ▼40 মানে -0.0040%। অন্তত ৩৫ নমুনা লাগবে,
+// তার আগে মান দেখাবে না।
+function emaSeries(a,p){let k=2/(p+1),e=a[0],out=[e];
+ for(let i=1;i<a.length;i++){e=a[i]*k+e*(1-k);out.push(e)}return out}
+function macdValue(samples,close){
  let a=sampleList(samples);
  if(close!=null&&isFinite(close)&&a.length)a=a.slice(0,-1).concat([close]);
- if(a.length<20)return null;
- a=a.slice(-20);
- let sma=0;for(let v of a)sma+=v;sma/=20;
- let md=0;for(let v of a)md+=Math.abs(v-sma);md/=20;
- let price=a[a.length-1];
- let value=md>0?(price-sma)/(0.015*md):0;
- if(!isFinite(value))return null;
+ if(a.length<35)return null;
+ let e12=emaSeries(a,12),e26=emaSeries(a,26);
+ let macd=a.map((_,i)=>e12[i]-e26[i]);
+ let sig=emaSeries(macd,9);
+ let m=macd[macd.length-1],s=sig[sig.length-1],hist=m-s,price=a[a.length-1];
+ if(!isFinite(hist)||price<=0)return null;
+ let value=hist/price*1000000;
  let side=value>0?1:value<0?-1:0;
- return{value:value,sma:sma,md:md,side:side,price:price}}
+ return{value:value,macd:m,signal:s,hist:hist,side:side,price:price}}
 function sampleList(samples){return (samples||[]).filter(v=>v!=null&&isFinite(v))}
-function intraCCI(cur,close){
+function intraMACD(cur,close){
  if(!cur)return null;
- return cciValue(cur.samples,close)}
+ return macdValue(cur.samples,close)}
 function sortedCandles(by,uptoCt){
  return Object.values(by).filter(c=>c.time<uptoCt).sort((a,b)=>a.time-b.time)}
 function processTF(m,tf,estNow,price,points){
@@ -173,19 +179,19 @@ function processTF(m,tf,estNow,price,points){
     let ve=db.values.find(x=>x.ct==p.ct);if(ve&&p.step==1)ve.nextCol=closeCol;
     if(closeCol==0){ // doji: বাদ, সাইকেল বাতিল
      db.total.excl++;if(db[p.kind])db[p.kind].excl++;
-     db.last={ct:p.ct,cci:p.cci,side:p.side,col:p.col,
+     db.last={ct:p.ct,hist:p.hist,side:p.side,col:p.col,
       dir:p.dir,kind:p.kind,step:p.step,nextCol:closeCol};
      db.pending=null;
     }else if(closeCol==p.dir){ // জয়, যে ধাপেই হোক
      addCycle(db.total,p.step);addCycle(db[p.kind],p.step);
-     db.last={ct:p.ct,cci:p.cci,side:p.side,col:p.col,
+     db.last={ct:p.ct,hist:p.hist,side:p.side,col:p.col,
       dir:p.dir,kind:p.kind,step:p.step,nextCol:closeCol};
      db.pending=null;
     }else if(p.step==1){ // হার → MTG একই দিকে পরের ক্যান্ডেলে
      p.step=2;p.tradeCt=cur.ct+tf;db.mtg++;suppressNew=true;
     }else{ // MTG-ও হার, সাইকেল শেষ
      addCycle(db.total,0);addCycle(db[p.kind],0);
-     db.last={ct:p.ct,cci:p.cci,side:p.side,col:p.col,
+     db.last={ct:p.ct,hist:p.hist,side:p.side,col:p.col,
       dir:p.dir,kind:p.kind,step:p.step,nextCol:closeCol};
      db.pending=null;
     }
@@ -193,18 +199,18 @@ function processTF(m,tf,estNow,price,points){
    }else if(db.pending&&db.pending.tradeCt<cur.ct){
     db.pending=null;saveDB(m,tf); // ফাঁক পড়েছে, বাতিল
    }
-   // এই শেষ হওয়া ক্যান্ডেল নতুন সিগনাল দেবে কি না: চূড়ান্ত CCI
+   // এই শেষ হওয়া ক্যান্ডেল নতুন সিগনাল দেবে কি না: চূড়ান্ত MACD হিস্টোগ্রাম
    // শুধু এই ক্যান্ডেলের সেকেন্ড-নমুনা দিয়ে (▲ ধনাত্মক / ▼ ঋণাত্মক),
    // সিগনাল শুধু মিসম্যাচে।
    if(cur.full){
-    let n=sampleList(cur.samples).length,ind=intraCCI(cur,close);
+    let n=sampleList(cur.samples).length,ind=intraMACD(cur,close);
     if(ind!=null&&n>=Math.ceil(tf*0.8)){
      let side=sideOf(ind);
-     db.values.push({ct:cur.ct,cci:ind.value,sma:ind.sma,md:ind.md,side:side,
+     db.values.push({ct:cur.ct,hist:ind.value,macd:ind.macd,signal:ind.signal,side:side,
       col:closeCol,nextCol:null,samples:n,o:cur.open,c:close,h:cur.hi,l:cur.lo});
      if(db.values.length>200)db.values=db.values.slice(-200);
      let mm=suppressNew?null:mismatchKind(closeCol,side);
-     if(mm){db.pending={ct:cur.ct,tradeCt:cur.ct+tf,cci:ind.value,sma:ind.sma,md:ind.md,
+     if(mm){db.pending={ct:cur.ct,tradeCt:cur.ct+tf,hist:ind.value,macd:ind.macd,signal:ind.signal,
        side:side,col:closeCol,dir:mm.dir,
        kind:mm.kind,step:1,samples:n};db.signals++}
      saveDB(m,tf);
@@ -223,11 +229,11 @@ function processTF(m,tf,estNow,price,points){
   // প্রতি সেকেন্ডে একটা নমুনা: ওই সেকেন্ডে শেষ দেখা দামটাই থাকে
   cur.samples[Z(tf-1,A(0,F(age)))]=price;
  }
- // লাইভ CCI: শুধু চলতি ক্যান্ডেলের সেকেন্ড-নমুনা
- let liveCCI=cur.full?intraCCI(cur):null;
+ // লাইভ MACD হিস্টোগ্রাম: শুধু চলতি ক্যান্ডেলের সেকেন্ড-নমুনা
+ let liveMACD=cur.full?intraMACD(cur):null;
  let sampleCount=sampleList(cur.samples).length;
  let lastMAs=db.values.slice(-10).reverse();
- return{cur:cur,age:age,col:col,db:db,now:estNow,liveCCI:liveCCI,price:price,
+ return{cur:cur,age:age,col:col,db:db,now:estNow,liveMACD:liveMACD,price:price,
   lastMAs:lastMAs,sampleCount:sampleCount};
 }
 function parseTF(v){if(v==null)return 0;
@@ -257,12 +263,12 @@ function G(){let r=D.querySelector('#graph');if(!r)return;
       if(v?.getState)return v}}}}}}
 function E(msg){BIG.textContent=msg;BIG.style.color='#f66';INFO.textContent='ডাটা পাওয়া যাচ্ছে না, Quotex চার্ট খোলা আছে কি না দেখো'}
 function drawCandles(st){
- let cv=el('qcccanvas');if(!cv||!cv.getContext)return;
+ let cv=el('qmccanvas');if(!cv||!cv.getContext)return;
  let x=cv.getContext('2d'),W=cv.width,H=cv.height;
  x.fillStyle='#000';x.fillRect(0,0,W,H);
  // পুরনো কোডের আঁকার ধরন হুবহু, শুধু ১৫টা শেষ + LIVE (১৬ ঘর)।
- let vals=st.db.values.slice(-15).map(v=>({o:v.o,c:v.c,h:v.h,l:v.l,cci:v.cci,side:v.side}));
- vals.push({o:st.cur.open,c:st.price,h:st.cur.hi,l:st.cur.lo,cci:st.liveCCI?st.liveCCI.value:null,side:st.liveCCI?sideOf(st.liveCCI):0,live:1});
+ let vals=st.db.values.slice(-15).map(v=>({o:v.o,c:v.c,h:v.h,l:v.l,hist:v.hist,side:v.side}));
+ vals.push({o:st.cur.open,c:st.price,h:st.cur.hi,l:st.cur.lo,hist:st.liveMACD?st.liveMACD.value:null,side:st.liveMACD?sideOf(st.liveMACD):0,live:1});
  vals=vals.filter(v=>isFinite(v.o)&&isFinite(v.c));
  if(!vals.length)return;
  let hi=Math.max(...vals.map(v=>v.h??Math.max(v.o,v.c))),lo=Math.min(...vals.map(v=>v.l??Math.min(v.o,v.c)));
@@ -276,11 +282,11 @@ function drawCandles(st){
   x.moveTo(cx,Y(v.h??Math.max(v.o,v.c)));x.lineTo(cx,Y(v.l??Math.min(v.o,v.c)));x.stroke();
   let y1=Y(Math.max(v.o,v.c)),y2=Y(Math.min(v.o,v.c));
   x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(5,y2-y1));
-  if(v.cci!=null&&isFinite(v.cci)){
+  if(v.hist!=null&&isFinite(v.hist)){
    x.fillStyle=v.side>0?'#0f0':v.side<0?'#f66':'#ffeb3b';
    x.font='900 25px Arial';
    let ty=up?Math.min(H-6,y2+34):Math.max(28,y1-12);
-   let label=(v.side>0?'▲':v.side<0?'▼':'=')+fmtCanvasCCI(v.cci);
+   let label=(v.side>0?'▲':v.side<0?'▼':'=')+fmtCanvasMACD(v.hist);
    x.strokeStyle='#000';x.lineWidth=4;x.strokeText(label,cx,ty);
    x.fillText(label,cx,ty);
    x.font='bold 21px Arial';
@@ -289,8 +295,8 @@ function drawCandles(st){
  });
 }
 function render(m,tf,price,st){
- let db=st.db,cur=st.cur,ind=st.liveCCI;
- HEAD.textContent=m+' · CCI '+(tf==300?'5m':'1m');
+ let db=st.db,cur=st.cur,ind=st.liveMACD;
+ HEAD.textContent=m+' · MACD '+(tf==300?'5m':'1m');
  [BA,B1,B5].forEach((b,i)=>{let on=(i==0&&!MAN)||(i==1&&MAN==60)||(i==2&&MAN==300);
   b.style.background=on?'lime':'#222';b.style.color=on?'#000':'#fff'});
  if(db.pending){
@@ -347,8 +353,8 @@ function U(){try{
  processQuote(m,a,price,h);
 }catch(e){E('ভুল: '+e.message)}}
 BA.onclick=()=>{MAN=0;U()};B1.onclick=()=>{MAN=60;TF=60;U()};B5.onclick=()=>{MAN=300;TF=300;U()};
-el('qccreset').onclick=()=>{
- if(!confirm('এই পেয়ার ও timeframe-এর CCI হিসাব মুছে ফ্রেশ শুরু হবে। ডাটা কালেক্টর মুছবে না। নিশ্চিত?'))return;
+el('qmcreset').onclick=()=>{
+ if(!confirm('এই পেয়ার ও timeframe-এর MACD হিসাব মুছে ফ্রেশ শুরু হবে। ডাটা কালেক্টর মুছবে না। নিশ্চিত?'))return;
  DBS[TF+':'+SYM]=newLog();saveDB(SYM,TF);
  if(CURC[TF])CURC[TF].full=0;
  U()};
@@ -361,14 +367,14 @@ function line(name,c){
  (c.excl?' · বাদ '+c.excl:'')}
 function report(){
  let tf=TF,db=loadDB(SYM,tf),cur=CURC[tf];
- return 'CCI রিপোর্ট · '+new Date().toLocaleString()+
+ return 'MACD Histogram রিপোর্ট · '+new Date().toLocaleString()+
  '\nপেয়ার: '+SYM+' · timeframe: '+(tf==300?'5m':'1m')+
- '\nনিয়ম: প্রত্যেক ক্যান্ডেলের ভেতরে CCI(20) শূন্য থেকে রিসেট, আগের ক্যান্ডেলের নমুনা মেশে না। প্রতি সেকেন্ডের দামকে নমুনা ধরে শুধু ওই ক্যান্ডেলের শেষ ২০ নমুনায় SMA(20) ও গড় বিচ্যুতি; CCI=(শেষ দাম-SMA20)/(0.015×গড় বিচ্যুতি)। CCI ধনাত্মক হলে ▲ সবুজ, ঋণাত্মক হলে ▼ লাল, শূন্য হলে = নিরপেক্ষ; মান ক্যান্ডেলের গায়ে বড় করে প্রিন্ট (▲145 মানে +145, ▼132 মানে -132)। সিগনাল শুধু মিসম্যাচে: সবুজ ক্যান্ডেলে ▼ → পরের UP; লাল ক্যান্ডেলে ▲ → পরের DOWN; মিলে গেলে বা = হলে WAIT। হারলে পরের ক্যান্ডেলে একই দিকে 1-step MTG (স্টেক ২), MTG চলাকালে উল্টো নতুন সিগনাল নয়। জয়/হার ট্রেডের ক্যান্ডেলের রঙে, doji বাদ। সিগনাল ক্যান্ডেল পুরো দেখা ও অন্তত 80% নমুনা থাকলেই গোনে। শুধু সিগনাল, অটো ট্রেড নয়।'+
+ '\nনিয়ম: প্রত্যেক ক্যান্ডেলের ভেতরে MACD Histogram (12,26,9) শূন্য থেকে রিসেট, আগের ক্যান্ডেলের নমুনা মেশে না। প্রতি সেকেন্ডের দামকে নমুনা ধরে শুধু ওই ক্যান্ডেলের নমুনায় EMA(12) ও EMA(26) (ক্যান্ডেলের প্রথম নমুনা থেকে শুরু); MACD লাইন=EMA12-EMA26, সিগনাল লাইন=MACD লাইনের EMA(9), হিস্টোগ্রাম=MACD লাইন-সিগনাল লাইন। অন্তত ৩৫ নমুনা লাগবে। হিস্টোগ্রাম ধনাত্মক হলে ▲ সবুজ, ঋণাত্মক হলে ▼ লাল, শূন্য হলে = নিরপেক্ষ; মান ছোট সংখ্যায় ক্যান্ডেলের গায়ে প্রিন্ট (▲65 মানে হিস্টোগ্রাম দামের +0.0065%, ▼40 মানে -0.0040%)। সিগনাল শুধু মিসম্যাচে: সবুজ ক্যান্ডেলে ▼ → পরের UP; লাল ক্যান্ডেলে ▲ → পরের DOWN; মিলে গেলে বা = হলে WAIT। হারলে পরের ক্যান্ডেলে একই দিকে 1-step MTG (স্টেক ২), MTG চলাকালে উল্টো নতুন সিগনাল নয়। জয়/হার ট্রেডের ক্যান্ডেলের রঙে, doji বাদ। সিগনাল ক্যান্ডেল পুরো দেখা ও অন্তত 80% নমুনা থাকলেই গোনে। শুধু সিগনাল, অটো ট্রেড নয়।'+
  '\nএখন: বয়স '+(cur?F(NOW-cur.ct):'—')+'সে · শেষ হতে '+(cur?Math.max(0,Math.ceil(tf-(NOW-cur.ct))):'—')+'সে'+
- (db.pending?' · সিগনাল '+(db.pending.step==2?'MTG ':'')+(db.pending.dir>0?'UP ↑':'DOWN ↓')+' ধাপ '+db.pending.step+'/2 আগের ক্যান্ডেল '+colName(db.pending.col)+' '+sideName(db.pending.side)+' মান '+fmtCCI(db.pending.cci):' · সিগনাল নেই (WAIT)')+
+ (db.pending?' · সিগনাল '+(db.pending.step==2?'MTG ':'')+(db.pending.dir>0?'UP ↑':'DOWN ↓')+' ধাপ '+db.pending.step+'/2 আগের ক্যান্ডেল '+colName(db.pending.col)+' '+sideName(db.pending.side)+' মান '+fmtMACD(db.pending.hist):' · সিগনাল নেই (WAIT)')+
  '\nশেষ ক্যান্ডেলের রঙ: '+(LASTCOL[tf].map(colName).join(' · ')||'—')+
  '\nমোট সিগনাল '+db.signals+' · MTG '+db.mtg+(db.skipped?' · নমুনা কমে বাদ '+db.skipped:'')+
- '\nশেষ ক্যান্ডেলের CCI → পরের ক্যান্ডেল: '+(db.values.slice(-10).map(x=>colName(x.col)+' '+(x.side>0?'▲ ধনাত্মক ':x.side<0?'▼ ঋণাত্মক ':'= শূন্য ')+fmtCCI(x.cci)+'→'+(x.nextCol==null?'বাকি':colName(x.nextCol))).join(' · ')||'—')+
+ '\nশেষ ক্যান্ডেলের MACD হিস্টোগ্রাম → পরের ক্যান্ডেল: '+(db.values.slice(-10).map(x=>colName(x.col)+' '+(x.side>0?'▲ ধনাত্মক ':x.side<0?'▼ ঋণাত্মক ':'= শূন্য ')+fmtMACD(x.hist)+'→'+(x.nextCol==null?'বাকি':colName(x.nextCol))).join(' · ')||'—')+
  '\n'+line('১) সব মিসম্যাচ',db.total)+
  '\n'+line('২) সবুজ ক্যান্ডেল ▼ → UP',db.greenDown)+
  '\n'+line('৩) লাল ক্যান্ডেল ▲ → DOWN',db.redUp)+
@@ -379,9 +385,9 @@ async function copyText(txt,btn,label){
  catch(_){let ta=D.createElement('textarea');ta.value=txt;D.body.appendChild(ta);
   ta.select();try{D.execCommand('copy')}catch(__){}ta.remove()}
  btn.textContent='কপি হয়েছে ✓';setTimeout(()=>btn.textContent=label,1500)}
-el('qcccopy').onclick=()=>copyText(report(),el('qcccopy'),'রিপোর্ট কপি');
-el('qcccsv').onclick=()=>copyText(exportCSV(SYM),el('qcccsv'),'CSV');
-el('qccjson').onclick=()=>copyText(exportJSON(SYM),el('qccjson'),'JSON');
+el('qmccopy').onclick=()=>copyText(report(),el('qmccopy'),'রিপোর্ট কপি');
+el('qmccsv').onclick=()=>copyText(exportCSV(SYM),el('qmccsv'),'CSV');
+el('qmcjson').onclick=()=>copyText(exportJSON(SYM),el('qmcjson'),'JSON');
 function clampPanel(x,y,w,h){
  return{x:A(-w+60,Z(innerWidth-60,x)),y:A(-h+46,Z(innerHeight-46,y))}}
 function makeDrag(elm,onTap){
@@ -398,17 +404,17 @@ function makeDrag(elm,onTap){
   if(!moved)return;
   let r=elm.getBoundingClientRect(),p=clampPanel(ox+dx,oy+dy,r.width,r.height);
   elm.style.left=p.x+'px';elm.style.top=p.y+'px';elm.style.right='auto';
-  try{localStorage.setItem('qccipos:'+elm.id,JSON.stringify(p))}catch(_){}});
+  try{localStorage.setItem('qmacdpos:'+elm.id,JSON.stringify(p))}catch(_){}});
  elm.addEventListener('pointerup',()=>{drag=0;if(!moved&&onTap)onTap()});
  elm.addEventListener('pointercancel',()=>{drag=0});
- try{let p=JSON.parse(localStorage.getItem('qccipos:'+elm.id));
+ try{let p=JSON.parse(localStorage.getItem('qmacdpos:'+elm.id));
   if(p){elm.style.left=p.x+'px';elm.style.top=p.y+'px';elm.style.right='auto'}}catch(_){}}
 makeDrag(d,null);
 makeDrag(minB,()=>{minB.style.display='none';d.style.display='block'});
-el('qccmin').onclick=()=>{d.style.display='none';minB.style.display='flex'};
-window.__qcci={processQuote,report,money1,clampPanel,cciValue,intraCCI,sideOf,sideName,fmtCCI,fmtCanvasCCI,drawCandles,sampleList,mismatchKind,fmtTimer,addCycle,newCounter,
+el('qmcmin').onclick=()=>{d.style.display='none';minB.style.display='flex'};
+window.__qmacd={processQuote,report,money1,clampPanel,macdValue,intraMACD,sideOf,sideName,fmtMACD,fmtCanvasMACD,drawCandles,sampleList,mismatchKind,fmtTimer,addCycle,newCounter,
  getData:m=>loadData(m),exportCSV,exportJSON,
  getDB:(m,tf)=>loadDB(m,tf),setTF:tf=>{TF=tf;MAN=tf},
  getCur:tf=>CURC[tf]};
 U();setInterval(U,500);
-}catch(e){try{let x=document.createElement('div');x.id='qcci';x.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#300;color:#fff;border:2px solid red;border-radius:10px;font:16px Arial;width:94vw;max-width:440px;padding:12px;box-sizing:border-box';x.textContent='CCI প্যানেল এরর: '+e.message;document.body.appendChild(x)}catch(_){alert('CCI: '+e.message)}}})();
+}catch(e){try{let x=document.createElement('div');x.id='qmacd';x.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#300;color:#fff;border:2px solid red;border-radius:10px;font:16px Arial;width:94vw;max-width:440px;padding:12px;box-sizing:border-box';x.textContent='MACD প্যানেল এরর: '+e.message;document.body.appendChild(x)}catch(_){alert('MACD: '+e.message)}}})();
