@@ -1,50 +1,46 @@
-// MIZAN.js — ডাবল MA ক্রস (SMA5 × SMA20) রিসেট মিসম্যাচ সিগনাল, বড় ড্যাশবোর্ডে ক্যান্ডেল-প্রধান (2027-01-01)
-// একই ক্যান্ডেলের ভেতরে দুই পিরিয়ডের MA: দ্রুত SMA(5) আর
-// ধীর SMA(20), দুটোই শূন্য থেকে রিসেট; আগের ক্যান্ডেলের নমুনা
-// মেশে না। প্রতি সেকেন্ডের দাম নমুনা; ক্রস ধরা শুরু ধীর MA পূর্ণ
-// ২০ নমুনা হওয়ার পর থেকে, আর ক্রসের পর দূরত্ব অন্তত 0.003%
-// না হলে ক্রস গোনা হয় না। দ্রুত MA ধীর MA-কে নিচ থেকে উপরে ক্রস করলে
-// ▲ সবুজ (উপরের দিকে ক্রস), উপর থেকে নিচে ক্রস করলে ▼ লাল
-// (নিচের দিকে ক্রস)। ক্যান্ডেলে একাধিক ক্রস হলে শেষ ক্রসের
-// দিকই দেখাবে; ক্রস না হলে = নিরপেক্ষ। প্রত্যেক ক্যান্ডেলের
-// গায়ে সংখ্যা নয়, শুধু ক্রসের অবস্থা লেখা থাকবে: উপরে ক্রস
-// হলে ▲ক্রস, নিচে ক্রস হলে ▼ক্রস, ক্রস না হলে ✕নেই।
-// অন্তত ২০ নমুনা লাগবে।
-// সিগনাল শুধু মিসম্যাচে: সবুজ ক্যান্ডেলে ▼ লাল লেখা
-// → পরের ক্যান্ডেল UP; লাল ক্যান্ডেলে ▲ সবুজ লেখা → পরের
-// ক্যান্ডেল DOWN। মিলে গেলে বা = হলে WAIT।
-// হারলে পরের ক্যান্ডেলে একই দিকে 1-step MTG (স্টেক ২), MTG
-// চলাকালে উল্টো নতুন সিগনাল নয়। দুই ধরন আলাদা কাউন্টারে, সঙ্গে
-// মোট; প্রথম চেষ্টা, ধাপে জয়, ক্রম, ফ্ল্যাট ও MTG টাকা @90%।
-// ফ্রেশ লগ qdoublema2-mismatch:<pair> (ক্রসের নিয়ম বদলেছে বলে নতুন লগ, আগের হিসাবের সঙ্গে মিশবে না) (5m আলাদা), পেয়ার অনুযায়ী
-// সংরক্ষিত। এইটা MIZAN.js-এ বসালে অনলাইনের টিকের ছন্দ প্যানেল
-// বদলে যাবে (তার কাউন্ট নিজের লগে থাকবে, install-rhythm.html
-// থেকে ফেরত বসানো যাবে); CYCLE.js-এর MA প্যানেল আলাদা থাকবে।
+// MIZAN.js — Epic স্টাইল পাওয়ার প্যানেল (2027-01-01)
+// ছবির মতো: প্রত্যেক ক্যান্ডেলে টিক সংখ্যা x10000 লেখা —
+// সবুজ ক্যান্ডেলে উপরে সবুজ (49 টিক = 490000.00), লাল
+// ক্যান্ডেলে নিচে লাল। লাইভ দেখা ক্যান্ডেলের টিক আসল গোনা
+// (প্রতি আলাদা quote আপডেট ১ টিক, আধা সেকেন্ড যাচাইয়ে মাঝের
+// টিক মিস হতে পারে); আগের ইতিহাসের ক্যান্ডেলে sampled পয়েন্ট
+// সংখ্যা x10000 ধূসর রঙে, আসল টিক নয়। এটা আসল লট/ভলিউম নয়।
+// সঙ্গে MA রিবন (SMA 5,8,11,14,17,20 ক্যান্ডেল ক্লোজে) আর
+// শেষ ১৫ ক্যান্ডেলের সাপোর্ট (সবুজ) / রেজিস্ট্যান্স (লাল) লাইন।
+// সিগনাল মিসম্যাচে: সবুজ ক্যান্ডেল রিবনের (SMA20) নিচে বন্ধ
+// ▼ -> পরের UP; লাল ক্যান্ডেল রিবনের উপরে বন্ধ ▲ -> পরের
+// DOWN; মিলে গেলে WAIT। হারলে 1-step MTG, MTG চলাকালে উল্টো
+// সিগনাল নয়। মোট/সবুজ▼/লাল▲ কাউন্টার, প্রথম চেষ্টা, ক্রম,
+// ফ্ল্যাট ও MTG টাকা @90% রিপোর্টে। ফ্রেশ লগ
+// qepic-mismatch:<pair> (5m আলাদা), পেয়ার অনুযায়ী সংরক্ষিত।
+// MIZAN.js-এ বসালে অনলাইনের ডাবল MA প্যানেল বদলে যাবে (তার
+// কাউন্ট নিজের লগে থাকবে, install-doublema.html থেকে ফেরত
+// বসানো যাবে); CYCLE.js-এর MA আলাদা থাকবে।
 // কালেক্টর q15data চলবে। ভাইব্রেশন নেই, অটো ট্রেড নয়। ডেমো
 // টেস্ট, প্রমাণিত নয়, লক্ষ্য প্রতি কাউন্টারে ২০০ সিগনাল।
 (()=>{try{
 let D=document,F=Math.floor,A=Math.max,Z=Math.min;
-['qdma','qdmamin'].forEach(i=>D.getElementById(i)?.remove());
-let d=D.createElement('div');d.id='qdma';
+['qepic','qepicmin'].forEach(i=>D.getElementById(i)?.remove());
+let d=D.createElement('div');d.id='qepic';
 d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:2px solid #4fc3f7;border-radius:10px;font:15px Arial;touch-action:none;width:98vw;max-width:480px;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none';
 d.innerHTML=
 '<div style="display:flex;justify-content:space-between;align-items:center;gap:3px">'+
-'<b id=qdmhead style="font-size:16px;white-space:nowrap;overflow:hidden">MIZAN · ডাবল MA</b>'+
-'<span style="white-space:nowrap"><button id=qdmba>অটো</button> <button id=qdmb1>1m</button> <button id=qdmb5>5m</button> <button id=qdmmin>—</button></span></div>'+
+'<b id=qephead style="font-size:16px;white-space:nowrap;overflow:hidden">MIZAN · Epic পাওয়ার</b>'+
+'<span style="white-space:nowrap"><button id=qepba>অটো</button> <button id=qepb1>1m</button> <button id=qepb5>5m</button> <button id=qepmin>—</button></span></div>'+
 '<div style="display:flex;align-items:center;gap:5px;margin:4px 0">'+
-'<div id=qdmbig style="flex:1;text-align:center;font-size:54px;font-weight:bold;line-height:1.1;color:#4fc3f7">ক্রস —</div>'+
-'<div id=qdmtimer style="min-width:92px;text-align:center;font-size:28px;font-weight:bold;line-height:1.1;color:#ffeb3b;border:2px solid #ffeb3b;border-radius:10px;padding:5px 4px">⏱ --</div></div>'+
-'<canvas id=qdmcanvas width=1013 height=340 style="width:100%;height:225px;background:#000;display:block"></canvas>'+
-'<div id=qdmanfo style="display:none"></div>'+
-'<div id=qdmcount style="font-size:17px;line-height:1.5;margin-top:6px;color:#cfc;white-space:nowrap"></div>'+
-'<div style="display:flex;gap:3px;margin-top:4px;align-items:center"><button id=qdmreset>রিসেট</button><span style="flex:1"></span><button id=qdmcopy>রিপোর্ট কপি</button><button id=qdmcsv>CSV</button><button id=qdmjson>JSON</button></div>';
+'<div id=qepbig style="flex:1;text-align:center;font-size:54px;font-weight:bold;line-height:1.1;color:#4fc3f7">WAIT</div>'+
+'<div id=qeptimer style="min-width:92px;text-align:center;font-size:28px;font-weight:bold;line-height:1.1;color:#ffeb3b;border:2px solid #ffeb3b;border-radius:10px;padding:5px 4px">⏱ --</div></div>'+
+'<canvas id=qepcanvas width=1013 height=400 style="width:100%;height:260px;background:#000;display:block"></canvas>'+
+'<div id=qepicnfo style="display:none"></div>'+
+'<div id=qepcount style="font-size:17px;line-height:1.5;margin-top:6px;color:#cfc;white-space:nowrap"></div>'+
+'<div style="display:flex;gap:3px;margin-top:4px;align-items:center"><button id=qepreset>রিসেট</button><span style="flex:1"></span><button id=qepcopy>রিপোর্ট কপি</button><button id=qepcsv>CSV</button><button id=qepjson>JSON</button></div>';
 D.body.appendChild(d);
-let el=id=>D.getElementById(id),HEAD=el('qdmhead'),BIG=el('qdmbig'),TIMER=el('qdmtimer'),INFO=el('qdmanfo'),COUNT=el('qdmcount'),
- BA=el('qdmba'),B1=el('qdmb1'),B5=el('qdmb5');
-[BA,B1,B5,el('qdmmin'),el('qdmreset'),el('qdmcopy'),el('qdmcsv'),el('qdmjson')].forEach(b=>{b.style.cssText='font-size:14px;padding:5px 8px;border-radius:6px;border:1px solid #888;background:#222;color:#fff'});
-let minB=D.createElement('div');minB.id='qdmamin';minB.textContent='•';
-minB.style.cssText='position:fixed;top:8px;right:8px;z-index:99999;width:54px;height:54px;border-radius:50%;background:#333;color:#fff;font:bold 20px Arial;display:none;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 0 14px #4fc3f7;animation:qdmapulse 1.2s infinite';
-let sty=D.createElement('style');sty.textContent='@keyframes qdmapulse{0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)}}';
+let el=id=>D.getElementById(id),HEAD=el('qephead'),BIG=el('qepbig'),TIMER=el('qeptimer'),INFO=el('qepicnfo'),COUNT=el('qepcount'),
+ BA=el('qepba'),B1=el('qepb1'),B5=el('qepb5');
+[BA,B1,B5,el('qepmin'),el('qepreset'),el('qepcopy'),el('qepcsv'),el('qepjson')].forEach(b=>{b.style.cssText='font-size:14px;padding:5px 8px;border-radius:6px;border:1px solid #888;background:#222;color:#fff'});
+let minB=D.createElement('div');minB.id='qepicmin';minB.textContent='•';
+minB.style.cssText='position:fixed;top:8px;right:8px;z-index:99999;width:54px;height:54px;border-radius:50%;background:#333;color:#fff;font:bold 20px Arial;display:none;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 0 14px #4fc3f7;animation:qepicpulse 1.2s infinite';
+let sty=D.createElement('style');sty.textContent='@keyframes qepicpulse{0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)}}';
 D.head.appendChild(sty);D.body.appendChild(minB);
 
 let S=null,Y='',PF=0,MAN=0,TF=60,SYM='',NOW=0,LASTA=0,REALQ=0,K='';
@@ -79,13 +75,13 @@ function fmtTimer(sec){sec=Math.max(0,Math.ceil(sec));
  if(sec>=60)return '⏱ '+F(sec/60)+':'+String(sec%60).padStart(2,'0');
  return '⏱ '+sec+'সে'}
 function fc(c){return 'জয় '+c.w+' · হার '+(c.t-c.w)+' · মোট '+c.t+(c.t?' ('+Math.round(c.w/c.t*100)+'%)':'')}
-function key(m,tf){return (tf==300?'qdoublema2-mismatch-5m:':'qdoublema2-mismatch:')+m}
+function key(m,tf){return (tf==300?'qepic-mismatch-5m:':'qepic-mismatch:')+m}
 function sideOf(ind){return ind?ind.side:0}
-function sideName(side){return side>0?'উপরের দিকে ক্রস ▲':side<0?'নিচের দিকে ক্রস ▼':'ক্রস হয়নি ='}
+function sideName(side){return side>0?'রিবনের উপরে ▲':side<0?'রিবনের নিচে ▼':'রিবনে ='}
 function fmtDMA(v){if(v==null||!isFinite(v))return '—';let r=Math.round(v*1000)/1000;return (r>0?'+':'')+r.toFixed(3)+'%'}
  // ক্যানভাসের লেখা: সংখ্যা নয়, শুধু ক্রস হয়েছে কি না আর
  // কোন দিকে ক্রস হয়েছে।
-function fmtCanvasDMA(side){return side>0?'▲ক্রস':side<0?'▼ক্রস':'✕নেই'}
+function fmtTicks(t){return t==null?'':(t*10000).toFixed(2)}
 function newLog(){return{total:newCounter(),greenDown:newCounter(),redUp:newCounter(),signals:0,mtg:0,pending:null,last:null,values:[],skipped:0}}
 function loadDB(m,tf){
  let ck=tf+':'+m;
@@ -131,47 +127,22 @@ function exportJSON(m){return JSON.stringify(loadData(m),null,1)}
 function candlesFrom(points,tf){let by={};
  points.forEach(p=>{let t=p.time>1e11?p.time/1000:+p.time,v=+p.value;
   if(!isFinite(t+v)||v<=0)return;
-  let kk=F(t/tf)*tf,c=by[kk]||(by[kk]={time:kk,o:v,c:v,h:v,l:v,ot:t,ct2:t});
+  let kk=F(t/tf)*tf,c=by[kk]||(by[kk]={time:kk,o:v,c:v,h:v,l:v,ot:t,ct2:t,n:0});c.n++;
   if(t<c.ot){c.ot=t;c.o=v} if(t>=c.ct2){c.ct2=t;c.c=v}
   if(v>c.h)c.h=v; if(v<c.l)c.l=v});
  return by}
-// ডাবল MA ক্রস (SMA5 × SMA20) রিসেট: শুধু ওই ক্যান্ডেলের প্রতি
-// সেকেন্ডের দাম-নমুনা। ক্রস ধরা শুরু শুধু ধীর MA পূর্ণ ২০ নমুনা
-// হওয়ার পর থেকে (i>=19); তার আগের আংশিক গড়ে ক্রস গোনা হয়
-// না — আগের সংস্করণে ওই কারণেই প্রায় প্রত্যেক ক্যান্ডেলে ক্রস
-// দেখাত। পূর্ণ হওয়ার মুহূর্তে দ্রুত উপরে/নিচে থাকাটা শুধু
-// শুরুর অবস্থা, ক্রস নয়। তারপর দ্রুত ধীরকে নিচ→উপরে ক্রস
-// করে দূরত্ব অন্তত 0.003% (ছোট সংখ্যায় 3) হলে side=+1,
-// উপর→নিচে ক্রস করে দূরত্ব অন্তত 0.003% হলে side=-1; এর
-// কম দূরত্বের ছোট নড়াচড়া ক্রস নয়। ক্রস না হলে side=0।
-// একাধিক ক্রসে শেষটা। মান=(দ্রুত−ধীর)/ধীর×100 (%);
-// অন্তত ২০ নমুনা লাগবে।
-function dmaValue(samples,close){
- let a=sampleList(samples);
- if(close!=null&&isFinite(close)&&a.length)a=a.slice(0,-1).concat([close]);
- if(a.length<20)return null;
- let cross=0,crossAt=-1,state=0,fast=null,slow=null;
- for(let i=19;i<a.length;i++){
-  let f=0,sl=0;
-  for(let j=i-4;j<=i;j++)f+=a[j];f/=5;
-  for(let j=i-19;j<=i;j++)sl+=a[j];sl/=20;
-  fast=f;slow=sl;
-  let gapPct=(f-sl)/sl*100;
-  if(state==0){
-   if(gapPct>=0.003)state=1;else if(gapPct<=-0.003)state=-1;
-  }else if(state<0&&gapPct>=0.003){cross=1;crossAt=i;state=1}
-  else if(state>0&&gapPct<=-0.003){cross=-1;crossAt=i;state=-1}
- }
- if(!isFinite(fast+slow)||slow<=0)return null;
- let distPct=(fast-slow)/slow*100;
- return{value:distPct,fast:fast,slow:slow,side:cross,crossAt:crossAt,price:a[a.length-1]}}
+// Epic রিবনের দিক: ক্লোজ SMA20 (আগের ১৯ ক্যান্ডেল ক্লোজ +
+// এই ক্লোজ) উপরে ▲, নিচে ▼। অন্তত ২০ ক্যান্ডেল লাগবে।
+function epicInd(by,ct,price){
+ let cs=sortedCandles(by,ct).slice(-19).map(c=>c.c);
+ if(cs.length<19||!isFinite(price))return null;
+ let a=cs.concat([price]),sma=a.reduce((x,y)=>x+y,0)/20;
+ if(!(sma>0))return null;
+ return{value:(price-sma)/sma*100,side:sign(price-sma),sma:sma}}
 function sampleList(samples){return (samples||[]).filter(v=>v!=null&&isFinite(v))}
-function intraDMA(cur,close){
- if(!cur)return null;
- return dmaValue(cur.samples,close)}
 function sortedCandles(by,uptoCt){
  return Object.values(by).filter(c=>c.time<uptoCt).sort((a,b)=>a.time-b.time)}
-function processTF(m,tf,estNow,price,points){
+function processTF(m,tf,estNow,price,points,tickKey){
  let ct=F(estNow/tf)*tf,age=estNow-ct,db=loadDB(m,tf);
  // পেয়ার বদলে/রিলোডে ফিরে ট্রেডের ক্যান্ডেল পেরিয়ে গেলে পুরনো
  // সিগনাল দেখানো/গোনা হবে না।
@@ -216,14 +187,14 @@ function processTF(m,tf,estNow,price,points){
    // শুধু এই ক্যান্ডেলের সেকেন্ড-নমুনা দিয়ে (▲ ধনাত্মক / ▼ ঋণাত্মক),
    // সিগনাল শুধু মিসম্যাচে।
    if(cur.full){
-    let n=sampleList(cur.samples).length,ind=intraDMA(cur,close);
+    let n=sampleList(cur.samples).length,ind=epicInd(by,cur.ct,close);
     if(ind!=null&&n>=Math.ceil(tf*0.8)){
      let side=sideOf(ind);
-     db.values.push({ct:cur.ct,distPct:ind.value,fast:ind.fast,slow:ind.slow,crossAt:ind.crossAt,side:side,
+     db.values.push({ct:cur.ct,distPct:ind.value,sma:ind.sma,ticks:cur.ticks||0,side:side,
       col:closeCol,nextCol:null,samples:n,o:cur.open,c:close,h:cur.hi,l:cur.lo});
      if(db.values.length>200)db.values=db.values.slice(-200);
      let mm=suppressNew?null:mismatchKind(closeCol,side);
-     if(mm){db.pending={ct:cur.ct,tradeCt:cur.ct+tf,distPct:ind.value,fast:ind.fast,slow:ind.slow,crossAt:ind.crossAt,
+     if(mm){db.pending={ct:cur.ct,tradeCt:cur.ct+tf,distPct:ind.value,sma:ind.sma,ticks:cur.ticks||0,
        side:side,col:closeCol,dir:mm.dir,
        kind:mm.kind,step:1,samples:n};db.signals++}
      saveDB(m,tf);
@@ -232,8 +203,9 @@ function processTF(m,tf,estNow,price,points){
   }
   let c=by[ct],open=c?c.o:price;
   let full=ct>=(SESS[tf]||0)&&age<=tf*0.1;
-  cur=CURC[tf]={ct:ct,open:open,hi:price,lo:price,full:full,lastPrice:price,sec:Array(60).fill(''),samples:Array(tf).fill(null)};
+  cur=CURC[tf]={ct:ct,open:open,hi:price,lo:price,full:full,lastPrice:price,ticks:0,lastTick:'',sec:Array(60).fill(''),samples:Array(tf).fill(null)};
  }
+ if(tickKey&&cur.lastTick!==tickKey){cur.lastTick=tickKey;cur.ticks=(cur.ticks||0)+1}
  cur.lastPrice=price;if(price>cur.hi)cur.hi=price;if(price<cur.lo)cur.lo=price;
  let col=sign(price-cur.open);
  if(cur.full){
@@ -243,11 +215,11 @@ function processTF(m,tf,estNow,price,points){
   cur.samples[Z(tf-1,A(0,F(age)))]=price;
  }
  // লাইভ ডাবল MA: শুধু চলতি ক্যান্ডেলের সেকেন্ড-নমুনা
- let liveDMA=cur.full?intraDMA(cur):null;
+ let liveDMA=epicInd(by,ct,price);
  let sampleCount=sampleList(cur.samples).length;
  let lastMAs=db.values.slice(-10).reverse();
  return{cur:cur,age:age,col:col,db:db,now:estNow,liveDMA:liveDMA,price:price,
-  lastMAs:lastMAs,sampleCount:sampleCount};
+  lastMAs:lastMAs,sampleCount:sampleCount,histAll:sortedCandles(by,ct).slice(-40)};
 }
 function parseTF(v){if(v==null)return 0;
  if(typeof v=='number'){if(v==60||v==1)return 60;if(v==300||v==5)return 300;return 0}
@@ -276,40 +248,64 @@ function G(){let r=D.querySelector('#graph');if(!r)return;
       if(v?.getState)return v}}}}}}
 function E(msg){BIG.textContent=msg;BIG.style.color='#f66';INFO.textContent='ডাটা পাওয়া যাচ্ছে না, Quotex চার্ট খোলা আছে কি না দেখো'}
 function drawCandles(st){
- let cv=el('qdmcanvas');if(!cv||!cv.getContext)return;
+ let cv=el('qepcanvas');if(!cv||!cv.getContext)return;
  let x=cv.getContext('2d'),W=cv.width,H=cv.height;
  x.fillStyle='#000';x.fillRect(0,0,W,H);
- // পুরনো কোডের আঁকার ধরন হুবহু, শুধু ১৫টা শেষ + LIVE (১৬ ঘর)।
- let vals=st.db.values.slice(-15).map(v=>({o:v.o,c:v.c,h:v.h,l:v.l,distPct:v.distPct,side:v.side}));
- vals.push({o:st.cur.open,c:st.price,h:st.cur.hi,l:st.cur.lo,distPct:st.liveDMA?st.liveDMA.value:null,side:st.liveDMA?sideOf(st.liveDMA):0,live:1});
+ let hist=st.histAll||[],disp=hist.slice(-15);
+ let tickMap={};st.db.values.forEach(v=>tickMap[v.ct]=v.ticks);
+ let vals=disp.map(c=>({ct:c.time,o:c.o,c:c.c,h:c.h,l:c.l,
+   ticks:tickMap[c.time]!=null?tickMap[c.time]:c.n,sampled:tickMap[c.time]==null}));
+ vals.push({o:st.cur.open,c:st.price,h:st.cur.hi,l:st.cur.lo,ticks:st.cur.ticks||0,live:1});
  vals=vals.filter(v=>isFinite(v.o)&&isFinite(v.c));
  if(!vals.length)return;
  let hi=Math.max(...vals.map(v=>v.h??Math.max(v.o,v.c))),lo=Math.min(...vals.map(v=>v.l??Math.min(v.o,v.c)));
- let pad=(hi-lo)*0.15||hi*0.001||1;hi+=pad;lo-=pad;
- let cw=W/16,bw=cw*0.55,top=34,bot=H-34;
+ let pad=(hi-lo)*0.18||hi*0.001||1;hi+=pad;lo-=pad;
+ let cw=W/16,bw=cw*0.55,top=44,bot=H-44;
  let Y=v=>top+(hi-v)/(hi-lo)*(bot-top);
- x.font='bold 21px Arial';x.textAlign='center';
+ let cxOf=i=>W-cw*(vals.length-i)+cw/2;
+ // সাপোর্ট / রেজিস্ট্যান্স: শেষ ১৫ ক্যান্ডেলের সর্বোচ্চ হাই ও সর্বনিম্ন লো
+ if(disp.length){
+  let res=Math.max(...disp.map(c=>c.h)),sup=Math.min(...disp.map(c=>c.l));
+  x.lineWidth=3;x.textAlign='left';x.font='bold 19px Arial';
+  x.strokeStyle='#e33';x.beginPath();x.moveTo(0,Y(res));x.lineTo(W,Y(res));x.stroke();
+  x.fillStyle='#f66';x.fillText('রেজিস্ট্যান্স '+fmtP(res),8,Math.max(22,Y(res)-8));
+  x.strokeStyle='#0c6';x.beginPath();x.moveTo(0,Y(sup));x.lineTo(W,Y(sup));x.stroke();
+  x.fillStyle='#0f0';x.fillText('সাপোর্ট '+fmtP(sup),8,Math.min(H-8,Y(sup)+26));
+ }
+ // MA রিবন: SMA 5,8,11,14,17,20 ক্যান্ডেল ক্লোজে
+ let closes=hist.map(c=>c.c).concat([st.price]);
+ let startIdx=closes.length-vals.length;
+ [5,8,11,14,17,20].forEach(p=>{
+  x.beginPath();let started=false;
+  vals.forEach((v,i)=>{
+   let end=startIdx+i;if(end-p+1<0)return;
+   let sma=0;for(let j=end-p+1;j<=end;j++)sma+=closes[j];sma/=p;
+   let px=cxOf(i),py=Y(sma);
+   if(!started){x.moveTo(px,py);started=true}else x.lineTo(px,py)});
+  let upR=st.liveDMA&&st.liveDMA.side>=0;
+  x.strokeStyle=upR?'rgba(0,255,120,0.55)':'rgba(255,60,60,0.55)';
+  x.lineWidth=2;x.stroke()});
+ x.textAlign='center';
  vals.forEach((v,i)=>{
-  let cx=W-cw*(vals.length-i)+cw/2,up=v.c>=v.o,col=up?'#0c6':'#e33';
+  let cx=cxOf(i),up=v.c>=v.o,col=up?'#0f0':'#f22';
   x.strokeStyle=col;x.lineWidth=3;x.beginPath();
   x.moveTo(cx,Y(v.h??Math.max(v.o,v.c)));x.lineTo(cx,Y(v.l??Math.min(v.o,v.c)));x.stroke();
   let y1=Y(Math.max(v.o,v.c)),y2=Y(Math.min(v.o,v.c));
   x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(5,y2-y1));
-  if(v.distPct!=null&&isFinite(v.distPct)){
-   x.fillStyle=v.side>0?'#0f0':v.side<0?'#f66':'#ffeb3b';
-   x.font='900 23px Arial';
-   let ty=up?Math.min(H-6,y2+34):Math.max(28,y1-12);
-   let label=fmtCanvasDMA(v.side);
+  if(v.ticks!=null){
+   x.font='900 17px Arial';
+   x.fillStyle=v.sampled?'#8a8':col;
+   let ty=up?Math.max(24,Y(v.h??v.c)-10):Math.min(H-8,Y(v.l??v.c)+30);
+   let label=fmtTicks(v.ticks);
    x.strokeStyle='#000';x.lineWidth=4;x.strokeText(label,cx,ty);
    x.fillText(label,cx,ty);
-   x.font='bold 21px Arial';
   }
-  if(v.live){x.fillStyle='#4fc3f7';x.fillText('LIVE',cx,24)}
+  if(v.live){x.fillStyle='#4fc3f7';x.font='bold 21px Arial';x.fillText('LIVE',cx,24)}
  });
 }
 function render(m,tf,price,st){
  let db=st.db,cur=st.cur,ind=st.liveDMA;
- HEAD.textContent=m+' · ডাবল MA '+(tf==300?'5m':'1m');
+ HEAD.textContent=m+' · Epic পাওয়ার '+(tf==300?'5m':'1m');
  [BA,B1,B5].forEach((b,i)=>{let on=(i==0&&!MAN)||(i==1&&MAN==60)||(i==2&&MAN==300);
   b.style.background=on?'lime':'#222';b.style.color=on?'#000':'#fff'});
  if(db.pending){
@@ -351,7 +347,7 @@ function processQuote(m,a,price,history){
  let estNow=a+A(0,Date.now()/1000-(REALQ||Date.now()/1000)),
   points=(history||[]).concat(L),st=null;
  NOW=estNow;
- [60,300].forEach(f=>{let r=processTF(m,f,estNow,price,points);if(f==TF)st=r});
+ [60,300].forEach(f=>{let r=processTF(m,f,estNow,price,points,a+'_'+price);if(f==TF)st=r});
  render(m,TF,price,st);
 }
 let n=0;
@@ -377,8 +373,8 @@ function U(){try{
  processQuote(m,a,price,h);
 }catch(e){E('ভুল: '+e.message)}}
 BA.onclick=()=>{MAN=0;U()};B1.onclick=()=>{MAN=60;TF=60;U()};B5.onclick=()=>{MAN=300;TF=300;U()};
-el('qdmreset').onclick=()=>{
- if(!confirm('এই পেয়ার ও timeframe-এর ডাবল MA হিসাব মুছে ফ্রেশ শুরু হবে। ডাটা কালেক্টর মুছবে না। নিশ্চিত?'))return;
+el('qepreset').onclick=()=>{
+ if(!confirm('এই পেয়ার ও timeframe-এর Epic হিসাব মুছে ফ্রেশ শুরু হবে। ডাটা কালেক্টর মুছবে না। নিশ্চিত?'))return;
  DBS[TF+':'+SYM]=newLog();saveDB(SYM,TF);
  if(CURC[TF])CURC[TF].full=0;
  U()};
@@ -391,14 +387,14 @@ function line(name,c){
  (c.excl?' · বাদ '+c.excl:'')}
 function report(){
  let tf=TF,db=loadDB(SYM,tf),cur=CURC[tf];
- return 'ডাবল MA রিপোর্ট · '+new Date().toLocaleString()+
+ return 'Epic পাওয়ার রিপোর্ট · '+new Date().toLocaleString()+
  '\nপেয়ার: '+SYM+' · timeframe: '+(tf==300?'5m':'1m')+
- '\nনিয়ম: একই ক্যান্ডেলের ভেতরে ডাবল MA শূন্য থেকে রিসেট, প্রতি সেকেন্ডের দাম নমুনা ধরে দ্রুত SMA(5) ও ধীর SMA(20); ক্রস ধরা শুরু ধীর MA পূর্ণ ২০ নমুনা হওয়ার পর থেকে, পূর্ণ হওয়ার মুহূর্তের অবস্থা ক্রস নয়, আর ক্রসের পর দুই MA-এর দূরত্ব অন্তত 0.003% না হলে ক্রস গোনা হয় না; দ্রুত ধীরকে নিচ থেকে উপরে ক্রস করলে ▲ সবুজ, উপর থেকে নিচে ক্রস করলে ▼ লাল, ক্রস না হলে = নিরপেক্ষ, একাধিক ক্রসে শেষ ক্রসের দিক; প্রত্যেক ক্যান্ডেলের গায়ে সংখ্যা নয়, শুধু ▲ক্রস/▼ক্রস/✕নেই লেখা প্রিন্ট। সিগনাল শুধু মিসম্যাচে: সবুজ ক্যান্ডেলে ▼ → পরের UP; লাল ক্যান্ডেলে ▲ → পরের DOWN; মিলে গেলে বা = হলে WAIT। হারলে পরের ক্যান্ডেলে একই দিকে 1-step MTG (স্টেক ২), MTG চলাকালে উল্টো নতুন সিগনাল নয়। জয়/হার ট্রেডের ক্যান্ডেলের রঙে, doji বাদ। সিগনাল ক্যান্ডেল পুরো দেখা ও অন্তত 80% নমুনা থাকলেই গোনে। শুধু সিগনাল, অটো ট্রেড নয়।'+
+ '\nনিয়ম: প্রত্যেক ক্যান্ডেলে টিক সংখ্যা x10000 (49 টিক = 490000.00), সবুজে উপরে সবুজ, লালে নিচে লাল; লাইভ দেখা ক্যান্ডেলের টিক আসল গোনা, আগের ইতিহাসের ক্যান্ডেলে sampled পয়েন্ট সংখ্যা ধূসর রঙে, আসল টিক নয়, আসল লট/ভলিউম নয়। MA রিবন SMA 5,8,11,14,17,20; সাপোর্ট/রেজিস্ট্যান্স শেষ ১৫ ক্যান্ডেলের সর্বনিম্ন লো/সর্বোচ্চ হাই। সিগনাল মিসম্যাচে: সবুজ ক্যান্ডেল SMA20 রিবনের নিচে বন্ধ ▼ → পরের UP; লাল ক্যান্ডেল রিবনের উপরে বন্ধ ▲ → পরের DOWN; মিলে গেলে WAIT। হারলে 1-step MTG (স্টেক ২), MTG চলাকালে উল্টো সিগনাল নয়। জয়/হার ট্রেডের ক্যান্ডেলের রঙে, doji বাদ। শুধু সিগনাল, অটো ট্রেড নয়।'+
  '\nএখন: বয়স '+(cur?F(NOW-cur.ct):'—')+'সে · শেষ হতে '+(cur?Math.max(0,Math.ceil(tf-(NOW-cur.ct))):'—')+'সে'+
  (db.pending?' · সিগনাল '+(db.pending.step==2?'MTG ':'')+(db.pending.dir>0?'UP ↑':'DOWN ↓')+' ধাপ '+db.pending.step+'/2 আগের ক্যান্ডেল '+colName(db.pending.col)+' '+sideName(db.pending.side):' · সিগনাল নেই (WAIT)')+
  '\nশেষ ক্যান্ডেলের রঙ: '+(LASTCOL[tf].map(colName).join(' · ')||'—')+
  '\nমোট সিগনাল '+db.signals+' · MTG '+db.mtg+(db.skipped?' · নমুনা কমে বাদ '+db.skipped:'')+
- '\nশেষ ক্যান্ডেলের ক্রস → পরের ক্যান্ডেল: '+(db.values.slice(-10).map(x=>colName(x.col)+' '+(x.side>0?'▲ উপরে ক্রস ':x.side<0?'▼ নিচে ক্রস ':'= ক্রস নেই ')+'→'+(x.nextCol==null?'বাকি':colName(x.nextCol))).join(' · ')||'—')+
+ '\nশেষ ক্যান্ডেলের টিক ও রিবন → পরের ক্যান্ডেল: '+(db.values.slice(-10).map(x=>colName(x.col)+' '+fmtTicks(x.ticks)+' '+(x.side>0?'▲ রিবনের উপরে ':x.side<0?'▼ রিবনের নিচে ':'= রিবনে ')+'→'+(x.nextCol==null?'বাকি':colName(x.nextCol))).join(' · ')||'—')+
  '\n'+line('১) সব মিসম্যাচ',db.total)+
  '\n'+line('২) সবুজ ক্যান্ডেল ▼ → UP',db.greenDown)+
  '\n'+line('৩) লাল ক্যান্ডেল ▲ → DOWN',db.redUp)+
@@ -409,9 +405,9 @@ async function copyText(txt,btn,label){
  catch(_){let ta=D.createElement('textarea');ta.value=txt;D.body.appendChild(ta);
   ta.select();try{D.execCommand('copy')}catch(__){}ta.remove()}
  btn.textContent='কপি হয়েছে ✓';setTimeout(()=>btn.textContent=label,1500)}
-el('qdmcopy').onclick=()=>copyText(report(),el('qdmcopy'),'রিপোর্ট কপি');
-el('qdmcsv').onclick=()=>copyText(exportCSV(SYM),el('qdmcsv'),'CSV');
-el('qdmjson').onclick=()=>copyText(exportJSON(SYM),el('qdmjson'),'JSON');
+el('qepcopy').onclick=()=>copyText(report(),el('qepcopy'),'রিপোর্ট কপি');
+el('qepcsv').onclick=()=>copyText(exportCSV(SYM),el('qepcsv'),'CSV');
+el('qepjson').onclick=()=>copyText(exportJSON(SYM),el('qepjson'),'JSON');
 function clampPanel(x,y,w,h){
  return{x:A(-w+60,Z(innerWidth-60,x)),y:A(-h+46,Z(innerHeight-46,y))}}
 function makeDrag(elm,onTap){
@@ -428,17 +424,17 @@ function makeDrag(elm,onTap){
   if(!moved)return;
   let r=elm.getBoundingClientRect(),p=clampPanel(ox+dx,oy+dy,r.width,r.height);
   elm.style.left=p.x+'px';elm.style.top=p.y+'px';elm.style.right='auto';
-  try{localStorage.setItem('qdmapos:'+elm.id,JSON.stringify(p))}catch(_){}});
+  try{localStorage.setItem('qepicpos:'+elm.id,JSON.stringify(p))}catch(_){}});
  elm.addEventListener('pointerup',()=>{drag=0;if(!moved&&onTap)onTap()});
  elm.addEventListener('pointercancel',()=>{drag=0});
- try{let p=JSON.parse(localStorage.getItem('qdmapos:'+elm.id));
+ try{let p=JSON.parse(localStorage.getItem('qepicpos:'+elm.id));
   if(p){elm.style.left=p.x+'px';elm.style.top=p.y+'px';elm.style.right='auto'}}catch(_){}}
 makeDrag(d,null);
 makeDrag(minB,()=>{minB.style.display='none';d.style.display='block'});
-el('qdmmin').onclick=()=>{d.style.display='none';minB.style.display='flex'};
-window.__qdma={processQuote,report,money1,clampPanel,dmaValue,intraDMA,sideOf,sideName,fmtDMA,fmtCanvasDMA,drawCandles,sampleList,mismatchKind,fmtTimer,addCycle,newCounter,
+el('qepmin').onclick=()=>{d.style.display='none';minB.style.display='flex'};
+window.__qepic={processQuote,report,money1,clampPanel,epicInd,sideOf,sideName,fmtDMA,fmtTicks,drawCandles,sampleList,mismatchKind,fmtTimer,addCycle,newCounter,
  getData:m=>loadData(m),exportCSV,exportJSON,
  getDB:(m,tf)=>loadDB(m,tf),setTF:tf=>{TF=tf;MAN=tf},
  getCur:tf=>CURC[tf]};
 U();setInterval(U,500);
-}catch(e){try{let x=document.createElement('div');x.id='qdma';x.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#300;color:#fff;border:2px solid red;border-radius:10px;font:16px Arial;width:94vw;max-width:440px;padding:12px;box-sizing:border-box';x.textContent='ডাবল MA প্যানেল এরর: '+e.message;document.body.appendChild(x)}catch(_){alert('ডাবল MA: '+e.message)}}})();
+}catch(e){try{let x=document.createElement('div');x.id='qepic';x.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#300;color:#fff;border:2px solid red;border-radius:10px;font:16px Arial;width:94vw;max-width:440px;padding:12px;box-sizing:border-box';x.textContent='Epic প্যানেল এরর: '+e.message;document.body.appendChild(x)}catch(_){alert('Epic: '+e.message)}}})();
