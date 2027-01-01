@@ -342,9 +342,20 @@ function processQuote(m,a,price,history){
 let n=0;
 function U(){try{
  if(++n%4<1||!S)S=G()||S;if(!S)return E('NO STORE');
- let t=S.getState(),g=t.chartSettings.chartById.graph,m=Y||g.symbol,
-  h=g.momoryPoints,q=t.quotes.quoteBySymbol[m];
- if(!m||!h||!q)return E('NO DATA');
+ let t=S.getState(),g=t.chartSettings.chartById.graph,
+  h=Array.isArray(g.historyPoints)?g.historyPoints:[],
+  quotes=(t.quotes&&t.quotes.quoteBySymbol)||{},
+  cand=[g.symbol,Y].filter(Boolean),m='',q=null;
+ // চার্টের symbol-ই আগে; পুরনো React props-এর symbol থাকলে সেটা
+ // পরে। নামের ধরন আলাদা হলেও (USD/COP, USDCOP_otc) মিলিয়ে নেওয়া।
+ let norm=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/OTC$/,'');
+ for(let c of cand){if(quotes[c]){m=c;q=quotes[c];break}}
+ if(!q)for(let c of cand){let k=Object.keys(quotes).find(k=>norm(k)==norm(c));
+  if(k){m=k;q=quotes[k];break}}
+ if(!m)m=cand[0]||'';
+ if(!q&&h.length){let last=h[h.length-1];
+  if(last&&isFinite(+last.time)&&isFinite(+last.value))q={time:last.time,price:last.value}}
+ if(!m||!q)return E('NO DATA');
  TF=MAN||findTF(g,2)||findTF(t.chartSettings,2)||PF||60;
  let a=q.time>1e11?q.time/1000:+q.time,price=+q.price;
  if(!isFinite(a+price)||price<=0)return E('NO DATA');
