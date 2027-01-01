@@ -5,9 +5,10 @@
 // ২০ নমুনার গড়। দ্রুত MA ধীর MA-কে নিচ থেকে উপরে ক্রস করলে
 // ▲ সবুজ (উপরের দিকে ক্রস), উপর থেকে নিচে ক্রস করলে ▼ লাল
 // (নিচের দিকে ক্রস)। ক্যান্ডেলে একাধিক ক্রস হলে শেষ ক্রসের
-// দিকই দেখাবে; ক্রস না হলে = নিরপেক্ষ। মান = দুই MA-এর শেষ
-// দূরত্ব ছোট সংখ্যায়, যেমন ▲13 মানে দ্রুত MA ধীর MA-এর
-// +0.013% উপরে, ▼22 মানে -0.022% নিচে। অন্তত ২০ নমুনা লাগবে।
+// দিকই দেখাবে; ক্রস না হলে = নিরপেক্ষ। প্রত্যেক ক্যান্ডেলের
+// গায়ে সংখ্যা নয়, শুধু ক্রসের অবস্থা লেখা থাকবে: উপরে ক্রস
+// হলে ▲ক্রস, নিচে ক্রস হলে ▼ক্রস, ক্রস না হলে ✕নেই।
+// অন্তত ২০ নমুনা লাগবে।
 // সিগনাল শুধু মিসম্যাচে: সবুজ ক্যান্ডেলে ▼ লাল লেখা
 // → পরের ক্যান্ডেল UP; লাল ক্যান্ডেলে ▲ সবুজ লেখা → পরের
 // ক্যান্ডেল DOWN। মিলে গেলে বা = হলে WAIT।
@@ -81,9 +82,9 @@ function key(m,tf){return (tf==300?'qdoublema-mismatch-5m:':'qdoublema-mismatch:
 function sideOf(ind){return ind?ind.side:0}
 function sideName(side){return side>0?'উপরের দিকে ক্রস ▲':side<0?'নিচের দিকে ক্রস ▼':'ক্রস হয়নি ='}
 function fmtDMA(v){if(v==null||!isFinite(v))return '—';let r=Math.round(v*1000)/1000;return (r>0?'+':'')+r.toFixed(3)+'%'}
- // ক্যানভাসের লেখা: তীরই দিক বোঝায়, দূরত্ব ছোট সংখ্যায়
- // যেমন ▲13 মানে +0.013%, ▼22 মানে -0.022%।
-function fmtCanvasDMA(v){return v==null||!isFinite(v)?'—':String(Math.round(Math.abs(v)*1000))}
+ // ক্যানভাসের লেখা: সংখ্যা নয়, শুধু ক্রস হয়েছে কি না আর
+ // কোন দিকে ক্রস হয়েছে।
+function fmtCanvasDMA(side){return side>0?'▲ক্রস':side<0?'▼ক্রস':'✕নেই'}
 function newLog(){return{total:newCounter(),greenDown:newCounter(),redUp:newCounter(),signals:0,mtg:0,pending:null,last:null,values:[],skipped:0}}
 function loadDB(m,tf){
  let ck=tf+':'+m;
@@ -289,9 +290,9 @@ function drawCandles(st){
   x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(5,y2-y1));
   if(v.distPct!=null&&isFinite(v.distPct)){
    x.fillStyle=v.side>0?'#0f0':v.side<0?'#f66':'#ffeb3b';
-   x.font='900 25px Arial';
+   x.font='900 23px Arial';
    let ty=up?Math.min(H-6,y2+34):Math.max(28,y1-12);
-   let label=(v.side>0?'▲':v.side<0?'▼':'=')+fmtCanvasDMA(v.distPct);
+   let label=fmtCanvasDMA(v.side);
    x.strokeStyle='#000';x.lineWidth=4;x.strokeText(label,cx,ty);
    x.fillText(label,cx,ty);
    x.font='bold 21px Arial';
@@ -385,12 +386,12 @@ function report(){
  let tf=TF,db=loadDB(SYM,tf),cur=CURC[tf];
  return 'ডাবল MA রিপোর্ট · '+new Date().toLocaleString()+
  '\nপেয়ার: '+SYM+' · timeframe: '+(tf==300?'5m':'1m')+
- '\nনিয়ম: একই ক্যান্ডেলের ভেতরে ডাবল MA শূন্য থেকে রিসেট, প্রতি সেকেন্ডের দাম নমুনা ধরে দ্রুত SMA(5) ও ধীর SMA(20); দ্রুত ধীরকে নিচ থেকে উপরে ক্রস করলে ▲ সবুজ, উপর থেকে নিচে ক্রস করলে ▼ লাল, ক্রস না হলে = নিরপেক্ষ, একাধিক ক্রসে শেষ ক্রসের দিক; মান দুই MA-এর শেষ দূরত্ব % ক্যানভাসে ক্যান্ডেলের গায়ে প্রিন্ট। সিগনাল শুধু মিসম্যাচে: সবুজ ক্যান্ডেলে ▼ → পরের UP; লাল ক্যান্ডেলে ▲ → পরের DOWN; মিলে গেলে বা = হলে WAIT। হারলে পরের ক্যান্ডেলে একই দিকে 1-step MTG (স্টেক ২), MTG চলাকালে উল্টো নতুন সিগনাল নয়। জয়/হার ট্রেডের ক্যান্ডেলের রঙে, doji বাদ। সিগনাল ক্যান্ডেল পুরো দেখা ও অন্তত 80% নমুনা থাকলেই গোনে। শুধু সিগনাল, অটো ট্রেড নয়।'+
+ '\nনিয়ম: একই ক্যান্ডেলের ভেতরে ডাবল MA শূন্য থেকে রিসেট, প্রতি সেকেন্ডের দাম নমুনা ধরে দ্রুত SMA(5) ও ধীর SMA(20); দ্রুত ধীরকে নিচ থেকে উপরে ক্রস করলে ▲ সবুজ, উপর থেকে নিচে ক্রস করলে ▼ লাল, ক্রস না হলে = নিরপেক্ষ, একাধিক ক্রসে শেষ ক্রসের দিক; প্রত্যেক ক্যান্ডেলের গায়ে সংখ্যা নয়, শুধু ▲ক্রস/▼ক্রস/✕নেই লেখা প্রিন্ট। সিগনাল শুধু মিসম্যাচে: সবুজ ক্যান্ডেলে ▼ → পরের UP; লাল ক্যান্ডেলে ▲ → পরের DOWN; মিলে গেলে বা = হলে WAIT। হারলে পরের ক্যান্ডেলে একই দিকে 1-step MTG (স্টেক ২), MTG চলাকালে উল্টো নতুন সিগনাল নয়। জয়/হার ট্রেডের ক্যান্ডেলের রঙে, doji বাদ। সিগনাল ক্যান্ডেল পুরো দেখা ও অন্তত 80% নমুনা থাকলেই গোনে। শুধু সিগনাল, অটো ট্রেড নয়।'+
  '\nএখন: বয়স '+(cur?F(NOW-cur.ct):'—')+'সে · শেষ হতে '+(cur?Math.max(0,Math.ceil(tf-(NOW-cur.ct))):'—')+'সে'+
- (db.pending?' · সিগনাল '+(db.pending.step==2?'MTG ':'')+(db.pending.dir>0?'UP ↑':'DOWN ↓')+' ধাপ '+db.pending.step+'/2 আগের ক্যান্ডেল '+colName(db.pending.col)+' '+sideName(db.pending.side)+' দূরত্ব '+fmtDMA(db.pending.distPct):' · সিগনাল নেই (WAIT)')+
+ (db.pending?' · সিগনাল '+(db.pending.step==2?'MTG ':'')+(db.pending.dir>0?'UP ↑':'DOWN ↓')+' ধাপ '+db.pending.step+'/2 আগের ক্যান্ডেল '+colName(db.pending.col)+' '+sideName(db.pending.side):' · সিগনাল নেই (WAIT)')+
  '\nশেষ ক্যান্ডেলের রঙ: '+(LASTCOL[tf].map(colName).join(' · ')||'—')+
  '\nমোট সিগনাল '+db.signals+' · MTG '+db.mtg+(db.skipped?' · নমুনা কমে বাদ '+db.skipped:'')+
- '\nশেষ ক্যান্ডেলের ক্রস → পরের ক্যান্ডেল: '+(db.values.slice(-10).map(x=>colName(x.col)+' '+(x.side>0?'▲ উপরে ক্রস ':x.side<0?'▼ নিচে ক্রস ':'= ক্রস নেই ')+fmtDMA(x.distPct)+'→'+(x.nextCol==null?'বাকি':colName(x.nextCol))).join(' · ')||'—')+
+ '\nশেষ ক্যান্ডেলের ক্রস → পরের ক্যান্ডেল: '+(db.values.slice(-10).map(x=>colName(x.col)+' '+(x.side>0?'▲ উপরে ক্রস ':x.side<0?'▼ নিচে ক্রস ':'= ক্রস নেই ')+'→'+(x.nextCol==null?'বাকি':colName(x.nextCol))).join(' · ')||'—')+
  '\n'+line('১) সব মিসম্যাচ',db.total)+
  '\n'+line('২) সবুজ ক্যান্ডেল ▼ → UP',db.greenDown)+
  '\n'+line('৩) লাল ক্যান্ডেল ▲ → DOWN',db.redUp)+
