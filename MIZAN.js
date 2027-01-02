@@ -1,46 +1,53 @@
-// MIZAN.js — Epic স্টাইল বডির মাপ প্যানেল (2027-01-02)
-// ছবির মতো প্রত্যেক ক্যান্ডেলে বডির মাপ পয়েন্টে লেখা —
-// সবুজ ক্যান্ডেলে উপরে সবুজ, লাল ক্যান্ডেলে নিচে লাল, বড়
-// extra-bold ফন্টে। বডি = |ক্লোজ - ওপেন|, ১ পয়েন্ট = দামের
-// শেষ দশমিক ঘর (যেমন EUR/USD 1.16364 থেকে 1.16704 হলে
-// বডি 0.00340 = 340 পয়েন্ট, লেখা থাকবে 340)। ইতিহাসের
-// ক্যান্ডেলের বডিও আসল ওপেন/ক্লোজ থেকে, sampled নয়।
-// সঙ্গে MA রিবন (SMA 5,8,11,14,17,20 ক্যান্ডেল ক্লোজে) আর
-// শেষ ১৫ ক্যান্ডেলের সাপোর্ট (সবুজ) / রেজিস্ট্যান্স (লাল) লাইন।
-// সিগনাল মিসম্যাচে: সবুজ ক্যান্ডেল রিবনের (SMA20) নিচে বন্ধ
-// ▼ -> পরের UP; লাল ক্যান্ডেল রিবনের উপরে বন্ধ ▲ -> পরের
-// DOWN; মিলে গেলে WAIT। হারলে 1-step MTG, MTG চলাকালে উল্টো
-// সিগনাল নয়। মোট/সবুজ▼/লাল▲ কাউন্টার, প্রথম চেষ্টা, ক্রম,
-// ফ্ল্যাট ও MTG টাকা @90% রিপোর্টে। ফ্রেশ লগ
-// qbodyepic-mismatch:<pair> (5m আলাদা), পেয়ার অনুযায়ী সংরক্ষিত।
-// MIZAN.js-এ বসালে অনলাইনের Epic টিক প্যানেল বদলে যাবে (তার
-// কাউন্ট নিজের লগে থাকবে, install-epic.html থেকে ফেরত বসানো
-// যাবে); CYCLE.js-এর MA আলাদা থাকবে, ওখানে হাত দেবে না।
+// MIZAN.js — টিক আসার ছন্দ (Tick Arrival Rhythm) মিসম্যাচ সিগনাল, বড় ড্যাশবোর্ডে ক্যান্ডেল-প্রধান (2027-01-01)
+// এটা আগের স্পিড (qsp8) নয়: ওখানে মাপা হতো টিক কত দ্রুত
+// আসছে (টিক/সেকেন্ডের সর্বোচ্চ)। এখানে গতি নয়, ছন্দ মাপা হয়:
+// ক্যান্ডেলের ভেতরে টিকগুলো কখন এসেছে — শেষ তৃতীয়াংশে বেশি
+// টিক এসেছে, নাকি প্রথম তৃতীয়াংশে বেশি। প্রত্যেক ক্যান্ডেলে
+// হিসাব শূন্য থেকে রিসেট; আগের ক্যান্ডেলের টিক মেশে না।
+// মান = শেষ তৃতীয়াংশের টিক − প্রথম তৃতীয়াংশের টিক (সংখ্যায়,
+// 0-100 নয়)। শেষে বেশি হলে ▲ সবুজ (ছন্দ বাড়ছে), প্রথমে
+// বেশি হলে ▼ লাল (ছন্দ কমছে), সমান হলে = নিরপেক্ষ। যেমন
+// ▲18 মানে শেষ অংশে প্রথম অংশের চেয়ে ১৮টা টিক বেশি এসেছে।
+// টিক গোনা হয় লাইভ দেখা quote আপডেট থেকে (প্রায় আধা সেকেন্ড
+// পরপর যাচাই, মাঝখানের টিক মিস হতে পারে); পুরনো sampled
+// history দিয়ে গোনা হয় না। মোট অন্তত ৩০ টিক (5m-এ ৯০) লাগবে।
+// সিগনাল শুধু মিসম্যাচে: সবুজ ক্যান্ডেলে ▼ লাল লেখা
+// → পরের ক্যান্ডেল UP; লাল ক্যান্ডেলে ▲ সবুজ লেখা → পরের
+// ক্যান্ডেল DOWN। মিলে গেলে বা = হলে WAIT।
+// হারলে পরের ক্যান্ডেলে একই দিকে 1-step MTG (স্টেক ২), MTG
+// চলাকালে উল্টো নতুন সিগনাল নয়। দুই ধরন আলাদা কাউন্টারে, সঙ্গে
+// মোট; প্রথম চেষ্টা, ধাপে জয়, ক্রম, ফ্ল্যাট ও MTG টাকা @90%।
+// ফ্রেশ লগ qrhythm-mismatch:<pair> (5m আলাদা), পেয়ার অনুযায়ী
+// সংরক্ষিত। এইটা MIZAN.js-এ বসালে অনলাইনের EMA প্যানেল
+// বদলে যাবে (তার কাউন্ট নিজের লগে থাকবে, install-ema.html
+// থেকে ফেরত বসানো যাবে); পথের প্যানেল install-path.html ও
+// উল্টো ধাক্কা install-reversal.html থেকে ফেরত বসানো যাবে।
+// CYCLE.js-এর MA প্যানেল আলাদা থাকবে।
 // কালেক্টর q15data চলবে। ভাইব্রেশন নেই, অটো ট্রেড নয়। ডেমো
 // টেস্ট, প্রমাণিত নয়, লক্ষ্য প্রতি কাউন্টারে ২০০ সিগনাল।
 (()=>{try{
 let D=document,F=Math.floor,A=Math.max,Z=Math.min;
-['qbepic','qbepicmin','qbepic','qbepicmin'].forEach(i=>D.getElementById(i)?.remove());
-let d=D.createElement('div');d.id='qbepic';
+['qrhy','qrhymin'].forEach(i=>D.getElementById(i)?.remove());
+let d=D.createElement('div');d.id='qrhy';
 d.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#000;color:#fff;border:2px solid #4fc3f7;border-radius:10px;font:15px Arial;touch-action:none;width:98vw;max-width:480px;padding:8px;box-sizing:border-box;user-select:none;-webkit-user-select:none';
 d.innerHTML=
 '<div style="display:flex;justify-content:space-between;align-items:center;gap:3px">'+
-'<b id=qbehead style="font-size:16px;white-space:nowrap;overflow:hidden">MIZAN · Epic বডি</b>'+
-'<span style="white-space:nowrap"><button id=qbeba>অটো</button> <button id=qbeb1>1m</button> <button id=qbeb5>5m</button> <button id=qbemin>—</button></span></div>'+
+'<b id=qrhhead style="font-size:16px;white-space:nowrap;overflow:hidden">MIZAN · টিকের ছন্দ</b>'+
+'<span style="white-space:nowrap"><button id=qrhba>অটো</button> <button id=qrhb1>1m</button> <button id=qrhb5>5m</button> <button id=qrhmin>—</button></span></div>'+
 '<div style="display:flex;align-items:center;gap:5px;margin:4px 0">'+
-'<div id=qbebig style="flex:1;text-align:center;font-size:54px;font-weight:bold;line-height:1.1;color:#4fc3f7">WAIT</div>'+
-'<div id=qbetimer style="min-width:92px;text-align:center;font-size:28px;font-weight:bold;line-height:1.1;color:#ffeb3b;border:2px solid #ffeb3b;border-radius:10px;padding:5px 4px">⏱ --</div></div>'+
-'<canvas id=qbecanvas width=1013 height=620 style="width:100%;height:350px;background:#000;display:block"></canvas>'+
-'<div id=qbepicnfo style="display:none"></div>'+
-'<div id=qbecount style="font-size:17px;line-height:1.5;margin-top:6px;color:#cfc;white-space:nowrap"></div>'+
-'<div style="display:flex;gap:3px;margin-top:4px;align-items:center"><button id=qbereset>রিসেট</button><span style="flex:1"></span><button id=qbecopy>রিপোর্ট কপি</button><button id=qbecsv>CSV</button><button id=qbejson>JSON</button></div>';
+'<div id=qrhbig style="flex:1;text-align:center;font-size:54px;font-weight:bold;line-height:1.1;color:#4fc3f7">ছন্দ —</div>'+
+'<div id=qrhtimer style="min-width:92px;text-align:center;font-size:28px;font-weight:bold;line-height:1.1;color:#ffeb3b;border:2px solid #ffeb3b;border-radius:10px;padding:5px 4px">⏱ --</div></div>'+
+'<canvas id=qrhcanvas width=1013 height=340 style="width:100%;height:225px;background:#000;display:block"></canvas>'+
+'<div id=qrhanfo style="display:none"></div>'+
+'<div id=qrhcount style="font-size:17px;line-height:1.5;margin-top:6px;color:#cfc;white-space:nowrap"></div>'+
+'<div style="display:flex;gap:3px;margin-top:4px;align-items:center"><button id=qrhreset>রিসেট</button><span style="flex:1"></span><button id=qrhcopy>রিপোর্ট কপি</button><button id=qrhcsv>CSV</button><button id=qrhjson>JSON</button></div>';
 D.body.appendChild(d);
-let el=id=>D.getElementById(id),HEAD=el('qbehead'),BIG=el('qbebig'),TIMER=el('qbetimer'),INFO=el('qbepicnfo'),COUNT=el('qbecount'),
- BA=el('qbeba'),B1=el('qbeb1'),B5=el('qbeb5');
-[BA,B1,B5,el('qbemin'),el('qbereset'),el('qbecopy'),el('qbecsv'),el('qbejson')].forEach(b=>{b.style.cssText='font-size:14px;padding:5px 8px;border-radius:6px;border:1px solid #888;background:#222;color:#fff'});
-let minB=D.createElement('div');minB.id='qbepicmin';minB.textContent='•';
-minB.style.cssText='position:fixed;top:8px;right:8px;z-index:99999;width:54px;height:54px;border-radius:50%;background:#333;color:#fff;font:bold 20px Arial;display:none;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 0 14px #4fc3f7;animation:qbepicpulse 1.2s infinite';
-let sty=D.createElement('style');sty.textContent='@keyframes qbepicpulse{0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)}}';
+let el=id=>D.getElementById(id),HEAD=el('qrhhead'),BIG=el('qrhbig'),TIMER=el('qrhtimer'),INFO=el('qrhanfo'),COUNT=el('qrhcount'),
+ BA=el('qrhba'),B1=el('qrhb1'),B5=el('qrhb5');
+[BA,B1,B5,el('qrhmin'),el('qrhreset'),el('qrhcopy'),el('qrhcsv'),el('qrhjson')].forEach(b=>{b.style.cssText='font-size:14px;padding:5px 8px;border-radius:6px;border:1px solid #888;background:#222;color:#fff'});
+let minB=D.createElement('div');minB.id='qrhymin';minB.textContent='•';
+minB.style.cssText='position:fixed;top:8px;right:8px;z-index:99999;width:54px;height:54px;border-radius:50%;background:#333;color:#fff;font:bold 20px Arial;display:none;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 0 14px #4fc3f7;animation:qrhypulse 1.2s infinite';
+let sty=D.createElement('style');sty.textContent='@keyframes qrhypulse{0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)}}';
 D.head.appendChild(sty);D.body.appendChild(minB);
 
 let S=null,Y='',PF=0,MAN=0,TF=60,SYM='',NOW=0,LASTA=0,REALQ=0,K='';
@@ -75,27 +82,14 @@ function fmtTimer(sec){sec=Math.max(0,Math.ceil(sec));
  if(sec>=60)return '⏱ '+F(sec/60)+':'+String(sec%60).padStart(2,'0');
  return '⏱ '+sec+'সে'}
 function fc(c){return 'জয় '+c.w+' · হার '+(c.t-c.w)+' · মোট '+c.t+(c.t?' ('+Math.round(c.w/c.t*100)+'%)':'')}
-function key(m,tf){return (tf==300?'qbodyepic-mismatch-5m:':'qbodyepic-mismatch:')+m}
+function key(m,tf){return (tf==300?'qrhythm-mismatch-5m:':'qrhythm-mismatch:')+m}
 function sideOf(ind){return ind?ind.side:0}
-function sideName(side){return side>0?'রিবনের উপরে ▲':side<0?'রিবনের নিচে ▼':'রিবনে ='}
-function fmtDMA(v){if(v==null||!isFinite(v))return '—';let r=Math.round(v*1000)/1000;return (r>0?'+':'')+r.toFixed(3)+'%'}
-// বডির মাপ পয়েন্টে: |ক্লোজ-ওপেন| ভাগ ১ পয়েন্ট (দামের শেষ
-// দশমিক ঘর)। দশমিক ঘর দেখা দামগুলো থেকে ধরা হয়, যাতে
-// 1.16364 ধরনের দামে ৫ ঘর, 132.334 ধরনের দামে ৩ ঘর হয়।
-function decimalsOf(vals){let dec=2;
- // দামের মাত্রা অনুযায়ী কমপক্ষে ঘর: 10-এর নিচে ৫ (EUR/USD),
- // 1000-এর নিচে ৩ (USD/BDT, USD/JPY), তার উপরে ২।
- let ref=vals.length?Math.abs(vals[vals.length-1].c||0):0;
- if(ref>0&&ref<10)dec=5;else if(ref<1000)dec=3;
- vals.forEach(v=>{[v.o,v.c,v.h,v.l].forEach(p=>{
-  if(p==null||!isFinite(p))return;
-  let t=(+p).toFixed(6).replace(/0+$/,'').replace(/\.$/,'');
-  let d=t.includes('.')?t.split('.')[1].length:0;
-  if(d>dec)dec=d})});
- return Math.min(6,dec)}
-function bodyPts(o,c,dec){if(o==null||c==null||!isFinite(o+c))return null;
- return Math.round(Math.abs(c-o)*Math.pow(10,dec))}
-function fmtBody(o,c,dec){let b=bodyPts(o,c,dec);return b==null?'':String(b)}
+function sideName(side){return side>0?'শেষে টিক বেশি ▲':side<0?'প্রথমে টিক বেশি ▼':'সমান টিক ='}
+function fmtRhy(v){if(v==null||!isFinite(v))return '—';let r=Math.round(v);return (r>0?'+':'')+r+' টিক'}
+// ক্যানভাসের লেখা: তীরই দিক বোঝায়, মান টিকের পার্থক্য
+// যেমন ▲18 মানে শেষ তৃতীয়াংশে ১৮ টিক বেশি, ▼12 মানে
+// প্রথম তৃতীয়াংশে ১২ টিক বেশি।
+function fmtCanvasRhy(v){return v==null||!isFinite(v)?'—':String(Math.round(Math.abs(v)))}
 function newLog(){return{total:newCounter(),greenDown:newCounter(),redUp:newCounter(),signals:0,mtg:0,pending:null,last:null,values:[],skipped:0}}
 function loadDB(m,tf){
  let ck=tf+':'+m;
@@ -141,22 +135,32 @@ function exportJSON(m){return JSON.stringify(loadData(m),null,1)}
 function candlesFrom(points,tf){let by={};
  points.forEach(p=>{let t=p.time>1e11?p.time/1000:+p.time,v=+p.value;
   if(!isFinite(t+v)||v<=0)return;
-  let kk=F(t/tf)*tf,c=by[kk]||(by[kk]={time:kk,o:v,c:v,h:v,l:v,ot:t,ct2:t,n:0});c.n++;
+  let kk=F(t/tf)*tf,c=by[kk]||(by[kk]={time:kk,o:v,c:v,h:v,l:v,ot:t,ct2:t});
   if(t<c.ot){c.ot=t;c.o=v} if(t>=c.ct2){c.ct2=t;c.c=v}
   if(v>c.h)c.h=v; if(v<c.l)c.l=v});
  return by}
-// Epic রিবনের দিক: ক্লোজ SMA20 (আগের ১৯ ক্যান্ডেল ক্লোজ +
-// এই ক্লোজ) উপরে ▲, নিচে ▼। অন্তত ২০ ক্যান্ডেল লাগবে।
-function epicInd(by,ct,price){
- let cs=sortedCandles(by,ct).slice(-19).map(c=>c.c);
- if(cs.length<19||!isFinite(price))return null;
- let a=cs.concat([price]),sma=a.reduce((x,y)=>x+y,0)/20;
- if(!(sma>0))return null;
- return{value:(price-sma)/sma*100,side:sign(price-sma),sma:sma}}
+// টিক আসার ছন্দ রিসেট: শুধু ওই ক্যান্ডেলের ভেতরে লাইভ দেখা
+// quote আপডেট (টিক) গোনা হয়। ক্যান্ডেলকে তিন ভাগ করে
+// প্রথম তৃতীয়াংশ আর শেষ তৃতীয়াংশের টিক সংখ্যার পার্থক্যই
+// মান: শেষে বেশি হলে ▲ (ছন্দ বাড়ছে), প্রথমে বেশি হলে ▼
+// (ছন্দ কমছে), সমান হলে = নিরপেক্ষ। এটা টিকের গতি নয়,
+// টিক কখন এসেছে তার ছন্দ। মোট টিক অন্তত ৩০ (5m-এ ৯০)
+// না হলে মান দেখাবে না।
+function rhythmValue(tickTimes,ct,tf){
+ let a=(tickTimes||[]).filter(t=>t>=ct&&t<ct+tf);
+ let need=tf==300?90:30;
+ if(a.length<need)return null;
+ let t1=ct+tf/3,t2=ct+2*tf/3,first=0,mid=0,last=0;
+ for(let t of a){if(t<t1)first++;else if(t<t2)mid++;else last++}
+ let diff=last-first,side=diff>0?1:diff<0?-1:0;
+ return{value:diff,rhy:diff,side:side,first:first,mid:mid,last:last,ticks:a.length}}
+function intraRhy(cur,tf){
+ if(!cur)return null;
+ return rhythmValue(L.map(p=>p.time),cur.ct,tf)}
 function sampleList(samples){return (samples||[]).filter(v=>v!=null&&isFinite(v))}
 function sortedCandles(by,uptoCt){
  return Object.values(by).filter(c=>c.time<uptoCt).sort((a,b)=>a.time-b.time)}
-function processTF(m,tf,estNow,price,points,tickKey){
+function processTF(m,tf,estNow,price,points){
  let ct=F(estNow/tf)*tf,age=estNow-ct,db=loadDB(m,tf);
  // পেয়ার বদলে/রিলোডে ফিরে ট্রেডের ক্যান্ডেল পেরিয়ে গেলে পুরনো
  // সিগনাল দেখানো/গোনা হবে না।
@@ -197,18 +201,18 @@ function processTF(m,tf,estNow,price,points,tickKey){
    }else if(db.pending&&db.pending.tradeCt<cur.ct){
     db.pending=null;saveDB(m,tf); // ফাঁক পড়েছে, বাতিল
    }
-   // এই শেষ হওয়া ক্যান্ডেল নতুন সিগনাল দেবে কি না: চূড়ান্ত ডাবল MA ক্রস
-   // শুধু এই ক্যান্ডেলের সেকেন্ড-নমুনা দিয়ে (▲ ধনাত্মক / ▼ ঋণাত্মক),
+   // এই শেষ হওয়া ক্যান্ডেল নতুন সিগনাল দেবে কি না: চূড়ান্ত ছন্দের মান
+   // শুধু এই ক্যান্ডেলের লাইভ টিক দিয়ে (▲ শেষে বেশি / ▼ প্রথমে বেশি),
    // সিগনাল শুধু মিসম্যাচে।
    if(cur.full){
-    let n=sampleList(cur.samples).length,ind=epicInd(by,cur.ct,close);
+    let n=sampleList(cur.samples).length,ind=intraRhy(cur,tf);
     if(ind!=null&&n>=Math.ceil(tf*0.8)){
      let side=sideOf(ind);
-     db.values.push({ct:cur.ct,distPct:ind.value,sma:ind.sma,body:Math.abs(close-cur.open),side:side,
+     db.values.push({ct:cur.ct,distPct:ind.value,rhy:ind.rhy,first:ind.first,mid:ind.mid,last:ind.last,ticks:ind.ticks,side:side,
       col:closeCol,nextCol:null,samples:n,o:cur.open,c:close,h:cur.hi,l:cur.lo});
      if(db.values.length>200)db.values=db.values.slice(-200);
      let mm=suppressNew?null:mismatchKind(closeCol,side);
-     if(mm){db.pending={ct:cur.ct,tradeCt:cur.ct+tf,distPct:ind.value,sma:ind.sma,body:Math.abs(close-cur.open),
+     if(mm){db.pending={ct:cur.ct,tradeCt:cur.ct+tf,distPct:ind.value,rhy:ind.rhy,first:ind.first,mid:ind.mid,last:ind.last,ticks:ind.ticks,
        side:side,col:closeCol,dir:mm.dir,
        kind:mm.kind,step:1,samples:n};db.signals++}
      saveDB(m,tf);
@@ -217,9 +221,8 @@ function processTF(m,tf,estNow,price,points,tickKey){
   }
   let c=by[ct],open=c?c.o:price;
   let full=ct>=(SESS[tf]||0)&&age<=tf*0.1;
-  cur=CURC[tf]={ct:ct,open:open,hi:price,lo:price,full:full,lastPrice:price,ticks:0,lastTick:'',sec:Array(60).fill(''),samples:Array(tf).fill(null)};
+  cur=CURC[tf]={ct:ct,open:open,hi:price,lo:price,full:full,lastPrice:price,sec:Array(60).fill(''),samples:Array(tf).fill(null)};
  }
- if(tickKey&&cur.lastTick!==tickKey){cur.lastTick=tickKey;cur.ticks=(cur.ticks||0)+1}
  cur.lastPrice=price;if(price>cur.hi)cur.hi=price;if(price<cur.lo)cur.lo=price;
  let col=sign(price-cur.open);
  if(cur.full){
@@ -228,12 +231,12 @@ function processTF(m,tf,estNow,price,points,tickKey){
   // প্রতি সেকেন্ডে একটা নমুনা: ওই সেকেন্ডে শেষ দেখা দামটাই থাকে
   cur.samples[Z(tf-1,A(0,F(age)))]=price;
  }
- // লাইভ ডাবল MA: শুধু চলতি ক্যান্ডেলের সেকেন্ড-নমুনা
- let liveDMA=epicInd(by,ct,price);
+ // লাইভ ছন্দের মান: শুধু চলতি ক্যান্ডেলের লাইভ টিক
+ let liveRhy=cur.full?intraRhy(cur,tf):null;
  let sampleCount=sampleList(cur.samples).length;
  let lastMAs=db.values.slice(-10).reverse();
- return{cur:cur,age:age,col:col,db:db,now:estNow,liveDMA:liveDMA,price:price,
-  lastMAs:lastMAs,sampleCount:sampleCount,histAll:sortedCandles(by,ct).slice(-40)};
+ return{cur:cur,age:age,col:col,db:db,now:estNow,liveRhy:liveRhy,price:price,
+  lastMAs:lastMAs,sampleCount:sampleCount};
 }
 function parseTF(v){if(v==null)return 0;
  if(typeof v=='number'){if(v==60||v==1)return 60;if(v==300||v==5)return 300;return 0}
@@ -262,69 +265,40 @@ function G(){let r=D.querySelector('#graph');if(!r)return;
       if(v?.getState)return v}}}}}}
 function E(msg){BIG.textContent=msg;BIG.style.color='#f66';INFO.textContent='ডাটা পাওয়া যাচ্ছে না, Quotex চার্ট খোলা আছে কি না দেখো'}
 function drawCandles(st){
- let cv=el('qbecanvas');if(!cv||!cv.getContext)return;
+ let cv=el('qrhcanvas');if(!cv||!cv.getContext)return;
  let x=cv.getContext('2d'),W=cv.width,H=cv.height;
  x.fillStyle='#000';x.fillRect(0,0,W,H);
- let hist=st.histAll||[],disp=hist.slice(-15);
- let vals=disp.map(c=>({ct:c.time,o:c.o,c:c.c,h:c.h,l:c.l}));
- vals.push({o:st.cur.open,c:st.price,h:st.cur.hi,l:st.cur.lo,live:1});
+ // পুরনো কোডের আঁকার ধরন হুবহু, শুধু ১৫টা শেষ + LIVE (১৬ ঘর)।
+ let vals=st.db.values.slice(-15).map(v=>({o:v.o,c:v.c,h:v.h,l:v.l,distPct:v.distPct,side:v.side}));
+ vals.push({o:st.cur.open,c:st.price,h:st.cur.hi,l:st.cur.lo,distPct:st.liveRhy?st.liveRhy.value:null,side:st.liveRhy?sideOf(st.liveRhy):0,live:1});
  vals=vals.filter(v=>isFinite(v.o)&&isFinite(v.c));
  if(!vals.length)return;
- let dec=decimalsOf(vals);
  let hi=Math.max(...vals.map(v=>v.h??Math.max(v.o,v.c))),lo=Math.min(...vals.map(v=>v.l??Math.min(v.o,v.c)));
- let pad=(hi-lo)*0.18||hi*0.001||1;hi+=pad;lo-=pad;
- let cw=W/16,bw=cw*0.55,top=118,bot=H-118;
+ let pad=(hi-lo)*0.15||hi*0.001||1;hi+=pad;lo-=pad;
+ let cw=W/16,bw=cw*0.55,top=34,bot=H-34;
  let Y=v=>top+(hi-v)/(hi-lo)*(bot-top);
- let cxOf=i=>W-cw*(vals.length-i)+cw/2;
- // সাপোর্ট / রেজিস্ট্যান্স: শেষ ১৫ ক্যান্ডেলের সর্বোচ্চ হাই ও সর্বনিম্ন লো
- if(disp.length){
-  let res=Math.max(...disp.map(c=>c.h)),sup=Math.min(...disp.map(c=>c.l));
-  x.lineWidth=3;x.textAlign='left';x.font='bold 24px Arial';
-  x.strokeStyle='#e33';x.beginPath();x.moveTo(0,Y(res));x.lineTo(W,Y(res));x.stroke();
-  x.fillStyle='#f66';x.fillText('রেজিস্ট্যান্স '+fmtP(res),8,Math.max(28,Y(res)-10));
-  x.strokeStyle='#0c6';x.beginPath();x.moveTo(0,Y(sup));x.lineTo(W,Y(sup));x.stroke();
-  x.fillStyle='#0f0';x.fillText('সাপোর্ট '+fmtP(sup),8,Math.min(H-10,Y(sup)+32));
- }
- // MA রিবন: SMA 5,8,11,14,17,20 ক্যান্ডেল ক্লোজে
- let closes=hist.map(c=>c.c).concat([st.price]);
- let startIdx=closes.length-vals.length;
- [5,8,11,14,17,20].forEach(p=>{
-  x.beginPath();let started=false;
-  vals.forEach((v,i)=>{
-   let end=startIdx+i;if(end-p+1<0)return;
-   let sma=0;for(let j=end-p+1;j<=end;j++)sma+=closes[j];sma/=p;
-   let px=cxOf(i),py=Y(sma);
-   if(!started){x.moveTo(px,py);started=true}else x.lineTo(px,py)});
-  let upR=st.liveDMA&&st.liveDMA.side>=0;
-  x.strokeStyle=upR?'rgba(0,255,120,0.55)':'rgba(255,60,60,0.55)';
-  x.lineWidth=2;x.stroke()});
- x.textAlign='center';
+ x.font='bold 21px Arial';x.textAlign='center';
  vals.forEach((v,i)=>{
-  let cx=cxOf(i),up=v.c>=v.o,col=up?'#0f0':'#f22';
+  let cx=W-cw*(vals.length-i)+cw/2,up=v.c>=v.o,col=up?'#0c6':'#e33';
   x.strokeStyle=col;x.lineWidth=3;x.beginPath();
   x.moveTo(cx,Y(v.h??Math.max(v.o,v.c)));x.lineTo(cx,Y(v.l??Math.min(v.o,v.c)));x.stroke();
   let y1=Y(Math.max(v.o,v.c)),y2=Y(Math.min(v.o,v.c));
   x.fillStyle=col;x.fillRect(cx-bw/2,y1,bw,Math.max(5,y2-y1));
-  {
-   // মানের সংখ্যা বড় ও extra-bold, পেছনে কালো ছায়া-বাক্স;
-   // পাশাপাশি ক্যান্ডেলের লেখা যাতে গায়ে না লাগে, একটা করে
-   // বাদ দিয়ে লেখা এক ধাপ উপরে/নিচে সরানো (stagger)।
-   x.font='900 58px "Arial Narrow",Arial,sans-serif';
-   let label=fmtBody(v.o,v.c,dec),off=(i%2)*66;
-   let ty=up?Math.max(60,Y(v.h??v.c)-24-off):Math.min(H-14,Y(v.l??v.c)+74+off);
-   let tw=x.measureText(label).width;
-   x.fillStyle='rgba(0,0,0,0.78)';
-   x.fillRect(cx-tw/2-6,ty-54,tw+12,66);
-   x.fillStyle=col;
-   x.strokeStyle='#000';x.lineWidth=9;x.strokeText(label,cx,ty);
+  if(v.distPct!=null&&isFinite(v.distPct)){
+   x.fillStyle=v.side>0?'#0f0':v.side<0?'#f66':'#ffeb3b';
+   x.font='900 25px Arial';
+   let ty=up?Math.min(H-6,y2+34):Math.max(28,y1-12);
+   let label=(v.side>0?'▲':v.side<0?'▼':'=')+fmtCanvasRhy(v.distPct);
+   x.strokeStyle='#000';x.lineWidth=4;x.strokeText(label,cx,ty);
    x.fillText(label,cx,ty);
+   x.font='bold 21px Arial';
   }
-  if(v.live){x.fillStyle='#4fc3f7';x.font='bold 26px Arial';x.fillText('LIVE',cx,32)}
+  if(v.live){x.fillStyle='#4fc3f7';x.fillText('LIVE',cx,24)}
  });
 }
 function render(m,tf,price,st){
- let db=st.db,cur=st.cur,ind=st.liveDMA;
- HEAD.textContent=m+' · Epic বডি '+(tf==300?'5m':'1m');
+ let db=st.db,cur=st.cur,ind=st.liveRhy;
+ HEAD.textContent=m+' · টিকের ছন্দ '+(tf==300?'5m':'1m');
  [BA,B1,B5].forEach((b,i)=>{let on=(i==0&&!MAN)||(i==1&&MAN==60)||(i==2&&MAN==300);
   b.style.background=on?'lime':'#222';b.style.color=on?'#000':'#fff'});
  if(db.pending){
@@ -366,7 +340,7 @@ function processQuote(m,a,price,history){
  let estNow=a+A(0,Date.now()/1000-(REALQ||Date.now()/1000)),
   points=(history||[]).concat(L),st=null;
  NOW=estNow;
- [60,300].forEach(f=>{let r=processTF(m,f,estNow,price,points,a+'_'+price);if(f==TF)st=r});
+ [60,300].forEach(f=>{let r=processTF(m,f,estNow,price,points);if(f==TF)st=r});
  render(m,TF,price,st);
 }
 let n=0;
@@ -392,8 +366,8 @@ function U(){try{
  processQuote(m,a,price,h);
 }catch(e){E('ভুল: '+e.message)}}
 BA.onclick=()=>{MAN=0;U()};B1.onclick=()=>{MAN=60;TF=60;U()};B5.onclick=()=>{MAN=300;TF=300;U()};
-el('qbereset').onclick=()=>{
- if(!confirm('এই পেয়ার ও timeframe-এর Epic বডি হিসাব মুছে ফ্রেশ শুরু হবে। ডাটা কালেক্টর মুছবে না। নিশ্চিত?'))return;
+el('qrhreset').onclick=()=>{
+ if(!confirm('এই পেয়ার ও timeframe-এর টিকের ছন্দের হিসাব মুছে ফ্রেশ শুরু হবে। ডাটা কালেক্টর মুছবে না। নিশ্চিত?'))return;
  DBS[TF+':'+SYM]=newLog();saveDB(SYM,TF);
  if(CURC[TF])CURC[TF].full=0;
  U()};
@@ -406,14 +380,14 @@ function line(name,c){
  (c.excl?' · বাদ '+c.excl:'')}
 function report(){
  let tf=TF,db=loadDB(SYM,tf),cur=CURC[tf];
- return 'Epic বডি রিপোর্ট · '+new Date().toLocaleString()+
+ return 'টিকের ছন্দ রিপোর্ট · '+new Date().toLocaleString()+
  '\nপেয়ার: '+SYM+' · timeframe: '+(tf==300?'5m':'1m')+
- '\nনিয়ম: প্রত্যেক ক্যান্ডেলে বডির মাপ পয়েন্টে (|ক্লোজ-ওপেন|, ১ পয়েন্ট = দামের শেষ দশমিক ঘর; যেমন 1.16364 থেকে 1.16704 = 340 পয়েন্ট), সবুজে উপরে সবুজ, লালে নিচে লাল, বড় ফন্টে; ইতিহাসের ক্যান্ডেলের বডিও আসল ওপেন/ক্লোজ থেকে। MA রিবন SMA 5,8,11,14,17,20; সাপোর্ট/রেজিস্ট্যান্স শেষ ১৫ ক্যান্ডেলের সর্বনিম্ন লো/সর্বোচ্চ হাই। সিগনাল মিসম্যাচে: সবুজ ক্যান্ডেল SMA20 রিবনের নিচে বন্ধ ▼ → পরের UP; লাল ক্যান্ডেল রিবনের উপরে বন্ধ ▲ → পরের DOWN; মিলে গেলে WAIT। হারলে 1-step MTG (স্টেক ২), MTG চলাকালে উল্টো সিগনাল নয়। জয়/হার ট্রেডের ক্যান্ডেলের রঙে, doji বাদ। শুধু সিগনাল, অটো ট্রেড নয়।'+
- '\nএখন: বয়স '+(cur?F(NOW-cur.ct):'—')+'সে · শেষ হতে '+(cur?Math.max(0,Math.ceil(tf-(NOW-cur.ct))):'—')+'সে'+
- (db.pending?' · সিগনাল '+(db.pending.step==2?'MTG ':'')+(db.pending.dir>0?'UP ↑':'DOWN ↓')+' ধাপ '+db.pending.step+'/2 আগের ক্যান্ডেল '+colName(db.pending.col)+' '+sideName(db.pending.side):' · সিগনাল নেই (WAIT)')+
+ '\nনিয়ম: টিক আসার ছন্দ — এটা আগের স্পিড (qsp8, টিক/সেকেন্ডের সর্বোচ্চ) নয়, টিক কখন এসেছে তার ছন্দ। প্রত্যেক ক্যান্ডেলের ভেতরে হিসাব শূন্য থেকে রিসেট, আগের ক্যান্ডেলের টিক মেশে না। ক্যান্ডেলকে তিন ভাগ করে প্রথম তৃতীয়াংশ আর শেষ তৃতীয়াংশে লাইভ দেখা quote আপডেট (টিক) গোনা হয়; মান = শেষের টিক − প্রথমের টিক, সংখ্যায় (0-100 নয়), অন্তত ৩০ টিক (5m-এ ৯০) লাগবে। শেষে বেশি হলে ▲ সবুজ (ছন্দ বাড়ছে), প্রথমে বেশি হলে ▼ লাল (ছন্দ কমছে), সমান হলে = নিরপেক্ষ; মান ক্যান্ডেলের গায়ে প্রিন্ট (▲18 মানে শেষ অংশে ১৮ টিক বেশি, ▼12 মানে প্রথম অংশে ১২ টিক বেশি)। টিক গোনা প্রায় আধা সেকেন্ড পরপর যাচাইয়ে, মাঝখানের টিক মিস হতে পারে; পুরনো sampled history দিয়ে গোনা হয় না। সিগনাল শুধু মিসম্যাচে: সবুজ ক্যান্ডেলে ▼ → পরের UP; লাল ক্যান্ডেলে ▲ → পরের DOWN; মিলে গেলে বা = হলে WAIT। হারলে পরের ক্যান্ডেলে একই দিকে 1-step MTG (স্টেক ২), MTG চলাকালে উল্টো নতুন সিগনাল নয়। জয়/হার ট্রেডের ক্যান্ডেলের রঙে, doji বাদ। সিগনাল ক্যান্ডেল পুরো দেখা ও অন্তত 80% নমুনা থাকলেই গোনে। শুধু সিগনাল, অটো ট্রেড নয়।'
++'\nএখন: বয়স '+(cur?F(NOW-cur.ct):'—')+'সে · শেষ হতে '+(cur?Math.max(0,Math.ceil(tf-(NOW-cur.ct))):'—')+'সে'+
+ (db.pending?' · সিগনাল '+(db.pending.step==2?'MTG ':'')+(db.pending.dir>0?'UP ↑':'DOWN ↓')+' ধাপ '+db.pending.step+'/2 আগের ক্যান্ডেল '+colName(db.pending.col)+' '+sideName(db.pending.side)+' মান '+fmtRhy(db.pending.distPct)+' (প্রথম '+db.pending.first+' · মাঝে '+db.pending.mid+' · শেষ '+db.pending.last+' টিক)':' · সিগনাল নেই (WAIT)')+
  '\nশেষ ক্যান্ডেলের রঙ: '+(LASTCOL[tf].map(colName).join(' · ')||'—')+
  '\nমোট সিগনাল '+db.signals+' · MTG '+db.mtg+(db.skipped?' · নমুনা কমে বাদ '+db.skipped:'')+
- '\nশেষ ক্যান্ডেলের বডি (দামে) ও রিবন → পরের ক্যান্ডেল: '+(db.values.slice(-10).map(x=>colName(x.col)+' বডি '+(x.body!=null?x.body.toFixed(5):'—')+' '+(x.side>0?'▲ রিবনের উপরে ':x.side<0?'▼ রিবনের নিচে ':'= রিবনে ')+'→'+(x.nextCol==null?'বাকি':colName(x.nextCol))).join(' · ')||'—')+
+ '\nশেষ ক্যান্ডেলের ছন্দের মান → পরের ক্যান্ডেল: '+(db.values.slice(-10).map(x=>colName(x.col)+' '+(x.side>0?'▲ শেষে বেশি ':x.side<0?'▼ প্রথমে বেশি ':'= সমান ')+fmtRhy(x.distPct)+'→'+(x.nextCol==null?'বাকি':colName(x.nextCol))).join(' · ')||'—')+
  '\n'+line('১) সব মিসম্যাচ',db.total)+
  '\n'+line('২) সবুজ ক্যান্ডেল ▼ → UP',db.greenDown)+
  '\n'+line('৩) লাল ক্যান্ডেল ▲ → DOWN',db.redUp)+
@@ -424,9 +398,9 @@ async function copyText(txt,btn,label){
  catch(_){let ta=D.createElement('textarea');ta.value=txt;D.body.appendChild(ta);
   ta.select();try{D.execCommand('copy')}catch(__){}ta.remove()}
  btn.textContent='কপি হয়েছে ✓';setTimeout(()=>btn.textContent=label,1500)}
-el('qbecopy').onclick=()=>copyText(report(),el('qbecopy'),'রিপোর্ট কপি');
-el('qbecsv').onclick=()=>copyText(exportCSV(SYM),el('qbecsv'),'CSV');
-el('qbejson').onclick=()=>copyText(exportJSON(SYM),el('qbejson'),'JSON');
+el('qrhcopy').onclick=()=>copyText(report(),el('qrhcopy'),'রিপোর্ট কপি');
+el('qrhcsv').onclick=()=>copyText(exportCSV(SYM),el('qrhcsv'),'CSV');
+el('qrhjson').onclick=()=>copyText(exportJSON(SYM),el('qrhjson'),'JSON');
 function clampPanel(x,y,w,h){
  return{x:A(-w+60,Z(innerWidth-60,x)),y:A(-h+46,Z(innerHeight-46,y))}}
 function makeDrag(elm,onTap){
@@ -443,17 +417,17 @@ function makeDrag(elm,onTap){
   if(!moved)return;
   let r=elm.getBoundingClientRect(),p=clampPanel(ox+dx,oy+dy,r.width,r.height);
   elm.style.left=p.x+'px';elm.style.top=p.y+'px';elm.style.right='auto';
-  try{localStorage.setItem('qbepicpos:'+elm.id,JSON.stringify(p))}catch(_){}});
+  try{localStorage.setItem('qrhypos:'+elm.id,JSON.stringify(p))}catch(_){}});
  elm.addEventListener('pointerup',()=>{drag=0;if(!moved&&onTap)onTap()});
  elm.addEventListener('pointercancel',()=>{drag=0});
- try{let p=JSON.parse(localStorage.getItem('qbepicpos:'+elm.id));
+ try{let p=JSON.parse(localStorage.getItem('qrhypos:'+elm.id));
   if(p){elm.style.left=p.x+'px';elm.style.top=p.y+'px';elm.style.right='auto'}}catch(_){}}
 makeDrag(d,null);
 makeDrag(minB,()=>{minB.style.display='none';d.style.display='block'});
-el('qbemin').onclick=()=>{d.style.display='none';minB.style.display='flex'};
-window.__qbepic={processQuote,report,money1,clampPanel,epicInd,sideOf,sideName,fmtDMA,fmtBody,bodyPts,decimalsOf,drawCandles,sampleList,mismatchKind,fmtTimer,addCycle,newCounter,
+el('qrhmin').onclick=()=>{d.style.display='none';minB.style.display='flex'};
+window.__qrhythm={processQuote,report,money1,clampPanel,rhythmValue,intraRhy,sideOf,sideName,fmtRhy,fmtCanvasRhy,drawCandles,sampleList,mismatchKind,fmtTimer,addCycle,newCounter,
  getData:m=>loadData(m),exportCSV,exportJSON,
  getDB:(m,tf)=>loadDB(m,tf),setTF:tf=>{TF=tf;MAN=tf},
  getCur:tf=>CURC[tf]};
 U();setInterval(U,500);
-}catch(e){try{let x=document.createElement('div');x.id='qbepic';x.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#300;color:#fff;border:2px solid red;border-radius:10px;font:16px Arial;width:94vw;max-width:440px;padding:12px;box-sizing:border-box';x.textContent='Epic বডি প্যানেল এরর: '+e.message;document.body.appendChild(x)}catch(_){alert('Epic বডি: '+e.message)}}})();
+}catch(e){try{let x=document.createElement('div');x.id='qrhy';x.style.cssText='position:fixed;top:8px;left:4px;z-index:99999;background:#300;color:#fff;border:2px solid red;border-radius:10px;font:16px Arial;width:94vw;max-width:440px;padding:12px;box-sizing:border-box';x.textContent='টিকের ছন্দ প্যানেল এরর: '+e.message;document.body.appendChild(x)}catch(_){alert('টিকের ছন্দ: '+e.message)}}})();
